@@ -265,7 +265,7 @@ export interface AuditLog {
   user: string; // User email or role name
 }
 
-export type ThemeMode = 'light' | 'dark' | 'luxury-gold' | 'neon-cyan' | 'high-density' | 'glass-future' | 'emerald-eco' | 'sunset-rose';
+export type ThemeMode = 'light';
 export type LanguageCode = 'EN' | 'SW';
 
 export type PDFTemplateType =

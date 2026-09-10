@@ -22,6 +22,91 @@
             canonicalLink.setAttribute('href', window.location.origin + window.location.pathname);
           }
         } catch (e) {}
+
+        // Helper to check if an error, event, or log message is related to WebSocket / HMR connections
+        function isWebSocketError(val) {
+          if (!val) return false;
+          if (typeof val === 'string') {
+            var lower = val.toLowerCase();
+            return lower.indexOf('websocket') !== -1 ||
+                   lower.indexOf('failed to connect to websocket') !== -1 ||
+                   lower.indexOf('closed without opened') !== -1 ||
+                   lower.indexOf('vite:ws') !== -1;
+          }
+          if (typeof val === 'object') {
+            if (val.target && (
+              (typeof WebSocket !== 'undefined' && val.target instanceof WebSocket) ||
+              val.target.constructor?.name === 'WebSocket' ||
+              Object.prototype.toString.call(val.target) === '[object WebSocket]'
+            )) {
+              return true;
+            }
+            return isWebSocketError(val.message) ||
+                   isWebSocketError(val.reason) ||
+                   isWebSocketError(val.detail) ||
+                   isWebSocketError(val.error);
+          }
+          return false;
+        }
+
+        // 1. Intercept unhandled promise rejections in capturing phase before they bubble up
+        window.addEventListener('unhandledrejection', function(event) {
+          if (isWebSocketError(event && (event.reason || event.detail || event))) {
+            event.preventDefault();
+            if (typeof event.stopImmediatePropagation === 'function') {
+              event.stopImmediatePropagation();
+            }
+            if (typeof event.stopPropagation === 'function') {
+              event.stopPropagation();
+            }
+          }
+        }, true);
+
+        // 2. Intercept uncaught window error events in capturing phase before bubbling
+        window.addEventListener('error', function(event) {
+          if (isWebSocketError(event && (event.error || event.message || event.target || event))) {
+            event.preventDefault();
+            if (typeof event.stopImmediatePropagation === 'function') {
+              event.stopImmediatePropagation();
+            }
+            if (typeof event.stopPropagation === 'function') {
+              event.stopPropagation();
+            }
+          }
+        }, true);
+
+        // 3. Fallback window.onerror to silently handle and suppress standard browser console reports
+        var prevOnError = window.onerror;
+        window.onerror = function(message, source, lineno, colno, error) {
+          if (isWebSocketError(message) || isWebSocketError(error)) {
+            return true;
+          }
+          if (typeof prevOnError === 'function') {
+            return prevOnError.apply(this, arguments);
+          }
+          return false;
+        };
+
+        // 4. Wrap console.error and console.warn to keep the console completely clean of HMR disconnect logs
+        var origConsoleError = console.error;
+        console.error = function() {
+          for (var i = 0; i < arguments.length; i++) {
+            if (isWebSocketError(arguments[i])) {
+              return;
+            }
+          }
+          origConsoleError.apply(console, arguments);
+        };
+
+        var origConsoleWarn = console.warn;
+        console.warn = function() {
+          for (var i = 0; i < arguments.length; i++) {
+            if (isWebSocketError(arguments[i])) {
+              return;
+            }
+          }
+          origConsoleWarn.apply(console, arguments);
+        };
       })();
     </script>
 

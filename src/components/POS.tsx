@@ -23,12 +23,17 @@ import {
   Send,
   X,
   FileText,
-  QrCode
+  QrCode,
+  Camera,
+  ShieldCheck
 } from 'lucide-react';
-import { Product, POSOrder, Transaction } from '../types';
+import { Product, POSOrder, Transaction, Invoice } from '../types';
 import { db } from '../db';
 import { translations } from '../translations';
 import { printElement } from '../utils/print';
+import CameraBarcodeScannerModal from './CameraBarcodeScannerModal';
+import InvoiceVerificationModal from './InvoiceVerificationModal';
+import { openQRGenerator } from '../utils/qrUtils';
 
 interface POSProps {
   language: 'EN' | 'SW';
@@ -75,6 +80,14 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   const [receiptFooter, setReceiptFooter] = useState(() => {
     return localStorage.getItem('SmartERP_POSReceiptFooter') || (language === 'SW' ? 'Mrejesho utakaokubaliwa ni wa siku 3 tu ukiwa na risiti halisi. Ahsante!' : 'No refunds or returns accepted without original printed purchase receipt. Thank you!');
   });
+
+  // Camera Barcode/QR Scanner and Invoice Verification States
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [scannerMode, setScannerMode] = useState<'all' | 'product' | 'invoice'>('all');
+  const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
+  const [verifiedInvoice, setVerifiedInvoice] = useState<Invoice | null>(null);
+  const [verifiedCode, setVerifiedCode] = useState('');
+  const [scanToast, setScanToast] = useState<{ message: string; type: 'success' | 'info' | 'warning' } | null>(null);
 
   useEffect(() => {
     localStorage.setItem('SmartERP_POSReceiptFooter', receiptFooter);
@@ -397,6 +410,86 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     }
   };
 
+  const handlePOSScan = (rawCode: string) => {
+    const code = rawCode.trim();
+    if (!code) return;
+
+    // Check if code is an Invoice / Receipt verification URL or ID
+    let lookupTerm = code;
+    if (code.includes('/verify') || code.includes('?')) {
+      try {
+        const urlObj = new URL(code.startsWith('http') ? code : `https://example.com/${code}`);
+        lookupTerm = urlObj.searchParams.get('invoice') || urlObj.searchParams.get('id') || urlObj.searchParams.get('ref') || code;
+      } catch {
+        // url parse fallback
+      }
+    }
+
+    const allInvoices = db.getInvoices();
+    const matchedInvoice = allInvoices.find(inv => 
+      inv.invoiceNumber?.toLowerCase() === lookupTerm.toLowerCase() ||
+      inv.id?.toLowerCase() === lookupTerm.toLowerCase() ||
+      inv.refNumber?.toLowerCase() === lookupTerm.toLowerCase() ||
+      inv.verificationId?.toLowerCase() === lookupTerm.toLowerCase() ||
+      (inv.qrCodeUrl && inv.qrCodeUrl.toLowerCase().includes(lookupTerm.toLowerCase()))
+    );
+
+    // If scanner was in dedicated invoice mode OR matched an invoice OR has invoice code syntax
+    if (
+      scannerMode === 'invoice' || 
+      matchedInvoice || 
+      code.toUpperCase().startsWith('POS-') || 
+      code.toUpperCase().startsWith('INV-') || 
+      code.toUpperCase().startsWith('VER-') || 
+      code.includes('type=receipt') || 
+      code.includes('type=invoice')
+    ) {
+      setVerifiedCode(code);
+      setVerifiedInvoice(matchedInvoice || null);
+      setIsScannerOpen(false);
+      setIsVerifyModalOpen(true);
+      return;
+    }
+
+    // Otherwise, check for product match
+    const matchProd = products.find(p => 
+      p.barcode === code || 
+      p.sku.toLowerCase() === code.toLowerCase() ||
+      p.name.toLowerCase() === code.toLowerCase()
+    );
+
+    if (matchProd) {
+      const bStock = matchProd.branchStock[currentBranch] ?? 0;
+      if (bStock <= 0) {
+        alert(language === 'SW' ? `Bidhaa '${matchProd.name}' haina stoki katika tawi hili!` : `Product '${matchProd.name}' has no available stock in current branch!`);
+      } else {
+        addToCart(matchProd);
+        setScanToast({
+          message: language === 'SW' ? `✓ Imeongezwa kwenye Mauzo: ${matchProd.name}` : `✓ Added to Cart: ${matchProd.name}`,
+          type: 'success'
+        });
+        setTimeout(() => setScanToast(null), 3500);
+      }
+      setIsScannerOpen(false);
+    } else {
+      // If not in products, check if it happens to be an invoice even without standard prefix
+      if (matchedInvoice) {
+        setVerifiedCode(code);
+        setVerifiedInvoice(matchedInvoice);
+        setIsScannerOpen(false);
+        setIsVerifyModalOpen(true);
+      } else {
+        setSearchQuery(code);
+        setIsScannerOpen(false);
+        setScanToast({
+          message: language === 'SW' ? `Msimbo (${code}) haukupatikana. Umeingizwa kwenye utafutaji.` : `Code (${code}) not found. Filtered in search.`,
+          type: 'info'
+        });
+        setTimeout(() => setScanToast(null), 4000);
+      }
+    }
+  };
+
   const getSellingStats = () => {
     const list = db.getTransactions().filter(tx => tx.type === 'Sale' && tx.branchId === currentBranch);
     const todayStr = new Date().toISOString().split('T')[0];
@@ -473,8 +566,8 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
           </div>
         </div>
 
-        {/* Dynamic Section Switcher and Pricing Mode Indicators */}
-        <div className="flex bg-slate-105 dark:bg-slate-905 p-1 rounded-xl gap-1 border border-slate-200/50 dark:border-slate-800/50 shrink-0">
+        {/* Dynamic Section Switcher, Pricing Mode, and QR Verifier */}
+        <div className="flex flex-wrap items-center bg-slate-105 dark:bg-slate-905 p-1 rounded-xl gap-1 border border-slate-200/50 dark:border-slate-800/50 shrink-0">
           <button
             type="button"
             onClick={() => setPosSection('terminal')}
@@ -498,6 +591,31 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
           >
             <span>📊</span>
             <span>{language === 'SW' ? 'Historia' : 'Analytics History'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setScannerMode('invoice');
+              setIsScannerOpen(true);
+            }}
+            className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-500 shadow-xs cursor-pointer ml-auto"
+            title={language === 'SW' ? 'Kagua na kuthibitisha uhalisi wa risiti au ankara kwa kamera' : 'Verify invoice or receipt QR authenticity with camera'}
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+            <span className="hidden sm:inline">{language === 'SW' ? 'Kagua Risiti / QR' : 'Verify Invoice QR'}</span>
+            <span className="sm:hidden">Verify QR</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openQRGenerator()}
+            className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-500 shadow-xs cursor-pointer"
+            title={language === 'SW' ? 'Tengeneza msimbo wa QR kwa bidhaa au risiti' : 'Generate QR Code for products or invoices'}
+          >
+            <QrCode className="h-3.5 w-3.5 text-blue-500" />
+            <span className="hidden sm:inline">{language === 'SW' ? 'Kizalisha QR' : 'QR Studio'}</span>
+            <span className="sm:hidden">QR</span>
           </button>
         </div>
       </div>
@@ -535,7 +653,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             </div>
 
             {/* Search & Scan Row */}
-            <div className="flex flex-col sm:flex-row gap-3 mb-4 shrink-0">
+            <div className="flex flex-col sm:flex-row gap-2.5 mb-3 shrink-0">
               <form onSubmit={handleBarcodeSubmit} className="flex-1 flex gap-2">
                 <div className="relative flex-1">
                   <input
@@ -543,18 +661,31 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     placeholder={t.barcodeSearch}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm font-medium focus:outline-none focus:ring-1 focus:ring-indigo-600 focus:border-indigo-600 text-slate-900 dark:text-white"
+                    className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-xs sm:text-sm font-medium focus:outline-none focus:ring-1 focus:ring-indigo-600 focus:border-indigo-600 text-slate-900 dark:text-white"
                   />
-                  <div className="absolute left-3 top-3 text-slate-400">
+                  <div className="absolute left-3 top-2.5 sm:top-3 text-slate-400">
                     <Search className="h-4 w-4" />
                   </div>
                 </div>
                 <button
                   type="submit"
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase px-4 py-2 rounded-lg flex items-center gap-1 shrink-0 cursor-pointer shadow-sm transition-colors"
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase px-3.5 py-2 rounded-lg flex items-center gap-1 shrink-0 cursor-pointer shadow-sm transition-colors"
                 >
-                  <Search className="h-4.5 w-4.5" />
+                  <Search className="h-4 w-4" />
                   <span>{language === 'SW' ? 'Tafuta' : 'Search'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScannerMode('all');
+                    setIsScannerOpen(true);
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase px-3.5 py-2 rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-colors"
+                  title={language === 'SW' ? 'Changanua Msimbo wa Bidhaa au Risiti kwa Kamera' : 'Scan Product Barcode or Invoice QR via Camera'}
+                >
+                  <Camera className="h-4 w-4" />
+                  <span className="hidden sm:inline">{language === 'SW' ? 'Kamera Scan' : 'Camera Scan'}</span>
+                  <span className="sm:hidden">Scan</span>
                 </button>
               </form>
 
@@ -565,7 +696,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     <button
                       key={h.id}
                       onClick={() => handleResumeCart(h)}
-                      className="bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold px-3 py-2 rounded-lg flex items-center gap-1 leading-none"
+                      className="bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold px-3 py-2 rounded-lg flex items-center gap-1 leading-none cursor-pointer"
                     >
                       <History className="h-3.5 w-3.5" />
                       <span>C-{i+1}</span>
@@ -574,6 +705,18 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 </div>
               )}
             </div>
+
+            {/* Scan Toast Feedback Notification */}
+            {scanToast && (
+              <div className={`mb-3 p-2.5 px-3.5 rounded-xl text-xs font-bold flex items-center justify-between animate-fade-in ${
+                scanToast.type === 'success'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                  : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+              }`}>
+                <span>{scanToast.message}</span>
+                <button type="button" onClick={() => setScanToast(null)} className="text-xs opacity-70 hover:opacity-100 cursor-pointer ml-2">✕</button>
+              </div>
+            )}
 
             {/* Categories Pills Row */}
             <div className="flex gap-1.5 overflow-x-auto pb-3 scrollbar-none mb-3 shrink-0">
@@ -795,6 +938,27 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     WhatsApp
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const inv = db.getInvoices().find(i => i.invoiceNumber === completedOrder.invoiceNumber);
+                      if (inv) {
+                        openQRGenerator({ type: 'invoice', invoice: inv });
+                      } else {
+                        openQRGenerator({
+                          type: 'custom',
+                          customCode: completedOrder.invoiceNumber || completedOrder.orderId,
+                          customTitle: `Receipt ${completedOrder.invoiceNumber || completedOrder.orderId}`
+                        });
+                      }
+                    }}
+                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded flex items-center gap-1.5 leading-none text-[11px] cursor-pointer"
+                    title={language === 'SW' ? 'Tengeneza QR Code au Stika ya Risiti Hii' : 'Generate QR Code or Sticker for this receipt'}
+                  >
+                    <QrCode className="h-3 w-3" />
+                    QR Studio
+                  </button>
+
                   <button 
                     onClick={() => setCompletedOrder(null)} 
                     className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-white font-bold py-1.5 px-3 rounded leading-none text-[11px] cursor-pointer"
@@ -1004,6 +1168,35 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       ) : (
         <div className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-6">
           
+          {/* Quick Invoice / Receipt Verifier Action Banner */}
+          <div className="bg-gradient-to-r from-emerald-950/20 via-slate-50 dark:via-slate-950 to-indigo-950/20 p-4 rounded-2xl border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-emerald-600 text-white shadow-sm shrink-0">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <h4 className="font-sans font-black text-xs uppercase tracking-wider text-slate-900 dark:text-white">
+                  {language === 'SW' ? 'Ukaguzi wa Risiti na Ankara (Receipt & Invoice Authenticity)' : 'Invoice & Receipt Verification Center'}
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {language === 'SW' ? 'Soma QR code au namba ya risiti ya mteja kuthibitisha uhalisi na taarifa za mauzo.' : 'Scan customer receipt QR or type invoice ID to verify fiscal authenticity and audit ledger.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setScannerMode('invoice');
+                setIsScannerOpen(true);
+              }}
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase flex items-center gap-2 cursor-pointer shadow-sm transition-colors shrink-0"
+            >
+              <Camera className="h-4 w-4" />
+              <span>{language === 'SW' ? 'Kagua Risiti kwa Kamera' : 'Scan Receipt via Camera'}</span>
+            </button>
+          </div>
+
           {/* Main Top Header Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             
@@ -1072,6 +1265,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                       <th className="py-2.5">Maelezo (Description)</th>
                       <th className="py-2.5">Keshia & Shift</th>
                       <th className="py-2.5 text-right">Kiasi Kilicholipwa (Amount)</th>
+                      <th className="py-2.5 text-right">QR / Lebo</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-905 leading-relaxed font-medium">
@@ -1086,6 +1280,23 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                         <td className="py-2.5 font-sans text-[10.5px] whitespace-nowrap">{tx.performedBy || 'Default Agent'}</td>
                         <td className="py-2.5 text-right font-mono font-bold text-slate-900 dark:text-white text-[12px]">
                           TZS {tx.amount.toLocaleString()}
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              openQRGenerator({
+                                type: 'custom',
+                                customCode: tx.id.replace('txn-pos-', ''),
+                                customTitle: `POS Transaction ${tx.id.replace('txn-pos-', '')}`
+                              });
+                            }}
+                            className="p-1 px-2 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-600 hover:bg-blue-600 hover:text-white text-[10px] font-bold border border-blue-200/40 inline-flex items-center gap-1 cursor-pointer transition-all"
+                            title={language === 'SW' ? 'Tengeneza QR Code kwa muamala huu' : 'Generate QR Code for this transaction'}
+                          >
+                            <QrCode className="h-3 w-3" />
+                            <span>QR</span>
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -1258,6 +1469,53 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
           </div>
         </div>
       )}
+
+      {/* Hardware Camera Barcode & QR Scanner Modal */}
+      <CameraBarcodeScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onScan={handlePOSScan}
+        language={language}
+        mode={scannerMode}
+        title={
+          scannerMode === 'invoice'
+            ? (language === 'SW' ? 'Kagua Risiti / Ankara kwa Kamera' : 'Verify Invoice / Receipt via Camera')
+            : (language === 'SW' ? 'Kichanganuzi cha Msimbo cha POS (Scanner)' : 'POS QR & Barcode Camera Scanner')
+        }
+        subtitle={
+          scannerMode === 'invoice'
+            ? (language === 'SW' ? 'Lenga QR code au msimbo wa risiti ili kuithibitisha' : 'Scan receipt QR or invoice ID to verify authenticity')
+            : (language === 'SW' ? 'Lenga msimbo wa bidhaa au QR ya risiti' : 'Scan product barcode or invoice QR')
+        }
+        suggestedItems={[
+          ...products.slice(0, 3).map(p => ({ label: p.name, code: p.barcode || p.sku, type: 'product' as const })),
+          ...db.getInvoices().slice(0, 2).map(inv => ({ label: `Invoice ${inv.invoiceNumber}`, code: inv.invoiceNumber, type: 'invoice' as const }))
+        ]}
+      />
+
+      {/* Invoice / Receipt Verification Inspector Modal */}
+      <InvoiceVerificationModal
+        isOpen={isVerifyModalOpen}
+        onClose={() => setIsVerifyModalOpen(false)}
+        invoice={verifiedInvoice}
+        scannedCode={verifiedCode}
+        language={language}
+        allProducts={products}
+        onLoadIntoPOSCart={(items) => {
+          setCart(prev => [...prev, ...items]);
+          setIsVerifyModalOpen(false);
+          setScanToast({
+            message: language === 'SW' ? `Bidhaa ${items.length} zimewekwa kwenye cart!` : `${items.length} items loaded into POS cart!`,
+            type: 'success'
+          });
+          setTimeout(() => setScanToast(null), 3500);
+        }}
+        onScanAnother={() => {
+          setIsVerifyModalOpen(false);
+          setScannerMode('invoice');
+          setIsScannerOpen(true);
+        }}
+      />
     </div>
   );
 }

@@ -28,6 +28,7 @@ import { Invoice, Product, Customer, PDFTemplateType, InvoiceStatus } from '../t
 import { db } from '../db';
 import { translations } from '../translations';
 import { printElement, printCanvasToPDF, debugPrintableCanvas } from '../utils/print';
+import { openQRGenerator } from '../utils/qrUtils';
 
 interface InvoicingProps {
   language: 'EN' | 'SW';
@@ -484,7 +485,18 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
         
         {/* Left column Invoice Lists - Col 4 */}
         <div className="lg:col-span-4 bg-white dark:bg-slate-950 p-4 border rounded-xl overflow-y-auto max-h-[80vh] space-y-3">
-          <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-wider block">Invoiced Receivables list</span>
+          <div className="flex items-center justify-between pb-1">
+            <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-wider block">Invoiced Receivables list</span>
+            <button
+              type="button"
+              onClick={() => openQRGenerator({ type: 'invoice' })}
+              className="text-[10px] text-blue-600 dark:text-blue-400 hover:text-blue-700 font-extrabold flex items-center gap-1 cursor-pointer bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded border border-blue-200/50"
+              title={language === 'SW' ? 'Tengeneza QR Code kwa Ankara' : 'Generate QR Code for Invoices'}
+            >
+              <QrCode className="h-3 w-3" />
+              <span>QR Studio</span>
+            </button>
+          </div>
           {invoices.length === 0 ? (
             <p className="text-center text-xs text-slate-400 py-6">No bills created. Build one above or complete a register transaction.</p>
           ) : (
@@ -585,6 +597,16 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>WhatsApp</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openQRGenerator({ type: 'invoice', invoice: selectedInvoice })}
+                    className="bg-blue-600 hover:bg-blue-700 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
+                    title={language === 'SW' ? 'Tengeneza msimbo wa QR, stika au hati ya ukaguzi ya ankara hii' : 'Generate QR code, label sticker or audit slip for this invoice'}
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    <span>QR Studio</span>
                   </button>
 
                   <button

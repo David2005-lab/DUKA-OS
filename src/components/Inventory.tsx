@@ -22,13 +22,16 @@ import {
   X,
   RefreshCw,
   FileImage,
-  Check
+  Check,
+  QrCode
 } from 'lucide-react';
 import { Product, Branch, StockTransfer } from '../types';
 import { db } from '../db';
 import { translations } from '../translations';
 import { ExportButton } from './ExportButton';
 import { exportInventoryToCSV, exportInventoryToPDF } from '../utils/exportHelpers';
+import CameraBarcodeScannerModal from './CameraBarcodeScannerModal';
+import { openQRGenerator } from '../utils/qrUtils';
 
 interface InventoryProps {
   language: 'EN' | 'SW';
@@ -76,9 +79,8 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
   const [pImages, setPImages] = useState<string[]>([]);
   const [isSkuLocked, setIsSkuLocked] = useState(false);
   const [showCameraScanner, setShowCameraScanner] = useState(false);
-  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
-  const [scanMessage, setScanMessage] = useState('');
-  const [isScanningActive, setIsScanningActive] = useState(false);
+  const [scannerContext, setScannerContext] = useState<'form-barcode' | 'catalog-quick-scan'>('catalog-quick-scan');
+  const [inventoryScanToast, setInventoryScanToast] = useState<{ message: string; type: 'success' | 'info' } | null>(null);
 
   // Branch Transfer bindings
   const [transferProduct, setTransferProduct] = useState('');
@@ -154,70 +156,63 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
     }
   };
 
-  // Start Camera Stream
-  const triggerCameraScannerOn = async () => {
-    setScanMessage(language === 'SW' ? 'Inatafuta kamera...' : 'Locating camera device...');
+  // Camera Scanner Handlers
+  const triggerCameraScannerOn = () => {
+    setScannerContext('form-barcode');
     setShowCameraScanner(true);
-    setIsScanningActive(true);
-    
-    // Quick delay simulation for UX warmth
-    await new Promise(r => setTimeout(r, 600));
+  };
 
-    try {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }
-        });
-        setCameraStream(stream);
-        setScanMessage(language === 'SW' ? 'Kamera sasa iko hai. Lenga msimbo pau' : 'Camera live. Position the barcode within scope');
-        
-        // Connect to video element
-        const videoEl = document.getElementById('scanner-feed-video') as HTMLVideoElement;
-        if (videoEl) {
-          videoEl.srcObject = stream;
-          videoEl.setAttribute('playsinline', 'true');
-          videoEl.play();
-        }
-      } else {
-        setScanMessage(language === 'SW' ? 'Kivinjari hiki hakina uwezo wa kamera au kimezuiliwa' : 'Camera context inaccessible on this sandbox frame');
+  const handleInventoryScan = (code: string) => {
+    const cleanCode = code.trim();
+    if (!cleanCode) return;
+
+    if (scannerContext === 'form-barcode') {
+      setPBarcode(cleanCode);
+      if (!pSku || !isSkuLocked) {
+        setPSku(cleanCode);
       }
-    } catch (err: any) {
-      console.warn("Camera scan permissions rejected or device missing:", err);
-      setScanMessage(language === 'SW' ? 'Kamera imezuiliwa au haikupatikana. Inatumia uigaji (Demo Scan Active)' : 'Camera permission blocked or missing. Emulated scanning active!');
+      setShowCameraScanner(false);
+      setInventoryScanToast({
+        message: language === 'SW' ? `Msimbo ${cleanCode} umehifadhiwa kwenye fomu!` : `Barcode ${cleanCode} captured for product form!`,
+        type: 'success'
+      });
+      setTimeout(() => setInventoryScanToast(null), 3500);
+      return;
     }
-  };
 
-  // Turn off Camera Scanner
-  const triggerCameraScannerOff = () => {
-    if (cameraStream) {
-      cameraStream.getTracks().forEach(track => track.stop());
-      setCameraStream(null);
-    }
-    setIsScanningActive(false);
-    setShowCameraScanner(false);
-    setScanMessage('');
-  };
+    // Catalog quick scan:
+    const matched = products.find(p => 
+      p.barcode === cleanCode || 
+      p.sku.toLowerCase() === cleanCode.toLowerCase() ||
+      p.name.toLowerCase() === cleanCode.toLowerCase()
+    );
 
-  // Emulate successfully reading code
-  const handleSimulatedScanResult = (codeValue: string) => {
-    setPBarcode(codeValue);
-    // Custom audio alert feel! We can audibly beep standard context sounds using on-device WebAudio context! This is extreme custom craftsmanship.
-    try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(1046.50, audioCtx.currentTime); // high C pitch beep
-      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.15);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.15);
-    } catch (e) {
-      console.log('No audio context available');
+    if (matched) {
+      setCatalogSearch(matched.sku);
+      setShowCameraScanner(false);
+      const currentStock = matched.branchStock[currentBranch] ?? matched.quantity;
+      setInventoryScanToast({
+        message: language === 'SW' 
+          ? `✓ Bidhaa Imepatikana: ${matched.name} | Stoki: ${currentStock} ${matched.unit || 'pcs'}` 
+          : `✓ Product Found: ${matched.name} | Stock: ${currentStock} ${matched.unit || 'pcs'}`,
+        type: 'success'
+      });
+      setTimeout(() => setInventoryScanToast(null), 4500);
+    } else {
+      // Product not registered yet! Prompt to add directly
+      setShowCameraScanner(false);
+      resetForm();
+      setPBarcode(cleanCode);
+      setPSku(generateSkuFromName(cleanCode) || cleanCode);
+      setShowAddForm(true);
+      setInventoryScanToast({
+        message: language === 'SW' 
+          ? `Msimbo mpya (${cleanCode})! Sajili taarifa za bidhaa hii mpya.` 
+          : `New barcode (${cleanCode})! Fill details to catalog this new item into inventory.`,
+        type: 'info'
+      });
+      setTimeout(() => setInventoryScanToast(null), 5000);
     }
-    triggerCameraScannerOff();
   };
 
   // Handle Create/Save product
@@ -582,6 +577,24 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
         return (
           <div className="space-y-6">
             
+            {/* Real-time Camera Barcode Scan Feedback Toast */}
+            {inventoryScanToast && (
+              <div className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs font-bold animate-fade-in shadow-sm ${
+                inventoryScanToast.type === 'success'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                  : 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-800 text-indigo-800 dark:text-indigo-200'
+              }`}>
+                <span>{inventoryScanToast.message}</span>
+                <button
+                  type="button"
+                  onClick={() => setInventoryScanToast(null)}
+                  className="text-xs opacity-70 hover:opacity-100 font-black cursor-pointer px-1.5 py-0.5"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+            
             {/* Visual Store Executive Summary Metrics Block */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               
@@ -669,6 +682,29 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 >
                   <Plus className="h-4 w-4" />
                   <span>{language === 'SW' ? 'Sajili Bidhaa Mpya' : t.addProduct}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScannerContext('catalog-quick-scan');
+                    setShowCameraScanner(true);
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase px-3.5 py-2.5 rounded-lg flex items-center gap-1.5 shadow-md hover:shadow transition-all shrink-0 cursor-pointer"
+                  title={language === 'SW' ? 'Soma msimbo wa bidhaa kwa kamera kuongeza au kutafuta' : 'Scan product barcode/QR via camera to find or add'}
+                >
+                  <Camera className="h-4 w-4" />
+                  <span>{language === 'SW' ? 'Kamera Scanner' : 'Camera Scan'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openQRGenerator({ type: 'product' })}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold uppercase px-3.5 py-2.5 rounded-lg flex items-center gap-1.5 shadow-md hover:shadow transition-all shrink-0 cursor-pointer"
+                  title={language === 'SW' ? 'Tengeneza QR Code na Lebo za Rafu' : 'Generate QR Codes & Shelf Price Labels'}
+                >
+                  <QrCode className="h-4 w-4" />
+                  <span>{language === 'SW' ? 'QR & Lebo' : 'QR Studio'}</span>
                 </button>
 
                 <ExportButton
@@ -1251,6 +1287,16 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                                 
                                 <button 
                                   type="button"
+                                  onClick={() => openQRGenerator({ type: 'product', product: p })}
+                                  className="px-2 py-1 bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 hover:bg-blue-600 hover:text-white dark:hover:bg-blue-600 rounded-md font-bold text-[10px] uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95 border border-blue-200/20"
+                                  title={language === 'SW' ? 'Tengeneza QR Code na lebo ya rafu kwa bidhaa hii' : 'Generate QR Code & Shelf Label for this product'}
+                                >
+                                  <QrCode className="h-3 w-3 shrink-0" />
+                                  <span>QR</span>
+                                </button>
+
+                                <button 
+                                  type="button"
                                   onClick={() => handleEditClick(p)} 
                                   className="px-2 py-1 bg-indigo-50 dark:bg-indigo-950/20 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-650 hover:text-white dark:hover:bg-indigo-600 rounded-md font-bold text-[10px] uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95 border border-indigo-200/20"
                                   title={language === 'SW' ? 'Badili maelezo ya bidhaa hii' : 'Edit specifications'}
@@ -1509,111 +1555,29 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
         </div>
       )}
 
-      {/* --- 3. QR / BARCODE CAMERA SCANNING DIALOG (NEWLY ADDED) --- */}
-      {showCameraScanner && (
-        <div id="camera-scanner-modal" className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 max-w-sm w-full space-y-4 animate-fade-in relative text-xs text-white">
-            
-            {/* Close */}
-            <button
-              type="button"
-              onClick={triggerCameraScannerOff}
-              className="absolute right-4 top-4 p-1 rounded-full text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-800 transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-
-            {/* Header */}
-            <div>
-              <h3 className="font-extrabold text-xs uppercase tracking-wider flex items-center gap-1.5 text-emerald-450">
-                <Camera className="h-4 w-4 animate-pulse" />
-                <span>{language === 'SW' ? 'Soma Msimbo Pau (Barcode)' : 'Device Camera Barcode Scan'}</span>
-              </h3>
-              <p className="text-[10px] text-slate-400 mt-1">
-                {language === 'SW' 
-                  ? 'Mfumo unakutaka ulete msimbo karibu na kamera yako ya simu/com.' 
-                  : 'DUKA OS activates hardware camera capture for real-time item cataloging.'}
-              </p>
-            </div>
-
-            {/* Video stream box */}
-            <div className="w-full h-48 bg-slate-950 rounded-xl overflow-hidden relative border border-slate-800 flex flex-col items-center justify-center">
-              <video 
-                id="scanner-feed-video"
-                className="absolute inset-0 w-full h-full object-cover rounded-xl"
-                playsInline
-                muted
-              />
-
-              {/* High precision Laser line */}
-              <div className="absolute inset-x-4 top-1/2 h-0.5 bg-red-500 animate-bounce shadow-[0_0_8px_rgba(239,68,68,1)] z-10"></div>
-              
-              {/* Box bracket frame indicators */}
-              <div className="absolute top-4 left-4 h-3 w-3 border-t-2 border-l-2 border-emerald-500 rounded-tl"></div>
-              <div className="absolute top-4 right-4 h-3 w-3 border-t-2 border-r-2 border-emerald-500 rounded-tr"></div>
-              <div className="absolute bottom-4 left-4 h-3 w-3 border-b-2 border-l-2 border-emerald-500 rounded-bl"></div>
-              <div className="absolute bottom-4 right-4 h-3 w-3 border-b-2 border-r-2 border-emerald-500 rounded-br"></div>
-
-              {/* Radar status */}
-              <div className="absolute bottom-3 left-3 bg-slate-900/90 border border-slate-700/60 px-2 py-0.5 rounded text-[9px] font-black text-emerald-450 z-10 flex items-center gap-1 uppercase">
-                <span className="h-1.5 w-1.5 bg-emerald-500 rounded-full animate-ping"></span>
-                <span>{language === 'SW' ? 'Inatafuta...' : 'Active Scan Feed'}</span>
-              </div>
-            </div>
-
-            {/* Info board */}
-            <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-850 text-center font-mono text-[9px] text-slate-400">
-              {scanMessage}
-            </div>
-
-            {/* Quick simulated select inputs */}
-            <div className="space-y-1.5">
-              <span className="text-[9px] font-black uppercase tracking-wider block text-slate-500">
-                {language === 'SW' ? 'Mifano ya Msimbo Pau (Bila Kamera):' : 'Emulator Mode / Immediate scan triggers:'}
-              </span>
-              <div className="grid grid-cols-2 gap-1.5">
-                {[
-                  { label: 'Unayosema / Unga 10kg', code: '600912189012' },
-                  { label: 'Chai ya Dhahabu Gold', code: '600980004561' },
-                  { label: 'Safari Lager Beer', code: '600713000918' },
-                  { label: 'Azam Embe Vinywaji', code: '600451200115' },
-                ].map((demo, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSimulatedScanResult(demo.code)}
-                    className="p-1 px-2 border border-slate-800 bg-slate-950 hover:bg-slate-850 text-left rounded-lg text-[9px] font-bold hover:border-indigo-600 transition-colors uppercase leading-tight cursor-pointer"
-                  >
-                    <div className="text-slate-400 text-[8px] tracking-wide">{demo.label}</div>
-                    <div className="font-mono text-emerald-400 font-black mt-0.5 text-[9px]">{demo.code}</div>
-                  </button>
-                ))}
-              </div>
-
-              {/* Random qr generator */}
-              <button
-                type="button"
-                onClick={() => {
-                  const rand = '600' + Math.floor(100000000 + Math.random() * 900000000).toString();
-                  handleSimulatedScanResult(rand);
-                }}
-                className="w-full py-1.5 mt-1 border border-dashed border-indigo-750 bg-indigo-950/20 hover:bg-indigo-950/40 text-center text-indigo-300 rounded-lg text-[9.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-all cursor-pointer"
-              >
-                <Sparkles className="h-3 w-3 text-indigo-400" />
-                <span>{language === 'SW' ? 'Msimbo Pau wa Nyuma' : 'Randomize Scan Value'}</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={triggerCameraScannerOff}
-              className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-extrabold uppercase text-[9.5px] tracking-widest py-2 rounded-xl transition-colors cursor-pointer"
-            >
-              {language === 'SW' ? 'Funga' : 'Dismiss Scanner'}
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Real Hardware Camera Barcode & QR Scanner Modal */}
+      <CameraBarcodeScannerModal
+        isOpen={showCameraScanner}
+        onClose={() => setShowCameraScanner(false)}
+        onScan={handleInventoryScan}
+        language={language}
+        mode="product"
+        title={
+          scannerContext === 'form-barcode'
+            ? (language === 'SW' ? 'Soma Msimbo wa Bidhaa kwa Kamera' : 'Scan Product Barcode to Form')
+            : (language === 'SW' ? 'Kichanganuzi cha Msimbo cha Stoki (Inventory)' : 'Inventory Barcode Camera Scanner')
+        }
+        subtitle={
+          scannerContext === 'form-barcode'
+            ? (language === 'SW' ? 'Lenga msimbo wa bidhaa kujaza namba ya barcode kiotomatiki' : 'Scan product barcode to automatically populate barcode field')
+            : (language === 'SW' ? 'Lenga msimbo wowote wa bidhaa kuipata au kuongeza mpya kwenye stoki' : 'Scan any product barcode to locate or register into stock')
+        }
+        suggestedItems={products.slice(0, 4).map(p => ({
+          label: p.name,
+          code: p.barcode || p.sku,
+          type: 'product' as const
+        }))}
+      />
 
     </div>
   );

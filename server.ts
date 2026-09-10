@@ -240,7 +240,10 @@ ${JSON.stringify((invoices || []).map((iv: any) => ({
   // Integrate Vite for development mode, otherwise serve dist files in production
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

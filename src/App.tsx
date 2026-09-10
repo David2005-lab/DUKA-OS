@@ -22,8 +22,9 @@ import GuidedTour from './components/GuidedTour';
 import ReorderToast from './components/ReorderToast';
 import QuickUploadHub from './components/QuickUploadHub';
 import CommandPalette from './components/CommandPalette';
-import ThemeStudioModal from './components/ThemeStudioModal';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
+import QRCodeGeneratorModal from './components/QRCodeGeneratorModal';
+import { openQRGenerator } from './utils/qrUtils';
 import { ExportButton } from './components/ExportButton';
 import { exportLedgerToCSV, exportLedgerToPDF } from './utils/exportHelpers';
 
@@ -53,8 +54,12 @@ import {
   EyeOff,
   Home,
   ChevronRight,
+  ChevronLeft,
+  Move,
+  ArrowDownUp,
   RefreshCw,
-  Info
+  Info,
+  QrCode
 } from 'lucide-react';
 
 export default function App() {
@@ -69,7 +74,6 @@ export default function App() {
   });
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [showThemeStudio, setShowThemeStudio] = useState(false);
 
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -104,6 +108,49 @@ export default function App() {
   const [draggedKpiId, setDraggedKpiId] = useState<string | null>(null);
   const [dragOverKpiId, setDragOverKpiId] = useState<string | null>(null);
 
+  const getKpiTitle = (id: string) => {
+    switch (id) {
+      case 'grossIncome':
+        return language === 'SW' ? 'Jumla ya Mauzo' : 'Total Revenue';
+      case 'registeredCustomers':
+        return language === 'SW' ? 'Wateja Walioandikishwa' : 'Registered Customers';
+      case 'pendingBills':
+        return language === 'SW' ? 'Ankara Zinazosubiri' : 'Pending Invoices';
+      case 'stockAlerts':
+        return language === 'SW' ? 'Tahadhari za Stoki' : 'Stock Alerts';
+      default:
+        return id;
+    }
+  };
+
+  const reorderKpiCards = (sourceId: string, targetId: string) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    const sourceIndex = kpiOrder.indexOf(sourceId);
+    const targetIndex = kpiOrder.indexOf(targetId);
+
+    if (sourceIndex !== -1 && targetIndex !== -1) {
+      const newOrder = [...kpiOrder];
+      newOrder.splice(sourceIndex, 1);
+      newOrder.splice(targetIndex, 0, sourceId);
+      setKpiOrder(newOrder);
+      localStorage.setItem('SmartERP_KPI_Order', JSON.stringify(newOrder));
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try { navigator.vibrate(35); } catch { /* ignore */ }
+      }
+    }
+  };
+
+  const moveKpiCard = (cardId: string, direction: 'left' | 'right') => {
+    const visibleCards = kpiOrder.filter((id) => kpiVisibility[id] !== false);
+    const currIdx = visibleCards.indexOf(cardId);
+    if (currIdx === -1) return;
+    const targetIdx = direction === 'left' ? currIdx - 1 : currIdx + 1;
+    if (targetIdx < 0 || targetIdx >= visibleCards.length) return;
+    const targetId = visibleCards[targetIdx];
+    reorderKpiCards(cardId, targetId);
+  };
+
+  // Desktop Drag & Drop Handlers
   const handleDragStart = (e: React.DragEvent, id: string) => {
     setDraggedKpiId(id);
     e.dataTransfer.setData('text/plain', id);
@@ -112,30 +159,55 @@ export default function App() {
 
   const handleDragOver = (e: React.DragEvent, id: string) => {
     e.preventDefault();
-    if (draggedKpiId !== id) {
+    if (draggedKpiId && draggedKpiId !== id) {
       setDragOverKpiId(id);
     }
   };
 
   const handleDrop = (e: React.DragEvent, targetId: string) => {
     e.preventDefault();
-    if (!draggedKpiId || draggedKpiId === targetId) return;
-
-    const sourceIndex = kpiOrder.indexOf(draggedKpiId);
-    const targetIndex = kpiOrder.indexOf(targetId);
-
-    if (sourceIndex !== -1 && targetIndex !== -1) {
-      const newOrder = [...kpiOrder];
-      newOrder.splice(sourceIndex, 1);
-      newOrder.splice(targetIndex, 0, draggedKpiId);
-      setKpiOrder(newOrder);
-      localStorage.setItem('SmartERP_KPI_Order', JSON.stringify(newOrder));
+    if (draggedKpiId && draggedKpiId !== targetId) {
+      reorderKpiCards(draggedKpiId, targetId);
     }
     setDraggedKpiId(null);
     setDragOverKpiId(null);
   };
 
   const handleDragEnd = () => {
+    setDraggedKpiId(null);
+    setDragOverKpiId(null);
+  };
+
+  // Mobile Touch Drag & Drop Handlers (via grip handle)
+  const handleTouchStartGrip = (e: React.TouchEvent, id: string) => {
+    setDraggedKpiId(id);
+    setDragOverKpiId(null);
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try { navigator.vibrate(30); } catch { /* ignore */ }
+    }
+  };
+
+  const handleTouchMoveGrip = (e: React.TouchEvent) => {
+    if (!draggedKpiId) return;
+    if (e.cancelable) {
+      e.preventDefault();
+    }
+    const touch = e.touches[0];
+    if (!touch) return;
+    const element = document.elementFromPoint(touch.clientX, touch.clientY);
+    const cardElement = element?.closest('[data-kpi-card-id]') as HTMLElement | null;
+    const hoveredId = cardElement?.getAttribute('data-kpi-card-id');
+    if (hoveredId && hoveredId !== draggedKpiId) {
+      setDragOverKpiId(hoveredId);
+    } else {
+      setDragOverKpiId(null);
+    }
+  };
+
+  const handleTouchEndGrip = () => {
+    if (draggedKpiId && dragOverKpiId && draggedKpiId !== dragOverKpiId) {
+      reorderKpiCards(draggedKpiId, dragOverKpiId);
+    }
     setDraggedKpiId(null);
     setDragOverKpiId(null);
   };
@@ -227,15 +299,10 @@ export default function App() {
     const handleStartTour = () => {
       setShowTour(true);
     };
-    const handleOpenThemeStudio = () => {
-      setShowThemeStudio(true);
-    };
 
     window.addEventListener('start-guided-tour', handleStartTour);
-    window.addEventListener('open-theme-studio', handleOpenThemeStudio);
     return () => {
       window.removeEventListener('start-guided-tour', handleStartTour);
-      window.removeEventListener('open-theme-studio', handleOpenThemeStudio);
     };
   }, []);
 
@@ -299,16 +366,6 @@ export default function App() {
               const next = lang === 'EN' ? 'SW' : 'EN';
               db.setLanguage(next);
               return next;
-            });
-            break;
-          case 't':
-          case 'T':
-            setTheme(currentTheme => {
-              const themes: ThemeMode[] = ['light', 'dark', 'glass-future', 'luxury-gold', 'neon-cyan', 'high-density'];
-              const currentIdx = themes.indexOf(currentTheme);
-              const nextTheme = themes[(currentIdx + 1) % themes.length];
-              db.setThemeMode(nextTheme);
-              return nextTheme;
             });
             break;
           case 's':
@@ -622,241 +679,373 @@ export default function App() {
               const pendingInvoicesTotal = pendingInvoicesList.reduce((sum, inv) => sum + (inv.total || 0), 0);
 
               const zeroStockCount = products.filter(p => p.stock <= 0).length;
+              const visibleKpiIds = kpiOrder.filter((cardId) => kpiVisibility[cardId] !== false);
+
+              const renderActiveFeedback = (isDragging: boolean, isOver: boolean) => (
+                <>
+                  {isDragging && (
+                    <div className="absolute -top-3 left-4 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-sm flex items-center gap-1.5 animate-pulse z-30 pointer-events-none">
+                      <Move className="h-3 w-3" />
+                      <span>{language === 'SW' ? 'Inahamishwa...' : 'Moving...'}</span>
+                    </div>
+                  )}
+                  {isOver && (
+                    <div className="absolute -top-3 left-4 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md flex items-center gap-1.5 animate-bounce z-40 pointer-events-none">
+                      <ArrowDownUp className="h-3 w-3" />
+                      <span>{language === 'SW' ? 'Dondosha Hapa' : 'Drop Here to Swap'}</span>
+                    </div>
+                  )}
+                </>
+              );
+
+              const renderCardGrip = (cardId: string, isDragging: boolean) => (
+                <div className="flex items-center gap-1">
+                  {/* Accessible touch & desktop nudge buttons */}
+                  <div className="flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800 rounded-md p-0.5 opacity-60 hover:opacity-100 transition-opacity">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        moveKpiCard(cardId, 'left');
+                      }}
+                      disabled={visibleKpiIds.indexOf(cardId) === 0}
+                      className="p-1 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 disabled:opacity-25 disabled:hover:text-slate-500 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                      title={language === 'SW' ? 'Sogeza kushoto' : 'Move left'}
+                      aria-label="Move KPI card left"
+                    >
+                      <ChevronLeft className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        moveKpiCard(cardId, 'right');
+                      }}
+                      disabled={visibleKpiIds.indexOf(cardId) === visibleKpiIds.length - 1}
+                      className="p-1 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 disabled:opacity-25 disabled:hover:text-slate-500 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                      title={language === 'SW' ? 'Sogeza kulia' : 'Move right'}
+                      aria-label="Move KPI card right"
+                    >
+                      <ChevronRight className="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  {/* Unified Touch & Desktop grip handle */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className={`kpi-grip-handle p-1.5 rounded-lg border transition-all cursor-grab active:cursor-grabbing ${
+                      isDragging
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-850 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 border-slate-200/80 dark:border-slate-700'
+                    }`}
+                    title={language === 'SW' ? 'Buruta au bonyeza ili kupanga upya' : 'Drag or tap to reorder on desktop or mobile'}
+                    aria-label="Reorder KPI handle"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (draggedKpiId === cardId) {
+                        setDraggedKpiId(null);
+                        setDragOverKpiId(null);
+                      } else {
+                        setDraggedKpiId(cardId);
+                      }
+                    }}
+                    onTouchStart={(e) => handleTouchStartGrip(e, cardId)}
+                    onTouchMove={handleTouchMoveGrip}
+                    onTouchEnd={handleTouchEndGrip}
+                    onTouchCancel={() => {
+                      setDraggedKpiId(null);
+                      setDragOverKpiId(null);
+                    }}
+                  >
+                    <GripVertical className="h-3.5 w-3.5" />
+                  </div>
+                </div>
+              );
 
               return (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 select-none">
-                  {isDataLoading ? (
-                    Array.from({ length: 4 }).map((_, i) => (
-                      <div 
-                        key={i} 
-                        className="relative bg-white dark:bg-slate-950 p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs flex items-center justify-between animate-pulse"
-                      >
-                        <div className="space-y-3 w-full pr-3">
-                          <div className="h-3 w-24 bg-slate-200 dark:bg-slate-800 rounded-md"></div>
-                          <div className="h-7 w-32 bg-slate-300 dark:bg-slate-700 rounded-lg"></div>
-                          <div className="h-4 w-24 bg-slate-200 dark:bg-slate-800 rounded-full"></div>
-                        </div>
-                        <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                          <div className="h-4 w-4 bg-slate-200 dark:bg-slate-800 rounded"></div>
-                          <div className="h-12 w-12 bg-slate-200 dark:bg-slate-800 rounded-2xl"></div>
-                        </div>
+                <div className="space-y-3">
+                  {/* Active Reordering Guidance Banner across Mobile & Desktop */}
+                  {draggedKpiId && (
+                    <div className="bg-blue-50/90 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-700/80 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs text-blue-900 dark:text-blue-200 shadow-xs animate-fade-in">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-2.5 w-2.5 relative">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-500 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-600"></span>
+                        </span>
+                        <span className="font-semibold text-[11.5px]">
+                          {language === 'SW'
+                            ? `Unapanga kadi: Buruta au bonyeza kadi nyingine ili kubadilishana nafasi na "${getKpiTitle(draggedKpiId)}"`
+                            : `Reordering: Drag over or tap any other card to swap positions with "${getKpiTitle(draggedKpiId)}"`}
+                        </span>
                       </div>
-                    ))
-                  ) : (
-                    kpiOrder.filter((cardId) => kpiVisibility[cardId] !== false).map((cardId) => {
-                    const isDragging = draggedKpiId === cardId;
-                    const isOver = dragOverKpiId === cardId;
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraggedKpiId(null);
+                          setDragOverKpiId(null);
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-700 text-blue-700 dark:text-blue-300 font-extrabold hover:bg-blue-100 dark:hover:bg-slate-800 text-[11px] cursor-pointer shrink-0 transition-colors"
+                      >
+                        {language === 'SW' ? 'Sitisha' : 'Cancel'}
+                      </button>
+                    </div>
+                  )}
 
-                    const dragProps = {
-                      draggable: true,
-                      onDragStart: (e: React.DragEvent) => handleDragStart(e, cardId),
-                      onDragOver: (e: React.DragEvent) => handleDragOver(e, cardId),
-                      onDrop: (e: React.DragEvent) => handleDrop(e, cardId),
-                      onDragEnd: handleDragEnd,
-                    };
-
-                    const cardStyle = `relative group bg-white dark:bg-slate-950 p-6 sm:p-7 border rounded-2xl shadow-xs flex items-center justify-between transition-all duration-300 ease-out cursor-grab active:cursor-grabbing ${
-                      isDragging ? 'opacity-30 scale-95 border-dashed border-indigo-500 bg-indigo-50/10' : ''
-                    } ${
-                      isOver ? 'border-indigo-600 scale-[1.02] ring-2 ring-indigo-500/10' : 'border-slate-200 dark:border-slate-800'
-                    } hover:border-indigo-400 dark:hover:border-indigo-900/60 hover:shadow-md hover:-translate-y-1 dark:hover:shadow-indigo-950/20`;
-
-                    switch (cardId) {
-                      case 'grossIncome':
-                        return (
-                          <div key="grossIncome" {...dragProps} className={cardStyle}>
-                            {/* Rich Tooltip on hover */}
-                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900/95 dark:bg-slate-800/95 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700/80 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
-                              <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
-                                <span className="font-extrabold text-slate-200 flex items-center gap-1">
-                                  <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
-                                  {language === 'SW' ? 'Mchanganuo wa Mauzo' : 'Revenue Breakdown'}
-                                </span>
-                                <span className="text-[10px] text-emerald-400 font-mono font-bold">Audit OK</span>
-                              </div>
-                              <div className="space-y-1 text-[11px]">
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Jumla ya Miamala' : 'Sales Completed'}:</span>
-                                  <strong className="font-mono text-white">{totalSalesCount} {language === 'SW' ? 'Miamala' : 'txns'}</strong>
-                                </div>
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Wastani wa Muamala' : 'Average Sale'}:</span>
-                                  <strong className="font-mono text-emerald-300">TZS {avgTicketValue.toLocaleString()}</strong>
-                                </div>
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Ankara za Mauzo' : 'Invoiced Sales'}:</span>
-                                  <strong className="font-mono text-white">{invoices.length} {language === 'SW' ? 'Hati' : 'invoices'}</strong>
-                                </div>
-                              </div>
-                              <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900/95 dark:border-t-slate-800/95"></div>
-                            </div>
-
-                            <div className="space-y-2.5">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">{t.totalSales}</span>
-                                <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
-                              </div>
-                              <strong className="text-xl sm:text-2xl font-mono font-black tracking-tight text-slate-900 dark:text-white block">TZS {totalRevenueSum.toLocaleString()}</strong>
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                                ✓ Paid & Verified
-                              </span>
-                            </div>
-                            <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                              <GripVertical className="h-4 w-4 text-slate-300 cursor-grab shrink-0 opacity-40 hover:opacity-100" />
-                              <div className="h-12 w-12 bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400 rounded-2xl flex items-center justify-center border border-emerald-100 dark:border-emerald-800/60 shadow-2xs">
-                                <TrendingUp className="h-5 w-5" />
-                              </div>
-                            </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 select-none">
+                    {isDataLoading ? (
+                      Array.from({ length: 4 }).map((_, i) => (
+                        <div 
+                          key={i} 
+                          className="relative bg-white dark:bg-slate-950 p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs flex items-center justify-between animate-pulse"
+                        >
+                          <div className="space-y-3 w-full pr-3">
+                            <div className="h-3 w-24 bg-slate-200 dark:bg-slate-800 rounded-md"></div>
+                            <div className="h-7 w-32 bg-slate-300 dark:bg-slate-700 rounded-lg"></div>
+                            <div className="h-4 w-24 bg-slate-200 dark:bg-slate-800 rounded-full"></div>
                           </div>
-                        );
-                      case 'registeredCustomers':
-                        return (
-                          <div key="registeredCustomers" {...dragProps} className={cardStyle}>
-                            {/* Rich Tooltip on hover */}
-                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900/95 dark:bg-slate-800/95 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700/80 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
-                              <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
-                                <span className="font-extrabold text-slate-200 flex items-center gap-1">
-                                  <Users className="h-3.5 w-3.5 text-indigo-400" />
-                                  {language === 'SW' ? 'Mchanganuo wa Wateja' : 'Customer Metrics'}
-                                </span>
-                                <span className="text-[10px] text-indigo-300 font-mono font-bold">CRM Active</span>
-                              </div>
-                              <div className="space-y-1 text-[11px]">
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Wateja Walioandikishwa' : 'Total Registered'}:</span>
-                                  <strong className="font-mono text-white">{totalRegisteredClients} {language === 'SW' ? 'Watu' : 'clients'}</strong>
-                                </div>
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Waliowahi Kununua' : 'Active Spenders'}:</span>
-                                  <strong className="font-mono text-indigo-300">{activeCustomersCount} {language === 'SW' ? 'Wateja' : 'buyers'}</strong>
-                                </div>
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Wastani wa Matumizi' : 'Avg Spend/Client'}:</span>
-                                  <strong className="font-mono text-white">TZS {avgRevenuePerCustomer.toLocaleString()}</strong>
-                                </div>
-                              </div>
-                              <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900/95 dark:border-t-slate-800/95"></div>
-                            </div>
-
-                            <div className="space-y-2.5">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">Registered Customers</span>
-                                <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
-                              </div>
-                              <strong className="text-xl sm:text-2xl font-mono font-black tracking-tight text-slate-900 dark:text-white block">{totalRegisteredClients} Profiles</strong>
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                                CRM Client Base
-                              </span>
-                            </div>
-                            <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                              <GripVertical className="h-4 w-4 text-slate-300 cursor-grab shrink-0 opacity-40 hover:opacity-100" />
-                              <div className="h-12 w-12 bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400 rounded-2xl flex items-center justify-center border border-indigo-100 dark:border-indigo-800/60 shadow-2xs">
-                                <Users className="h-5 w-5" />
-                              </div>
-                            </div>
+                          <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
+                            <div className="h-4 w-4 bg-slate-200 dark:bg-slate-800 rounded"></div>
+                            <div className="h-12 w-12 bg-slate-200 dark:bg-slate-800 rounded-2xl"></div>
                           </div>
-                        );
-                      case 'pendingBills':
-                        return (
-                          <div key="pendingBills" {...dragProps} className={cardStyle}>
-                            {/* Rich Tooltip on hover */}
-                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900/95 dark:bg-slate-800/95 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700/80 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
-                              <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
-                                <span className="font-extrabold text-slate-200 flex items-center gap-1">
-                                  <FileSpreadsheet className="h-3.5 w-3.5 text-amber-400" />
-                                  {language === 'SW' ? 'Mchanganuo wa Ankara' : 'Receivables Insight'}
-                                </span>
-                                <span className="text-[10px] text-amber-300 font-mono font-bold">Unpaid</span>
-                              </div>
-                              <div className="space-y-1 text-[11px]">
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Ankara Zinazosubiri' : 'Pending Invoices'}:</span>
-                                  <strong className="font-mono text-amber-300">{totalPendingBills} {language === 'SW' ? 'Hati' : 'bills'}</strong>
-                                </div>
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Jumla ya Madeni' : 'Outstanding Value'}:</span>
-                                  <strong className="font-mono text-white">TZS {pendingInvoicesTotal.toLocaleString()}</strong>
-                                </div>
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Hatua' : 'Status'}:</span>
-                                  <strong className="font-mono text-slate-300">{language === 'SW' ? 'Inasubiri Malipo' : 'Awaiting Payment'}</strong>
-                                </div>
-                              </div>
-                              <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900/95 dark:border-t-slate-800/95"></div>
-                            </div>
+                        </div>
+                      ))
+                    ) : (
+                      visibleKpiIds.map((cardId) => {
+                      const isDragging = draggedKpiId === cardId;
+                      const isOver = dragOverKpiId === cardId;
 
-                            <div className="space-y-2.5">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">Draft / Pending Invoices</span>
-                                <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
-                              </div>
-                              <strong className="text-xl sm:text-2xl font-mono font-black tracking-tight text-slate-900 dark:text-white block">{totalPendingBills} Pending</strong>
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
-                                Awaiting Payment
-                              </span>
-                            </div>
-                            <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                              <GripVertical className="h-4 w-4 text-slate-300 cursor-grab shrink-0 opacity-40 hover:opacity-100" />
-                              <div className="h-12 w-12 bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400 rounded-2xl flex items-center justify-center border border-amber-100 dark:border-amber-800/60 shadow-2xs">
-                                <FileSpreadsheet className="h-5 w-5" />
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      case 'stockAlerts':
-                        return (
-                          <div key="stockAlerts" {...dragProps} className={cardStyle}>
-                            {/* Rich Tooltip on hover */}
-                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900/95 dark:bg-slate-800/95 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700/80 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
-                              <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
-                                <span className="font-extrabold text-slate-200 flex items-center gap-1">
-                                  <AlertTriangle className="h-3.5 w-3.5 text-red-400" />
-                                  {language === 'SW' ? 'Afya ya Stoki' : 'Inventory Health'}
-                                </span>
-                                <span className={`text-[10px] font-mono font-bold ${lowStockCount > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-                                  {lowStockCount > 0 ? 'Action Needed' : 'Optimal'}
-                                </span>
-                              </div>
-                              <div className="space-y-1 text-[11px]">
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Bidhaa Chini ya Kiwango' : 'Below Min Limit'}:</span>
-                                  <strong className="font-mono text-red-400">{lowStockCount} {language === 'SW' ? 'Aina' : 'SKUs'}</strong>
-                                </div>
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Bidhaa Zilizokwisha Kabisa' : 'Zero Stock (Depleted)'}:</span>
-                                  <strong className="font-mono text-rose-300">{zeroStockCount} {language === 'SW' ? 'items' : 'items'}</strong>
-                                </div>
-                                <div className="flex justify-between text-slate-300">
-                                  <span>{language === 'SW' ? 'Jumla ya Katalogi' : 'Total Catalog Items'}:</span>
-                                  <strong className="font-mono text-white">{products.length} {language === 'SW' ? 'Aina' : 'products'}</strong>
-                                </div>
-                              </div>
-                              <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900/95 dark:border-t-slate-800/95"></div>
-                            </div>
+                      const dragProps = {
+                        draggable: true,
+                        onDragStart: (e: React.DragEvent) => handleDragStart(e, cardId),
+                        onDragOver: (e: React.DragEvent) => handleDragOver(e, cardId),
+                        onDrop: (e: React.DragEvent) => handleDrop(e, cardId),
+                        onDragEnd: handleDragEnd,
+                      };
 
-                            <div className="space-y-2.5">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">Depleted / Stock Warnings</span>
-                                <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                      const cardStyle = `kpi-card p-6 sm:p-7 flex items-center justify-between cursor-grab active:cursor-grabbing select-none relative group ${
+                        isDragging ? 'kpi-dragging' : ''
+                      } ${
+                        isOver ? 'kpi-drag-over' : ''
+                      }`;
+
+                      const cardProps = {
+                        ...dragProps,
+                        'data-kpi-card-id': cardId,
+                        className: cardStyle,
+                        onClick: () => {
+                          if (draggedKpiId && draggedKpiId !== cardId) {
+                            reorderKpiCards(draggedKpiId, cardId);
+                            setDraggedKpiId(null);
+                            setDragOverKpiId(null);
+                          }
+                        },
+                      };
+
+                      switch (cardId) {
+                        case 'grossIncome':
+                          return (
+                            <div key="grossIncome" {...cardProps}>
+                              {renderActiveFeedback(isDragging, isOver)}
+
+                              {/* Rich Tooltip on hover */}
+                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
+                                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
+                                  <span className="font-extrabold text-slate-200 flex items-center gap-1">
+                                    <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+                                    {language === 'SW' ? 'Mchanganuo wa Mauzo' : 'Revenue Breakdown'}
+                                  </span>
+                                  <span className="text-[10px] text-emerald-400 font-mono font-bold">Audit OK</span>
+                                </div>
+                                <div className="space-y-1 text-[11px]">
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Jumla ya Miamala' : 'Sales Completed'}:</span>
+                                    <strong className="font-mono text-white">{totalSalesCount} {language === 'SW' ? 'Miamala' : 'txns'}</strong>
+                                  </div>
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Wastani wa Muamala' : 'Average Sale'}:</span>
+                                    <strong className="font-mono text-emerald-300">TZS {avgTicketValue.toLocaleString()}</strong>
+                                  </div>
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Ankara za Mauzo' : 'Invoiced Sales'}:</span>
+                                    <strong className="font-mono text-white">{invoices.length} {language === 'SW' ? 'Hati' : 'invoices'}</strong>
+                                  </div>
+                                </div>
+                                <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900"></div>
                               </div>
-                              <strong className={`text-xl sm:text-2xl font-mono font-black tracking-tight block ${lowStockCount > 0 ? 'text-red-600' : 'text-slate-900 dark:text-white'}`}>{lowStockCount} Items Alerts</strong>
-                              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold ${lowStockCount > 0 ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>
-                                {lowStockCount > 0 ? 'Requires Reorder' : 'Stock Levels Good'}
-                              </span>
-                            </div>
-                            <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                              <GripVertical className="h-4 w-4 text-slate-300 cursor-grab shrink-0 opacity-40 hover:opacity-100" />
-                              <div className={`h-12 w-12 rounded-2xl flex items-center justify-center border shadow-2xs ${lowStockCount > 0 ? 'bg-red-50 text-red-600 border-red-200 dark:bg-red-950/40 dark:text-red-400 animate-pulse' : 'bg-slate-50 text-slate-400 border-slate-200 dark:bg-slate-900/60'}`}>
-                                <AlertTriangle className="h-5 w-5" />
+
+                              <div className="space-y-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">{t.totalSales}</span>
+                                  <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                                </div>
+                                <strong className="metric-number text-xl sm:text-2xl block">TZS {totalRevenueSum.toLocaleString()}</strong>
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  ✓ Paid & Verified
+                                </span>
+                              </div>
+                              <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
+                                {renderCardGrip(cardId, isDragging)}
+                                <div className="h-12 w-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center border border-emerald-100 shadow-2xs">
+                                  <TrendingUp className="h-5 w-5" />
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      default:
-                        return null;
-                    }
-                  }))}
-                  {!isDataLoading && kpiOrder.filter((cardId) => kpiVisibility[cardId] !== false).length === 0 && (
+                          );
+                        case 'registeredCustomers':
+                          return (
+                            <div key="registeredCustomers" {...cardProps}>
+                              {renderActiveFeedback(isDragging, isOver)}
+
+                              {/* Rich Tooltip on hover */}
+                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
+                                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
+                                  <span className="font-extrabold text-slate-200 flex items-center gap-1">
+                                    <Users className="h-3.5 w-3.5 text-indigo-400" />
+                                    {language === 'SW' ? 'Mchanganuo wa Wateja' : 'Customer Metrics'}
+                                  </span>
+                                  <span className="text-[10px] text-indigo-300 font-mono font-bold">CRM Active</span>
+                                </div>
+                                <div className="space-y-1 text-[11px]">
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Wateja Walioandikishwa' : 'Total Registered'}:</span>
+                                    <strong className="font-mono text-white">{totalRegisteredClients} {language === 'SW' ? 'Watu' : 'clients'}</strong>
+                                  </div>
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Waliowahi Kununua' : 'Active Spenders'}:</span>
+                                    <strong className="font-mono text-indigo-300">{activeCustomersCount} {language === 'SW' ? 'Wateja' : 'buyers'}</strong>
+                                  </div>
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Wastani wa Matumizi' : 'Avg Spend/Client'}:</span>
+                                    <strong className="font-mono text-white">TZS {avgRevenuePerCustomer.toLocaleString()}</strong>
+                                  </div>
+                                </div>
+                                <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900"></div>
+                              </div>
+
+                              <div className="space-y-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">Registered Customers</span>
+                                  <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                                </div>
+                                <strong className="metric-number text-xl sm:text-2xl block">{totalRegisteredClients} Profiles</strong>
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  CRM Client Base
+                                </span>
+                              </div>
+                              <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
+                                {renderCardGrip(cardId, isDragging)}
+                                <div className="h-12 w-12 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center border border-indigo-100 shadow-2xs">
+                                  <Users className="h-5 w-5" />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        case 'pendingBills':
+                          return (
+                            <div key="pendingBills" {...cardProps}>
+                              {renderActiveFeedback(isDragging, isOver)}
+
+                              {/* Rich Tooltip on hover */}
+                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
+                                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
+                                  <span className="font-extrabold text-slate-200 flex items-center gap-1">
+                                    <FileSpreadsheet className="h-3.5 w-3.5 text-amber-400" />
+                                    {language === 'SW' ? 'Mchanganuo wa Ankara' : 'Receivables Insight'}
+                                  </span>
+                                  <span className="text-[10px] text-amber-300 font-mono font-bold">Unpaid</span>
+                                </div>
+                                <div className="space-y-1 text-[11px]">
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Ankara Zinazosubiri' : 'Pending Invoices'}:</span>
+                                    <strong className="font-mono text-amber-300">{totalPendingBills} {language === 'SW' ? 'Hati' : 'bills'}</strong>
+                                  </div>
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Jumla ya Madeni' : 'Outstanding Value'}:</span>
+                                    <strong className="font-mono text-white">TZS {pendingInvoicesTotal.toLocaleString()}</strong>
+                                  </div>
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Hatua' : 'Status'}:</span>
+                                    <strong className="font-mono text-slate-300">{language === 'SW' ? 'Inasubiri Malipo' : 'Awaiting Payment'}</strong>
+                                  </div>
+                                </div>
+                                <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900"></div>
+                              </div>
+
+                              <div className="space-y-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">Draft / Pending Invoices</span>
+                                  <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                                </div>
+                                <strong className="metric-number text-xl sm:text-2xl block">{totalPendingBills} Pending</strong>
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                  Awaiting Payment
+                                </span>
+                              </div>
+                              <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
+                                {renderCardGrip(cardId, isDragging)}
+                                <div className="h-12 w-12 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center border border-amber-100 shadow-2xs">
+                                  <FileSpreadsheet className="h-5 w-5" />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        case 'stockAlerts':
+                          return (
+                            <div key="stockAlerts" {...cardProps}>
+                              {renderActiveFeedback(isDragging, isOver)}
+
+                              {/* Rich Tooltip on hover */}
+                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
+                                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
+                                  <span className="font-extrabold text-slate-200 flex items-center gap-1">
+                                    <AlertTriangle className="h-3.5 w-3.5 text-red-400" />
+                                    {language === 'SW' ? 'Afya ya Stoki' : 'Inventory Health'}
+                                  </span>
+                                  <span className={`text-[10px] font-mono font-bold ${lowStockCount > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
+                                    {lowStockCount > 0 ? 'Action Needed' : 'Optimal'}
+                                  </span>
+                                </div>
+                                <div className="space-y-1 text-[11px]">
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Bidhaa Chini ya Kiwango' : 'Below Min Limit'}:</span>
+                                    <strong className="font-mono text-red-400">{lowStockCount} {language === 'SW' ? 'Aina' : 'SKUs'}</strong>
+                                  </div>
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Bidhaa Zilizokwisha Kabisa' : 'Zero Stock (Depleted)'}:</span>
+                                    <strong className="font-mono text-rose-300">{zeroStockCount} {language === 'SW' ? 'items' : 'items'}</strong>
+                                  </div>
+                                  <div className="flex justify-between text-slate-300">
+                                    <span>{language === 'SW' ? 'Jumla ya Katalogi' : 'Total Catalog Items'}:</span>
+                                    <strong className="font-mono text-white">{products.length} {language === 'SW' ? 'Aina' : 'products'}</strong>
+                                  </div>
+                                </div>
+                                <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900"></div>
+                              </div>
+
+                              <div className="space-y-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">Depleted / Stock Warnings</span>
+                                  <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                                </div>
+                                <strong className={`metric-number text-xl sm:text-2xl block ${lowStockCount > 0 ? 'text-red-600' : 'text-slate-900'}`}>{lowStockCount} Items Alerts</strong>
+                                <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold ${lowStockCount > 0 ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>
+                                  {lowStockCount > 0 ? 'Requires Reorder' : 'Stock Levels Good'}
+                                </span>
+                              </div>
+                              <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
+                                {renderCardGrip(cardId, isDragging)}
+                                <div className={`h-12 w-12 rounded-2xl flex items-center justify-center border shadow-2xs ${lowStockCount > 0 ? 'bg-red-50 text-red-600 border-red-200 animate-pulse' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                                  <AlertTriangle className="h-5 w-5" />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        default:
+                          return null;
+                      }
+                    }))}
+                    {!isDataLoading && visibleKpiIds.length === 0 && (
                     <div className="col-span-1 sm:col-span-2 lg:col-span-4 p-8 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-center text-slate-500 animate-fade-in flex flex-col items-center justify-center py-10 w-full">
                       <EyeOff className="h-8 w-8 text-slate-400 mb-2 animate-pulse" />
                       <strong className="text-xs uppercase tracking-wider block font-black text-slate-700 dark:text-slate-350 mb-1">
@@ -869,6 +1058,7 @@ export default function App() {
                       </p>
                     </div>
                   )}
+                  </div>
                 </div>
               );
             })()}
@@ -882,18 +1072,18 @@ export default function App() {
                   const chartData = getLastFiveDaysMetrics();
                   const maxVal = Math.max(...chartData.map(d => Math.max(d.sales, d.expenses)), 100000);
                   return (
-                    <div className="bg-white dark:bg-slate-950 p-6 sm:p-7 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-5 shadow-xs h-full flex flex-col justify-between">
-                      <div className="flex justify-between items-center border-b pb-3 mb-1 border-slate-100 dark:border-slate-800">
+                    <div className="widget-card p-6 sm:p-7 space-y-5 h-full flex flex-col justify-between">
+                      <div className="flex justify-between items-center border-b pb-3 mb-1 border-slate-100">
                         <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest flex items-center gap-1.5 matches-font">
                           <TrendingUp className="h-4 w-4 text-emerald-600 animate-pulse" />
                           <span>{language === 'SW' ? 'Mienendo ya Kifedha ya Siku 5 (Mauzo vs Gharama)' : '5-Day Financial Trend Analytics (Sales vs Expenses)'}</span>
                         </span>
                         <div className="flex items-center gap-3 text-[10px] font-extrabold">
-                          <span className="flex items-center gap-1 text-slate-650 dark:text-slate-300">
+                          <span className="flex items-center gap-1 text-slate-600">
                             <span className="w-2.5 h-2.5 bg-emerald-500 rounded-sm"></span>
                             <span>{language === 'SW' ? 'Mauzo' : 'Sales Revenue'}</span>
                           </span>
-                          <span className="flex items-center gap-1 text-slate-650 dark:text-slate-300">
+                          <span className="flex items-center gap-1 text-slate-600">
                             <span className="w-2.5 h-2.5 bg-rose-500 rounded-sm"></span>
                             <span>{language === 'SW' ? 'Gharama' : 'Expenses'}</span>
                           </span>
@@ -907,7 +1097,7 @@ export default function App() {
                       ) : (
                         <div className="pt-4 pb-2">
                           {/* Custom SVG/CSS Flex Columns Bar Chart */}
-                          <div className="relative h-44 flex items-end justify-between gap-4 border-b border-l border-slate-100 dark:border-slate-800 px-4 pb-1">
+                          <div className="relative h-44 flex items-end justify-between gap-4 border-b border-l border-slate-100 px-4 pb-1">
                             
                             {/* Background guide lines */}
                             <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-40 pr-4">
@@ -997,10 +1187,10 @@ export default function App() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               
               {/* Left Column Ledger ledger trail - Col 8 */}
-              <div className="lg:col-span-8 bg-white dark:bg-slate-950 p-6 sm:p-7 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-5 shadow-xs">
-                <div className="border-b pb-2.5 flex items-center justify-between border-slate-100 dark:border-slate-800 flex-wrap gap-2">
+              <div className="lg:col-span-8 widget-card p-6 sm:p-7 space-y-5">
+                <div className="border-b pb-2.5 flex items-center justify-between border-slate-100 flex-wrap gap-2">
                   <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                    <BookOpen className="h-4 w-4 text-indigo-650" />
+                    <BookOpen className="h-4 w-4 text-blue-600" />
                     <span>HQ General Ledger transactions feeds</span>
                   </span>
                   <div className="flex items-center gap-2">
@@ -1016,10 +1206,10 @@ export default function App() {
                         loadData();
                         setTimeout(() => setIsDataLoading(false), 450);
                       }}
-                      className="text-[10px] font-bold text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 transition-colors cursor-pointer border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 rounded-lg"
+                      className="text-[10px] font-bold text-slate-500 hover:text-blue-600 flex items-center gap-1 transition-colors cursor-pointer border border-slate-200 px-2.5 py-1.5 rounded-lg bg-white"
                       title={language === 'SW' ? 'Sasisha Hatifahali' : 'Sync Ledger Data'}
                     >
-                      <RefreshCw className={`h-3 w-3 ${isDataLoading ? 'animate-spin text-blue-600 dark:text-blue-400' : ''}`} />
+                      <RefreshCw className={`h-3 w-3 ${isDataLoading ? 'animate-spin text-blue-600' : ''}`} />
                       <span>{isDataLoading ? (language === 'SW' ? 'Inapakia...' : 'Syncing...') : (language === 'SW' ? 'Sasisha' : 'Sync')}</span>
                     </button>
                   </div>
@@ -1028,12 +1218,12 @@ export default function App() {
                 {isDataLoading ? (
                   <div className="space-y-3 max-h-[350px] overflow-y-auto pr-1">
                     {Array.from({ length: 5 }).map((_, i) => (
-                      <div key={i} className="p-3.5 bg-slate-100/70 dark:bg-slate-900/40 rounded-xl border border-slate-200/50 dark:border-slate-800/50 flex items-center justify-between animate-pulse">
+                      <div key={i} className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between animate-pulse">
                         <div className="space-y-2">
-                          <div className="h-4 w-44 bg-slate-300 dark:bg-slate-700 rounded-md"></div>
-                          <div className="h-3 w-28 bg-slate-200 dark:bg-slate-800 rounded-md"></div>
+                          <div className="h-4 w-44 bg-slate-200 rounded-md"></div>
+                          <div className="h-3 w-28 bg-slate-100 rounded-md"></div>
                         </div>
-                        <div className="h-5 w-24 bg-slate-300 dark:bg-slate-700 rounded-md"></div>
+                        <div className="h-5 w-24 bg-slate-200 rounded-md"></div>
                       </div>
                     ))}
                   </div>
@@ -1042,13 +1232,13 @@ export default function App() {
                 ) : (
                   <div className="space-y-3 max-h-[350px] overflow-y-auto pr-1">
                     {transactions.slice(0, 10).map((tx) => (
-                      <div key={tx.id} className="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between hover:bg-slate-100/60 dark:hover:bg-slate-900 transition-all text-xs">
+                      <div key={tx.id} className="p-3.5 bg-slate-50/70 hover:bg-slate-100/80 rounded-xl border border-slate-150 flex items-center justify-between transition-all text-xs">
                         <div>
-                          <strong className="text-slate-900 dark:text-white font-bold block">{tx.description || tx.categoryId}</strong>
-                          <span className="text-[9.5px] text-slate-405 font-mono">{tx.date} | Branch: {tx.branchId === 'branch-main' ? 'HQ' : 'Branch Node'}</span>
+                          <strong className="text-slate-900 font-bold block">{tx.description || tx.categoryId}</strong>
+                          <span className="text-[9.5px] text-slate-500 font-mono">{tx.date} | Branch: {tx.branchId === 'branch-main' ? 'HQ' : 'Branch Node'}</span>
                         </div>
 
-                        <strong className={`font-mono font-black ${tx.type === 'Sale' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                        <strong className={`font-mono font-black ${tx.type === 'Sale' ? 'text-emerald-700' : 'text-rose-600'}`}>
                           {tx.type === 'Sale' ? '+' : '-'} TZS {tx.amount.toLocaleString()}
                         </strong>
                       </div>
@@ -1060,8 +1250,8 @@ export default function App() {
               {/* Right Column Warnings side block - Col 4 */}
               <div className="lg:col-span-4 space-y-4">
                 
-                <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl space-y-4 shadow-xs">
-                  <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-2.5 border-slate-100 dark:border-slate-800">Depleted Stocks Warning panel</span>
+                <div className="widget-card p-6 space-y-4">
+                  <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-2.5 border-slate-100">Depleted Stocks Warning panel</span>
                   
                   {products.length === 0 ? (
                     <p className="text-slate-400 text-center py-6">Stock catalogues empty. Register products.</p>
@@ -1071,13 +1261,13 @@ export default function App() {
                         const bQty = p.branchStock[currentBranch] ?? 0;
                         const isWarning = bQty <= p.reorderLevel;
                         return (
-                          <div key={p.id} className="p-2.5 bg-slate-50 dark:bg-slate-900/40 rounded-lg border flex justify-between items-center">
+                          <div key={p.id} className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center">
                             <div className="flex-1 pr-2">
-                              <span className="font-black text-slate-805 dark:text-slate-100 block line-clamp-1">{p.name}</span>
-                              <span className="text-[9.5px] font-mono text-slate-450 block mt-0.5">SKU: {p.sku} | Buf: {p.reorderLevel} pcs</span>
+                              <span className="font-black text-slate-800 block line-clamp-1">{p.name}</span>
+                              <span className="text-[9.5px] font-mono text-slate-500 block mt-0.5">SKU: {p.sku} | Buf: {p.reorderLevel} pcs</span>
                             </div>
 
-                            <span className={`font-mono font-black text-xs px-2 py-0.5 rounded ${bQty <= 0 ? 'bg-red-100 text-red-900' : isWarning ? 'bg-amber-100 text-amber-900' : 'bg-slate-100'}`}>
+                            <span className={`font-mono font-black text-xs px-2 py-0.5 rounded ${bQty <= 0 ? 'bg-red-100 text-red-900' : isWarning ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-800'}`}>
                               {bQty} pcs
                             </span>
                           </div>
@@ -1287,7 +1477,7 @@ export default function App() {
         </div>
       </div>
     ) : (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
+      <div className="min-h-screen bg-slate-50">
       
       {/* Upper Navigation Row with dynamic triggers */}
       <Sidebar 
@@ -1307,26 +1497,41 @@ export default function App() {
       />
 
       {/* Main Core Router container - Sidebar offset layout */}
-      <main className={`transition-all duration-300 pt-14 md:pt-6 p-4 md:p-6 lg:p-8 animate-fade-in ${
-        sidebarCollapsed ? 'md:pl-20' : 'md:pl-72'
+      <main className={`transition-all duration-300 pt-16 md:pt-6 p-4 md:p-6 lg:p-8 animate-fade-in ${
+        sidebarCollapsed ? 'md:pl-16' : 'md:pl-64'
       }`}>
         <div className="w-full max-w-7xl mx-auto space-y-6">
           {/* Lightweight Modern Breadcrumb Navigation */}
-          <nav className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 pb-1 border-b border-slate-200/60 dark:border-slate-800/80">
-            <button 
-              onClick={() => setActiveTab('dashboard')} 
-              className="flex items-center gap-1 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer text-slate-700 dark:text-slate-200 font-bold"
-              title={language === 'SW' ? 'Rudi Kwenye Mwanzo' : 'Return to Dashboard'}
-            >
-              <Home className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              <span>DUKA OS</span>
-            </button>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-350 dark:text-slate-600 shrink-0" />
-            <span className="text-slate-400 dark:text-slate-500">{currentBreadcrumb.category}</span>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-350 dark:text-slate-600 shrink-0" />
-            <span className="font-extrabold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800/90 px-2.5 py-0.5 rounded-md border border-slate-200/50 dark:border-slate-700/50 text-[11px] shadow-2xs">
-              {currentBreadcrumb.label}
-            </span>
+          <nav className="flex items-center justify-between text-xs font-medium text-slate-500 pb-1 border-b border-slate-200/80">
+            <div className="flex items-center gap-1.5 overflow-hidden">
+              <button 
+                onClick={() => setActiveTab('dashboard')} 
+                className="flex items-center gap-1 hover:text-blue-600 transition-colors cursor-pointer text-slate-700 font-bold shrink-0"
+                title={language === 'SW' ? 'Rudi Kwenye Mwanzo' : 'Return to Dashboard'}
+              >
+                <Home className="h-3.5 w-3.5 text-blue-600" />
+                <span>DUKA OS</span>
+              </button>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-350 shrink-0" />
+              <span className="text-slate-400 truncate">{currentBreadcrumb.category}</span>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-350 shrink-0" />
+              <span className="font-extrabold text-slate-900 bg-white px-2.5 py-0.5 rounded-md border border-slate-200 text-[11px] shadow-2xs shrink-0">
+                {currentBreadcrumb.label}
+              </span>
+            </div>
+
+            {/* Quick QR Studio Tool Trigger */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => openQRGenerator()}
+                className="px-2.5 py-1 rounded-md bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-700 hover:text-blue-700 text-[11px] font-bold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                title={language === 'SW' ? 'Kizalisha QR Code: Tengeneza na chapa lebo za bidhaa na ankara' : 'QR Code Studio: Generate and print labels for products & invoices'}
+              >
+                <QrCode className="h-3.5 w-3.5 text-blue-600" />
+                <span className="hidden sm:inline">{language === 'SW' ? 'Kizalisha QR' : 'QR Studio'}</span>
+              </button>
+            </div>
           </nav>
 
           {renderTabContent()}
@@ -1373,17 +1578,16 @@ export default function App() {
         currentUser={currentUser}
       />
 
-      {/* Interactive Theme & Visual Design Studio Modal */}
-      <ThemeStudioModal
-        isOpen={showThemeStudio}
-        onClose={() => setShowThemeStudio(false)}
-        currentTheme={theme}
-        setTheme={setTheme}
-        language={language}
-      />
-
       {/* PWA Floating Install Prompt for Mobile (Android / iOS) and Desktop */}
       <PWAInstallPrompt language={language} />
+
+      {/* Global Interactive QR Code & Label Studio Modal */}
+      <QRCodeGeneratorModal
+        language={language}
+        allProducts={products}
+        allInvoices={db.getInvoices()}
+        currentBranch={currentBranch}
+      />
 
     </div>)
   );

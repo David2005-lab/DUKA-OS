@@ -20,10 +20,12 @@ import {
   Database,
   Globe,
   Palette,
-  Maximize2
+  Maximize2,
+  QrCode
 } from 'lucide-react';
 import { LanguageCode, ThemeMode, UserRole } from '../types';
 import { db } from '../db';
+import { openQRGenerator } from '../utils/qrUtils';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -173,21 +175,6 @@ export default function CommandPalette({
       }
     },
     {
-      id: 'toggle-theme',
-      category: language === 'EN' ? 'System Actions' : 'Kazi za Mfumo',
-      title: language === 'EN' ? 'Cycle Aesthetic Theme Preset' : 'Mzunguko wa Mandhari ya Mfumo',
-      desc: language === 'EN' ? 'Toggle active decorative theme layer' : 'Dhibiti rangi zitakazokuwa kwenye kioo chako',
-      icon: Palette,
-      shortcut: 'Alt + T',
-      action: () => {
-        const themes: ThemeMode[] = ['light', 'dark', 'glass-future', 'luxury-gold', 'neon-cyan', 'high-density'];
-        const currentIdx = themes.indexOf(theme);
-        const nextTheme = themes[(currentIdx + 1) % themes.length];
-        db.setThemeMode(nextTheme);
-        setTheme(nextTheme);
-      }
-    },
-    {
       id: 'toggle-sidebar',
       category: language === 'EN' ? 'System Actions' : 'Kazi za Mfumo',
       title: language === 'EN' ? 'Toggle Sidebar Collapse' : 'Kunja au Kunjua Upande wa Pembeni',
@@ -196,6 +183,18 @@ export default function CommandPalette({
       shortcut: 'Alt + S',
       action: () => {
         setSidebarCollapsed(!sidebarCollapsed);
+      }
+    },
+    {
+      id: 'open-qr-studio',
+      category: language === 'EN' ? 'Tools & Hardware' : 'Zana na Vifaa',
+      title: language === 'EN' ? 'QR Code Studio: Generate & Print Labels' : 'Kizalisha QR Code: Tengeneza na Chapa Lebo',
+      desc: language === 'EN' ? 'Generate, print or share QR codes & shelf stickers for products and invoices' : 'Tengeneza msimbo wa QR, vibandiko vya rafu na ankara',
+      icon: QrCode,
+      shortcut: 'Alt + Q',
+      action: () => {
+        close();
+        openQRGenerator();
       }
     }
   ];
