@@ -20,7 +20,12 @@ import {
   ShieldCheck,
   RefreshCw,
   Eye,
-  Settings
+  Settings,
+  Download,
+  Upload,
+  FileSpreadsheet,
+  HardDrive,
+  RotateCcw
 } from 'lucide-react';
 import { db } from '../db';
 import { printElement } from '../utils/print';
@@ -58,6 +63,24 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
   const [recentPurchases, setRecentPurchases] = useState({ count: 0, totalGoodsAdded: 0, totalCost: 0 });
   const [loginActivities, setLoginActivities] = useState<any[]>([]);
   const [recentAudits, setRecentAudits] = useState<any[]>([]);
+
+  // 1-Click Backup & Restore states
+  const [backupToast, setBackupToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [pendingRestoreSnapshot, setPendingRestoreSnapshot] = useState<{
+    fileName: string;
+    exportedAt: string;
+    shopName: string;
+    counts: {
+      products: number;
+      invoices: number;
+      quotations: number;
+      customers: number;
+      suppliers: number;
+      transactions: number;
+      branches: number;
+    };
+    rawPayload: Record<string, any>;
+  } | null>(null);
 
   // Load configuration and data on boot
   useEffect(() => {
@@ -228,6 +251,259 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
     db.logAudit('TRANSFER', 'BackupPDF', `Downloaded system activity report in printable format`, userEmail);
   };
 
+  // 1-Click Full System Snapshot JSON Backup
+  const handleDownloadFullJsonBackup = () => {
+    const prof = db.getProfile();
+    const nowIso = new Date().toISOString();
+    const dateStamp = nowIso.split('T')[0];
+
+    const snapshot = {
+      format: 'DUKA_OS_ENTERPRISE_BACKUP_V2',
+      poweredBy: 'DEV TEK INNOVATION',
+      exportedAt: nowIso,
+      exportedBy: userEmail,
+      shopName: prof?.name || 'DUKA OS ENTERPRISE',
+      data: {
+        profile: prof,
+        branches: db.getBranches(),
+        employees: db.getEmployees(),
+        products: db.getProducts(),
+        customers: db.getCustomers(),
+        suppliers: db.getSuppliers(),
+        invoices: db.getInvoices(),
+        quotations: db.getQuotations ? db.getQuotations() : [],
+        transactions: db.getTransactions(),
+        purchases: db.getPurchases(),
+        transfers: db.getTransfers(),
+        notifications: db.getNotifications(),
+        audit: db.getAuditLog(),
+        qrLogs: db.getQRLogs ? db.getQRLogs() : [],
+        printLogs: db.getPrintLogs ? db.getPrintLogs() : []
+      }
+    };
+
+    const jsonString = JSON.stringify(snapshot, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const cleanShop = (prof?.name || 'DUKA_OS').replace(/[^a-zA-Z0-9_-]/g, '_');
+    a.href = url;
+    a.download = `${cleanShop}_FULL_BACKUP_${dateStamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    const nowString = new Date().toLocaleTimeString() + ' ' + new Date().toLocaleDateString();
+    const updatedSettings = { ...settings, lastBackupDate: nowString };
+    setSettings(updatedSettings);
+    localStorage.setItem('SmartERP_BackupSettings_v2', JSON.stringify(updatedSettings));
+
+    db.logAudit(
+      'CREATE',
+      'SystemBackupJSON',
+      `Exported full offline JSON database snapshot (${snapshot.data.products.length} products, ${snapshot.data.invoices.length} invoices)`,
+      userEmail
+    );
+    setBackupToast({
+      text: `Full System Backup (.JSON) downloaded successfully (${snapshot.data.products.length} SKUs, ${snapshot.data.invoices.length} Invoices, ${snapshot.data.transactions.length} Transactions).`,
+      type: 'success'
+    });
+    setTimeout(() => setBackupToast(null), 5000);
+  };
+
+  // 1-Click Consolidated CSV / Excel Workbook Export
+  const handleDownloadMasterCsvBackup = () => {
+    const prof = db.getProfile();
+    const products = db.getProducts();
+    const invoices = db.getInvoices();
+    const customers = db.getCustomers();
+    const dateStamp = new Date().toISOString().split('T')[0];
+
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines: string[] = [];
+
+    lines.push(`"DUKA OS MASTER BUSINESS BACKUP WORKBOOK — ${(prof?.name || 'DUKA OS').toUpperCase()}"`);
+    lines.push(`"Generated On",${esc(new Date().toLocaleString())},"Powered By","DEV TEK INNOVATION"`);
+    lines.push('');
+
+    // Section 1: Inventory Catalog
+    lines.push('"=== 1. INVENTORY & PRODUCT CATALOG ==="');
+    lines.push('"SKU","Barcode","Product Name","Category","Cost Price (TZS)","Retail Price (TZS)","Wholesale Price (TZS)","Total Stock"');
+    products.forEach(p => {
+      const totalStock = Object.values(p.branchStock || {}).reduce((s, v) => s + (v || 0), 0) || p.quantity || 0;
+      lines.push(
+        [
+          esc(p.sku),
+          esc(p.barcode || p.sku),
+          esc(p.name),
+          esc(p.category),
+          esc(p.costPrice),
+          esc(p.sellingPrice),
+          esc(p.wholesalePrice || p.sellingPrice),
+          esc(totalStock)
+        ].join(',')
+      );
+    });
+    lines.push('');
+
+    // Section 2: Invoices & POS Receipts
+    lines.push('"=== 2. INVOICES & POS SALES RECEIPTS ==="');
+    lines.push('"Invoice / Receipt No","Reference","Date","Customer","Total Amount (TZS)","Paid (TZS)","Status","Payment Method","Operator"');
+    invoices.forEach(inv => {
+      lines.push(
+        [
+          esc(inv.invoiceNumber),
+          esc(inv.refNumber || inv.id),
+          esc(inv.invoiceDate),
+          esc(inv.customerDetails?.fullName || 'Walk-In'),
+          esc(inv.grandTotal),
+          esc(inv.amountPaid ?? inv.grandTotal),
+          esc(inv.status),
+          esc(inv.paymentMethod || 'Cash'),
+          esc(inv.salesperson)
+        ].join(',')
+      );
+    });
+    lines.push('');
+
+    // Section 3: Customers CRM
+    lines.push('"=== 3. CUSTOMERS & CRM DIRECTORY ==="');
+    lines.push('"Customer Name","Company","Phone","Email","Region","TIN"');
+    customers.forEach(c => {
+      lines.push(
+        [
+          esc(c.fullName),
+          esc(c.companyName || ''),
+          esc(c.phone),
+          esc(c.email || ''),
+          esc(c.region || ''),
+          esc(c.tinNumber || '')
+        ].join(',')
+      );
+    });
+
+    const csvContent = '\uFEFF' + lines.join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const cleanShop = (prof?.name || 'DUKA_OS').replace(/[^a-zA-Z0-9_-]/g, '_');
+    a.href = url;
+    a.download = `${cleanShop}_MASTER_EXCEL_BACKUP_${dateStamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    db.logAudit('CREATE', 'SystemBackupCSV', 'Exported consolidated Master Excel/CSV business backup', userEmail);
+    setBackupToast({
+      text: 'Master Excel / CSV Business Workbook downloaded successfully.',
+      type: 'success'
+    });
+    setTimeout(() => setBackupToast(null), 5000);
+  };
+
+  // Parse and preview uploaded JSON backup file before restoring
+  const handleRestoreFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        const payload = parsed.data || parsed;
+
+        if (!payload || (!Array.isArray(payload.products) && !Array.isArray(payload.invoices))) {
+          setBackupToast({
+            text: 'Invalid backup file format. Please select a valid DUKA OS .json backup file.',
+            type: 'error'
+          });
+          return;
+        }
+
+        setPendingRestoreSnapshot({
+          fileName: file.name,
+          exportedAt: parsed.exportedAt ? new Date(parsed.exportedAt).toLocaleString() : 'Unknown Date',
+          shopName: parsed.shopName || payload.profile?.name || 'DUKA OS Shop Backup',
+          counts: {
+            products: Array.isArray(payload.products) ? payload.products.length : 0,
+            invoices: Array.isArray(payload.invoices) ? payload.invoices.length : 0,
+            quotations: Array.isArray(payload.quotations) ? payload.quotations.length : 0,
+            customers: Array.isArray(payload.customers) ? payload.customers.length : 0,
+            suppliers: Array.isArray(payload.suppliers) ? payload.suppliers.length : 0,
+            transactions: Array.isArray(payload.transactions) ? payload.transactions.length : 0,
+            branches: Array.isArray(payload.branches) ? payload.branches.length : 0
+          },
+          rawPayload: payload
+        });
+      } catch {
+        setBackupToast({
+          text: 'Could not read backup file. Ensure the file is a valid JSON backup exported from DUKA OS.',
+          type: 'error'
+        });
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  // Confirm and execute full database restoration
+  const handleConfirmRestore = () => {
+    if (!pendingRestoreSnapshot) return;
+    const d = pendingRestoreSnapshot.rawPayload;
+
+    try {
+      if (d.profile) localStorage.setItem('SmartERP_Profile', JSON.stringify(d.profile));
+      if (Array.isArray(d.branches)) localStorage.setItem('SmartERP_Branches', JSON.stringify(d.branches));
+      if (Array.isArray(d.employees)) localStorage.setItem('SmartERP_Employees', JSON.stringify(d.employees));
+      if (Array.isArray(d.products)) localStorage.setItem('SmartERP_Products', JSON.stringify(d.products));
+      if (Array.isArray(d.customers)) localStorage.setItem('SmartERP_Customers', JSON.stringify(d.customers));
+      if (Array.isArray(d.suppliers)) localStorage.setItem('SmartERP_Suppliers', JSON.stringify(d.suppliers));
+      if (Array.isArray(d.invoices)) localStorage.setItem('SmartERP_Invoices', JSON.stringify(d.invoices));
+      if (Array.isArray(d.quotations)) localStorage.setItem('SmartERP_Quotations', JSON.stringify(d.quotations));
+      if (Array.isArray(d.transactions)) localStorage.setItem('SmartERP_Transactions', JSON.stringify(d.transactions));
+      if (Array.isArray(d.purchases)) localStorage.setItem('SmartERP_Purchases', JSON.stringify(d.purchases));
+      if (Array.isArray(d.transfers)) localStorage.setItem('SmartERP_Transfers', JSON.stringify(d.transfers));
+      if (Array.isArray(d.notifications)) localStorage.setItem('SmartERP_Notifications', JSON.stringify(d.notifications));
+      if (Array.isArray(d.audit)) localStorage.setItem('SmartERP_Audit', JSON.stringify(d.audit));
+      if (Array.isArray(d.qrLogs)) localStorage.setItem('SmartERP_QRLogs', JSON.stringify(d.qrLogs));
+      if (Array.isArray(d.printLogs)) localStorage.setItem('SmartERP_PrintLogs', JSON.stringify(d.printLogs));
+
+      db.logAudit(
+        'UPDATE',
+        'SystemRestore',
+        `Restored complete business database from backup file "${pendingRestoreSnapshot.fileName}"`,
+        userEmail
+      );
+      window.dispatchEvent(new CustomEvent('db-update', { detail: { key: 'ALL' } }));
+
+      // Recompute local summary metrics
+      const restoredProds = db.getProducts();
+      const totalItems = restoredProds.length;
+      const lowStockCount = restoredProds.filter(p => {
+        const bQty = Object.values(p.branchStock || {}).reduce((s, v) => s + (v || 0), 0) || p.quantity || 0;
+        return bQty <= (p.reorderLevel || 5);
+      }).length;
+      const totalValuation = restoredProds.reduce((sum, p) => {
+        const bQty = Object.values(p.branchStock || {}).reduce((s, v) => s + (v || 0), 0) || p.quantity || 0;
+        return sum + bQty * (p.costPrice || p.sellingPrice || 0);
+      }, 0);
+      setStockSummary({ totalItems, lowStockCount, totalValuation });
+
+      setPendingRestoreSnapshot(null);
+      setBackupToast({
+        text: `System data restored successfully from "${pendingRestoreSnapshot.fileName}"! All modules updated.`,
+        type: 'success'
+      });
+    } catch {
+      setBackupToast({
+        text: 'An error occurred while restoring backup data to local storage.',
+        type: 'error'
+      });
+    }
+  };
+
   const profile = db.getProfile();
 
   return (
@@ -274,6 +550,142 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             <RefreshCw className="h-4 w-4 text-slate-500" />
           </button>
         </div>
+      </div>
+
+      {/* ONE-CLICK LOCAL & CLOUD FILE BACKUP & RESTORE SUITE */}
+      <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-250 dark:border-slate-800 space-y-4 shadow-2xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-850 pb-3.5">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 shrink-0">
+              <HardDrive className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-black uppercase tracking-tight text-slate-900 dark:text-white">
+                  1-Click Full System Backup & Restore (Offline & Online Ready)
+                </h3>
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                  Zero Data Loss
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Download a complete snapshot of your shop’s products, stock, invoices, customers, and accounting ledgers to a file—or restore your entire business when switching computers or phones.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleDownloadFullJsonBackup}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Download Full Backup (.JSON)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadMasterCsvBackup}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>Export Excel / CSV Workbook</span>
+            </button>
+
+            <label className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs">
+              <Upload className="h-3.5 w-3.5" />
+              <span>Restore from Backup File</span>
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleRestoreFileSelect}
+                className="hidden"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Backup / Restore Feedback Banner */}
+        {backupToast && (
+          <div
+            className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs font-bold ${
+              backupToast.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {backupToast.type === 'success' ? (
+                <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+              )}
+              <span>{backupToast.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBackupToast(null)}
+              className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* Snapshot Restore Preview & Confirmation Card */}
+        {pendingRestoreSnapshot && (
+          <div className="p-4 rounded-xl bg-blue-50/70 border-2 border-blue-300 space-y-3 animate-fade-in">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <span className="px-2 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px] uppercase">
+                  Backup File Ready to Restore
+                </span>
+                <h4 className="font-bold text-sm text-slate-900 mt-1">
+                  {pendingRestoreSnapshot.shopName} — <span className="font-mono text-xs text-blue-700">{pendingRestoreSnapshot.fileName}</span>
+                </h4>
+                <p className="text-[11px] text-slate-600">
+                  Snapshot Date: <strong>{pendingRestoreSnapshot.exportedAt}</strong>
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingRestoreSnapshot(null)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmRestore}
+                  className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Confirm & Restore All Data Now</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-1">
+              {[
+                { label: 'Products', val: pendingRestoreSnapshot.counts.products },
+                { label: 'Invoices', val: pendingRestoreSnapshot.counts.invoices },
+                { label: 'Quotations', val: pendingRestoreSnapshot.counts.quotations },
+                { label: 'Customers', val: pendingRestoreSnapshot.counts.customers },
+                { label: 'Suppliers', val: pendingRestoreSnapshot.counts.suppliers },
+                { label: 'Transactions', val: pendingRestoreSnapshot.counts.transactions },
+                { label: 'Branches', val: pendingRestoreSnapshot.counts.branches }
+              ].map((stat, idx) => (
+                <div key={idx} className="bg-white p-2 rounded-lg border border-blue-200 text-center">
+                  <span className="block text-[9px] font-bold uppercase text-slate-400">{stat.label}</span>
+                  <strong className="font-mono text-xs font-black text-slate-900">{stat.val}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

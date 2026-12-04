@@ -1,8 +1,87 @@
 @import "tailwindcss";
 
+/* Force class-based dark mode so OS dark mode never breaks the unified light enterprise theme */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Remap legacy indigo & custom intermediate tokens to our calm enterprise slate & royal blue palette */
+  --color-indigo-50: #f1f5f9;
+  --color-indigo-100: #e2e8f0;
+  --color-indigo-150: #e2e8f0;
+  --color-indigo-200: #cbd5e1;
+  --color-indigo-300: #94a3b8;
+  --color-indigo-400: #3b82f6;
+  --color-indigo-500: #2563eb;
+  --color-indigo-505: #2563eb;
+  --color-indigo-600: #0f172a;
+  --color-indigo-605: #0f172a;
+  --color-indigo-650: #0f172a;
+  --color-indigo-700: #1e293b;
+  --color-indigo-705: #1e293b;
+  --color-indigo-750: #1e293b;
+  --color-indigo-800: #1e293b;
+  --color-indigo-850: #0f172a;
+  --color-indigo-900: #0f172a;
+  --color-indigo-950: #0f172a;
+
+  /* Register all custom intermediate slate tokens used across inner modules */
+  --color-slate-55: #f8fafc;
+  --color-slate-105: #f1f5f9;
+  --color-slate-150: #e2e8f0;
+  --color-slate-205: #e2e8f0;
+  --color-slate-250: #cbd5e1;
+  --color-slate-305: #cbd5e1;
+  --color-slate-350: #94a3b8;
+  --color-slate-405: #64748b;
+  --color-slate-450: #475569;
+  --color-slate-505: #475569;
+  --color-slate-650: #334155;
+  --color-slate-655: #334155;
+  --color-slate-705: #334155;
+  --color-slate-750: #1e293b;
+  --color-slate-805: #1e293b;
+  --color-slate-850: #0f172a;
+  --color-slate-855: #0f172a;
+  --color-slate-905: #0f172a;
+
+  /* Register custom intermediate accent tokens */
+  --color-emerald-250: #a7f3d0;
+  --color-emerald-450: #10b981;
+  --color-emerald-505: #10b981;
+  --color-emerald-850: #065f46;
+  --color-rose-450: #f43f5e;
+  --color-rose-455: #f43f5e;
+  --color-rose-505: #f43f5e;
+  --color-rose-650: #e11d48;
+  --color-red-650: #dc2626;
+  --color-red-705: #b91c1c;
+  --color-amber-201: #fde68a;
+  --color-amber-202: #fde68a;
+  --color-amber-305: #fcd34d;
+  --color-amber-505: #f59e0b;
+  --color-amber-550: #d97706;
+  --color-amber-801: #92400e;
+  --color-amber-805: #92400e;
+  --color-amber-808: #92400e;
+  --color-amber-850: #78350f;
+  --color-sky-505: #0ea5e9;
+  --color-blue-505: #3b82f6;
+  --color-blue-605: #2563eb;
+  --color-gray-55: #f9fafb;
+  --color-gray-150: #e5e7eb;
+  --color-gray-250: #d1d5db;
+  --color-gray-405: #6b7280;
+  --color-gray-450: #4b5563;
+  --color-gray-505: #4b5563;
+  --color-gray-550: #374151;
+  --color-gray-650: #374151;
+  --color-gray-750: #1f2937;
+  --color-gray-755: #1f2937;
+}
+
 :root {
   font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
 body {
@@ -18,203 +97,111 @@ body {
 .text-slate-400 {
   color: #64748b !important;
 }
-.dark .text-slate-400 {
-  color: #94a3b8 !important;
-}
 
 .text-slate-500 {
   color: #475569 !important;
 }
-.dark .text-slate-500 {
-  color: #cbd5e1 !important;
-}
 
-/* Improve input and select focus contrast */
+/* Improve input and select focus contrast across all inner forms */
 input, select, textarea {
   font-family: inherit;
+  border-color: #e2e8f0;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 input::placeholder, textarea::placeholder {
   color: #94a3b8 !important;
 }
 
-/* High Density Design Theme Stylesheet Overrides */
-.high-density {
-  /* Map default indigo theme utilities directly into modern enterprise Blue colors */
-  --color-indigo-50: #eff6ff;
-  --color-indigo-100: #dbeafe;
-  --color-indigo-200: #bfdbfe;
-  --color-indigo-300: #93c5fd;
-  --color-indigo-400: #60a5fa;
-  --color-indigo-500: #3b82f6;
-  --color-indigo-600: #2563eb;
-  --color-indigo-700: #1d4ed8;
-  --color-indigo-800: #1e40af;
-  --color-indigo-900: #1e3a8a;
-  --color-indigo-950: #0f172a;
-
-  /* Helper map offsets */
-  --color-indigo-605: #2563eb;
-  --color-indigo-650: #1d4ed8;
-  --color-indigo-750: #1e40af;
-  --color-indigo-150: #eff6ff;
-}
-
-/* Compact layout constraints for extreme high-density reading utility */
-.high-density body {
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  background-color: #f8fafc; /* bg-slate-50 */
-}
-
-/* Compress standard multi-column grid gaps */
-.high-density .gap-6 {
-  gap: 0.75rem !important;
-}
-.high-density .gap-4 {
-  gap: 0.5rem !important;
-}
-
-/* Condense standard paddings to build a professional spreadsheet feel */
-.high-density .p-6 {
-  padding: 0.75rem !important;
-}
-.high-density .p-5 {
-  padding: 0.625rem !important;
-}
-.high-density .p-4 {
-  padding: 0.5rem !important;
-}
-.high-density .p-3 {
-  padding: 0.375rem !important;
-}
-.high-density .px-6 {
-  padding-left: 0.75rem !important;
-  padding-right: 0.75rem !important;
-}
-.high-density .py-6 {
-  padding-top: 0.75rem !important;
-  padding-bottom: 0.75rem !important;
-}
-
-/* Stacking space reductions */
-.high-density .space-y-6 > :not([hidden]) ~ :not([hidden]) {
-  margin-top: 0.75rem !important;
-}
-.high-density .space-y-4 > :not([hidden]) ~ :not([hidden]) {
-  margin-top: 0.5rem !important;
-}
-.high-density .space-y-3 > :not([hidden]) ~ :not([hidden]) {
-  margin-top: 0.375rem !important;
-}
-
-/* Slightly sharper borders and small card margins */
-.high-density .rounded-xl {
-  border-radius: 0.375rem !important; /* Shorter border radius matches desktop app density */
-}
-.high-density .rounded-lg {
-  border-radius: 0.25rem !important;
-}
-.high-density .rounded-md {
-  border-radius: 0.2rem !important;
-}
-
-/* Type scaling compression */
-.high-density .text-sm {
-  font-size: 0.75rem !important;
-}
-.high-density .text-xs {
-  font-size: 0.7rem !important;
-}
-.high-density .text-\[10px\] {
-  font-size: 0.65rem !important;
-}
-.high-density .text-base {
-  font-size: 0.8rem !important;
-}
-.high-density .text-lg {
-  font-size: 0.9rem !important;
-}
-.high-density .text-xl {
-  font-size: 1rem !important;
-}
-.high-density .text-2xl {
-  font-size: 1.25rem !important;
-}
-
-/* Inputs, controls, buttons text & padding scaling */
-.high-density select,
-.high-density input,
-.high-density textarea {
-  padding: 0.35rem 0.5rem !important;
-  font-size: 0.7rem !important;
-}
-.high-density button {
-  padding-top: 0.35rem !important;
-  padding-bottom: 0.35rem !important;
-}
-.high-density .py-2\.5 {
-  padding-top: 0.4rem !important;
-  padding-bottom: 0.4rem !important;
-}
-
-/* Make table entries extremely sleek */
-.high-density th, 
-.high-density td {
-  padding: 0.35rem 0.5rem !important;
-  font-size: 0.7rem !important;
-}
-
-/* Control heights for visual bars & lists */
-.high-density .h-16 {
-  height: 3rem !important; /* compress header height */
-}
-.high-density .py-4 {
-  padding-top: 0.5rem !important;
-  padding-bottom: 0.5rem !important;
-}
-.high-density .fixed.inset-y-16 {
-  top: 3rem !important; /* adjust sidebar placement to match top bar height */
-}
-.high-density main {
-  padding-top: 3.5rem !important;
-}
-.high-density .min-h-\[400px\] {
-  min-height: 250px !important;
-}
-.high-density .h-\[500px\] {
-  height: 380px !important;
-}
-.high-density .h-\[400px\] {
-  height: 300px !important;
-}
-.high-density .max-h-\[300px\] {
-  max-h: 200px !important;
-}
-.high-density .max-h-\[350px\] {
-  max-h: 240px !important;
-}
-
-/* Sharp shadows to preserve a neat flat structure */
-.high-density .shadow-md,
-.high-density .shadow-lg,
-.high-density .shadow-sm {
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+/* Enforce tabular numbers on all monospace and numeric elements */
+.font-mono,
+.metric-number,
+.tabular-nums,
+td,
+th {
+  font-variant-numeric: tabular-nums;
 }
 
 /* =========================================================
-   PURE EXECUTIVE CRISP WHITE THEME & WIDGET CRAFTSMANSHIP
+   UNIFIED ENTERPRISE THEME ACROSS ALL INNER MODULES
+   ========================================================= */
+
+/* Standardize card surfaces across all modules */
+main .rounded-2xl,
+main .rounded-xl {
+  border-radius: 0.75rem;
+}
+
+main .shadow-lg,
+main .shadow-md,
+main .shadow-sm {
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03) !important;
+}
+
+/* Refine overly aggressive font-black uppercase headings inside inner modules into clean enterprise typography */
+main h1,
+main h2,
+main h3,
+main h4 {
+  letter-spacing: -0.015em;
+}
+
+main h2.font-black.uppercase,
+main h3.font-black.uppercase,
+main h4.font-black.uppercase,
+main span.font-black.uppercase,
+main span.font-extrabold.uppercase {
+  font-weight: 700 !important;
+  letter-spacing: -0.01em !important;
+}
+
+/* Upgrade tiny cramped 9px/10px text inside inner modules to readable enterprise sizing */
+main .text-\[9px\],
+main .text-\[9\.5px\],
+main .text-\[10px\],
+main .text-\[10\.5px\] {
+  font-size: 0.75rem !important;
+  line-height: 1.125rem !important;
+}
+
+/* Standardize table appearance across all inner modules */
+main table th {
+  background-color: #f8fafc;
+  color: #475569 !important;
+  font-weight: 600 !important;
+  font-size: 0.75rem !important;
+  letter-spacing: 0.02em !important;
+  padding-top: 0.65rem !important;
+  padding-bottom: 0.65rem !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+main table td {
+  padding-top: 0.75rem !important;
+  padding-bottom: 0.75rem !important;
+  font-size: 0.8125rem !important;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+/* =========================================================
+   CALM ENTERPRISE SURFACE & WIDGET CARDS
    ========================================================= */
 .widget-card {
   background-color: #ffffff;
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  border-radius: 1rem;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .widget-card:hover {
-  border-color: rgba(199, 210, 254, 0.9);
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.05);
 }
 
 /* =========================================================
@@ -223,11 +210,11 @@ input::placeholder, textarea::placeholder {
 .kpi-card {
   position: relative;
   background-color: #ffffff;
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  border-radius: 1rem;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
               border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
               background-color 0.2s ease,
               opacity 0.2s ease;
@@ -237,23 +224,12 @@ input::placeholder, textarea::placeholder {
   transform: translateZ(0);
 }
 
-.dark .kpi-card {
-  background-color: #020617;
-  border-color: rgba(30, 41, 59, 0.85);
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.25);
-}
-
 /* Subtle CSS scaling animation on hover (only applied when not dragging/drag-over) */
 @media (hover: hover) and (pointer: fine) {
   .kpi-card:not(.kpi-dragging):not(.kpi-drag-over):hover {
-    transform: translateY(-3px) scale(1.02);
-    border-color: rgba(99, 102, 241, 0.45);
-    box-shadow: 0 12px 24px -4px rgba(15, 23, 42, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
-  }
-
-  .dark .kpi-card:not(.kpi-dragging):not(.kpi-drag-over):hover {
-    border-color: rgba(99, 102, 241, 0.5);
-    box-shadow: 0 14px 28px -4px rgba(0, 0, 0, 0.55), 0 4px 10px -2px rgba(0, 0, 0, 0.3);
+    transform: translateY(-2px) scale(1.015);
+    border-color: #cbd5e1;
+    box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
   }
 }
 
@@ -268,25 +244,13 @@ input::placeholder, textarea::placeholder {
   z-index: 10;
 }
 
-.dark .kpi-card.kpi-dragging {
-  background-color: rgba(30, 58, 138, 0.35) !important;
-  border-color: #60a5fa !important;
-  box-shadow: inset 0 2px 4px 0 rgba(96, 165, 250, 0.1), 0 4px 10px -1px rgba(0, 0, 0, 0.4) !important;
-}
-
 /* Active Drop Target (Drag Over) state (Unified across Mobile Touch & Desktop Pointer) */
 .kpi-card.kpi-drag-over {
-  transform: scale(1.03) translateY(-4px) !important;
+  transform: scale(1.02) translateY(-3px) !important;
   border: 2px solid #2563eb !important;
   background-color: rgba(239, 246, 255, 0.95) !important;
-  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.28), 0 20px 25px -5px rgba(37, 99, 235, 0.18) !important;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.22), 0 16px 24px -5px rgba(37, 99, 235, 0.14) !important;
   z-index: 30;
-}
-
-.dark .kpi-card.kpi-drag-over {
-  background-color: rgba(30, 58, 138, 0.5) !important;
-  border-color: #60a5fa !important;
-  box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.35), 0 20px 25px -5px rgba(0, 0, 0, 0.7) !important;
 }
 
 /* Mobile & Desktop touch grip handle styling */
@@ -299,9 +263,10 @@ input::placeholder, textarea::placeholder {
 
 /* Crisp metric card numbers */
 .metric-number {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-weight: 900;
-  letter-spacing: -0.03em;
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   color: #0f172a;
 }
 
@@ -309,7 +274,6 @@ input::placeholder, textarea::placeholder {
    METADATA PRINTING OVERRIDES
    ========================================== */
 @media print {
-  /* Hide all application sidebars, navigation panels, action buttons, select fields, and filter headers */
   aside,
   nav,
   header,
@@ -326,7 +290,6 @@ input::placeholder, textarea::placeholder {
     margin: 0 !important;
   }
 
-  /* Strip all default margins, paddings, and sidebar offset positions from main layouts */
   body, html {
     background: #ffffff !important;
     color: #000000 !important;
@@ -345,7 +308,6 @@ input::placeholder, textarea::placeholder {
     margin: 0 !important;
   }
 
-  /* Make sure the main printable sheet fills the standard paper width cleanly */
   #printable-area-canvas {
     display: block !important;
     visibility: visible !important;
@@ -359,7 +321,6 @@ input::placeholder, textarea::placeholder {
     margin: 0 !important;
   }
 
-  /* Make sure thermal receipts print elegantly on 80mm roll size */
   #receipt-printable-canvas {
     display: block !important;
     visibility: visible !important;
@@ -377,7 +338,6 @@ input::placeholder, textarea::placeholder {
     box-sizing: border-box !important;
   }
 
-  /* Force all nested components, tables, images and rows to obey the exact 80mm boundary without scaling leaks */
   #receipt-printable-canvas * {
     max-width: 100% !important;
     box-sizing: border-box !important;
@@ -385,7 +345,6 @@ input::placeholder, textarea::placeholder {
     overflow-wrap: break-word !important;
   }
 
-  /* Ensure text colors, charts, or borders adjust appropriately */
   #printable-area-canvas *,
   #receipt-printable-canvas *,
   #quotation-printable-canvas *,
@@ -394,15 +353,11 @@ input::placeholder, textarea::placeholder {
     border-color: #e2e8f0 !important;
   }
 
-  /* ----------------- HIGH-DENSITY PAGINATION OPTIMIZATIONS ----------------- */
-  
-  /* Set standard A4 Portrait properties for professional document styling */
   @page {
     size: A4 portrait;
     margin: 15mm 12mm 15mm 12mm !important;
   }
 
-  /* Prevent elements from breaking mid-signature, seals or barcode/QR sections */
   .print-avoid-break,
   .qr-seal-block,
   .signature-block,
@@ -413,25 +368,24 @@ input::placeholder, textarea::placeholder {
     break-inside: avoid !important;
   }
 
-  /* Table optimizations for crisp, paginated multi-page layouts */
   table {
     width: 100% !important;
     border-collapse: collapse !important;
     page-break-inside: auto !important;
   }
-  
+
   thead {
-    display: table-header-group !important; /* Forces repeating the table header on multi-page overflows */
+    display: table-header-group !important;
     break-inside: avoid !important;
   }
-  
+
   tfoot {
-    display: table-footer-group !important; /* Repeats table footer consistently */
+    display: table-footer-group !important;
     break-inside: avoid !important;
   }
 
   tr {
-    page-break-inside: avoid !important; /* Prevents split text rendering over standard paper margin folds */
+    page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
 
@@ -442,7 +396,7 @@ input::placeholder, textarea::placeholder {
 }
 
 /* =========================================================
-   GENERAL THERMAL CANVAS CONTROLLER OUTSIDE PRINT Spooling
+   GENERAL THERMAL CANVAS CONTROLLER OUTSIDE PRINT SPOOLING
    ========================================================= */
 #receipt-printable-canvas {
   width: 80mm !important;
@@ -459,7 +413,7 @@ input::placeholder, textarea::placeholder {
   overflow-wrap: break-word !important;
 }
 
-/* Custom subtle scrollbar styling to avoid clipping in collapsed sidebar or tables */
+/* Custom subtle scrollbar styling */
 .custom-scrollbar::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -468,18 +422,17 @@ input::placeholder, textarea::placeholder {
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.45);
+  background: rgba(148, 163, 184, 0.35);
   border-radius: 9999px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.65);
+  background: rgba(148, 163, 184, 0.55);
 }
 .custom-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
 }
 
-/* Animations for PWA Install Prompt and Modals */
 @keyframes slideUp {
   from {
     transform: translateY(100%);
@@ -507,5 +460,3 @@ input::placeholder, textarea::placeholder {
 .animate-fade-in {
   animation: fadeIn 0.25s ease-out forwards;
 }
-
-

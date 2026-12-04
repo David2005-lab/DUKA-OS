@@ -38,7 +38,9 @@ import {
   downloadFile,
   copyImageToClipboard,
   copyTextToClipboard,
-  shareQRCode
+  shareQRCode,
+  buildProductQrPayload,
+  buildInvoiceQrPayload
 } from '../utils/qrUtils';
 
 interface QRCodeGeneratorModalProps {
@@ -79,14 +81,14 @@ export default function QRCodeGeneratorModal({
   const [productSearch, setProductSearch] = useState('');
   const [invoiceSearch, setInvoiceSearch] = useState('');
 
-  // Payload format mode
-  const [productPayloadMode, setProductPayloadMode] = useState<'barcode' | 'sku' | 'url' | 'json'>('barcode');
-  const [invoicePayloadMode, setInvoicePayloadMode] = useState<'id' | 'verifyUrl' | 'tra'>('id');
+  // Payload format mode (defaults to 'details' so every QR code includes complete relevant details)
+  const [productPayloadMode, setProductPayloadMode] = useState<'details' | 'barcode' | 'sku' | 'url' | 'json'>('details');
+  const [invoicePayloadMode, setInvoicePayloadMode] = useState<'details' | 'id' | 'verifyUrl' | 'tra'>('details');
 
   // Customization options
   const [template, setTemplate] = useState<LabelTemplate>('shelf-tag');
   const [qrFgColor, setQrFgColor] = useState('#000000');
-  const [qrErrorLevel, setQrErrorLevel] = useState<ErrorCorrection>('H');
+  const [qrErrorLevel, setQrErrorLevel] = useState<ErrorCorrection>('M');
   const [showStoreName, setShowStoreName] = useState(true);
   const [showPrice, setShowPrice] = useState(true);
   const [showCodeText, setShowCodeText] = useState(true);
@@ -186,48 +188,28 @@ export default function QRCodeGeneratorModal({
     if (onCloseExternal) onCloseExternal();
   };
 
-  // Compute QR Payload string
+  // Compute QR Payload string with complete relevant details
   const computeQrPayload = (): string => {
     if (activeTab === 'product') {
       if (!selectedProduct) return 'DUKA-PROD-NONE';
-      const barcode = selectedProduct.barcode || selectedProduct.sku;
-      if (productPayloadMode === 'barcode') {
-        return barcode;
-      }
-      if (productPayloadMode === 'sku') {
-        return selectedProduct.sku;
-      }
-      if (productPayloadMode === 'url') {
-        return `${window.location.origin}/?product=${encodeURIComponent(selectedProduct.sku)}`;
-      }
-      if (productPayloadMode === 'json') {
-        return JSON.stringify({
-          sku: selectedProduct.sku,
-          name: selectedProduct.name,
-          price: selectedProduct.sellingPrice,
-          barcode: selectedProduct.barcode
-        });
-      }
-      return barcode;
+      return buildProductQrPayload(selectedProduct, profile, currentBranch, productPayloadMode);
     }
 
     if (activeTab === 'invoice') {
       if (!selectedInvoice) return 'DUKA-INV-NONE';
-      if (invoicePayloadMode === 'id') {
-        return selectedInvoice.invoiceNumber;
-      }
-      if (invoicePayloadMode === 'verifyUrl') {
-        return `${window.location.origin}/?verify=${encodeURIComponent(selectedInvoice.invoiceNumber)}`;
-      }
-      if (invoicePayloadMode === 'tra') {
-        const tin = profile?.tinNumber || '123-456-789';
-        return `TIN:${tin}|INV:${selectedInvoice.invoiceNumber}|AMT:${selectedInvoice.grandTotal}|DATE:${selectedInvoice.invoiceDate}`;
-      }
-      return selectedInvoice.invoiceNumber;
+      return buildInvoiceQrPayload(selectedInvoice, profile, invoicePayloadMode);
     }
 
-    // Custom mode
-    return customText || `${window.location.origin}`;
+    // Custom mode — include title, company name, date, and custom payload details
+    const cleanCustom = customText.trim() || `${window.location.origin}`;
+    const titleLabel = customTitle.trim() || 'Custom Business QR Code';
+    return (
+      `DUKA OS BUSINESS QR\n` +
+      `Store: ${companyName}\n` +
+      `Title: ${titleLabel}\n` +
+      `Details: ${cleanCustom}\n` +
+      `Date: ${new Date().toLocaleDateString('en-US')}`
+    );
   };
 
   const qrValue = computeQrPayload();
@@ -236,38 +218,74 @@ export default function QRCodeGeneratorModal({
   const getDisplayDetails = () => {
     if (activeTab === 'product' && selectedProduct) {
       const price = selectedProduct.sellingPrice;
+      const wholesale = selectedProduct.wholesalePrice || selectedProduct.sellingPrice;
       const formattedPrice = `TZS ${price.toLocaleString()}`;
       const code = selectedProduct.barcode || selectedProduct.sku;
       const stock = selectedProduct.branchStock[currentBranch] ?? selectedProduct.quantity;
+      const unit = selectedProduct.unit || 'pcs';
       return {
         title: selectedProduct.name,
         subtitle: `${selectedProduct.brand || selectedProduct.category || 'Retail Item'} • SKU: ${selectedProduct.sku}`,
         code,
         priceTag: formattedPrice,
-        extraInfo: `Stock: ${stock} ${selectedProduct.unit || 'pcs'}`,
-        date: new Date().toLocaleDateString()
+        extraInfo: `Stock: ${stock} ${unit}`,
+        date: new Date().toLocaleDateString('en-US'),
+        metaRows: [
+          { label: 'Store / Branch', value: companyName },
+          { label: 'Product Name', value: selectedProduct.name },
+          { label: 'SKU / Barcode', value: `${selectedProduct.sku} / ${code}` },
+          { label: 'Category & Brand', value: `${selectedProduct.category || 'General'} (${selectedProduct.brand || 'Standard'})` },
+          { label: 'Retail Price', value: formattedPrice },
+          { label: 'Wholesale Price', value: `TZS ${wholesale.toLocaleString()}` },
+          { label: 'Available Stock', value: `${stock} ${unit}` }
+        ]
       };
     }
 
     if (activeTab === 'invoice' && selectedInvoice) {
       const amount = `TZS ${selectedInvoice.grandTotal.toLocaleString()}`;
+      const paid = `TZS ${(selectedInvoice.amountPaid || 0).toLocaleString()}`;
+      const balance = `TZS ${Math.max(0, (selectedInvoice.grandTotal || 0) - (selectedInvoice.amountPaid || 0)).toLocaleString()}`;
+      const clientName = selectedInvoice.customerDetails.fullName || 'Cash Customer';
+      const clientPhone = selectedInvoice.customerDetails.phone || 'N/A';
+      const itemCount = (selectedInvoice.items || []).length;
+      const itemsPreview = (selectedInvoice.items || [])
+        .slice(0, 3)
+        .map(it => `${it.quantity}x ${it.productName}`)
+        .join(', ');
       return {
         title: `Invoice ${selectedInvoice.invoiceNumber}`,
-        subtitle: `Client: ${selectedInvoice.customerDetails.fullName || 'Cash Customer'}`,
-        code: selectedInvoice.invoiceNumber,
+        subtitle: `Client: ${clientName} (${clientPhone})`,
+        code: `${selectedInvoice.invoiceNumber} • Ref: ${selectedInvoice.refNumber || selectedInvoice.id}`,
         priceTag: amount,
-        extraInfo: `Status: ${selectedInvoice.status.toUpperCase()} • ${selectedInvoice.paymentMethod}`,
-        date: selectedInvoice.invoiceDate
+        extraInfo: `${selectedInvoice.status.toUpperCase()} • ${selectedInvoice.paymentMethod} • ${itemCount} Item(s)`,
+        date: selectedInvoice.invoiceDate,
+        metaRows: [
+          { label: 'Business & TIN', value: `${companyName} (TIN: ${profile?.tinNumber || '111-222-333'})` },
+          { label: 'Invoice / Ref', value: `${selectedInvoice.invoiceNumber} (${selectedInvoice.refNumber || selectedInvoice.id})` },
+          { label: 'Customer', value: `${clientName} (${clientPhone})` },
+          { label: 'Items Purchased', value: `${itemCount} item(s): ${itemsPreview || 'N/A'}` },
+          { label: 'Grand Total', value: amount },
+          { label: 'Paid / Balance', value: `Paid: ${paid} | Bal: ${balance}` },
+          { label: 'Status & Cashier', value: `${selectedInvoice.status} (${selectedInvoice.paymentMethod}) • ${selectedInvoice.salesperson || 'Staff'}` },
+          { label: 'Issue / Due Date', value: `${selectedInvoice.invoiceDate} → ${selectedInvoice.dueDate}` }
+        ]
       };
     }
 
     return {
-      title: customTitle || (language === 'SW' ? 'Msimbo Maalum' : 'Custom QR Code'),
-      subtitle: language === 'SW' ? 'Msimbo wa Haraka' : 'Quick Access Code',
-      code: customText || 'DUKA-PAYLOAD',
+      title: customTitle || 'Custom Business QR Code',
+      subtitle: `${companyName} • Direct Scan Payload`,
+      code: customText || window.location.origin,
       priceTag: '',
-      extraInfo: language === 'SW' ? 'Tayari Kusomwa' : 'Scan Ready',
-      date: new Date().toLocaleDateString()
+      extraInfo: 'Verified Business QR',
+      date: new Date().toLocaleDateString('en-US'),
+      metaRows: [
+        { label: 'Business Name', value: companyName },
+        { label: 'QR Title', value: customTitle || 'Custom Business QR Code' },
+        { label: 'Encoded Content', value: customText || window.location.origin },
+        { label: 'Generated Date', value: new Date().toLocaleDateString('en-US') }
+      ]
     };
   };
 
@@ -654,12 +672,14 @@ export default function QRCodeGeneratorModal({
                   {/* Payload encoding options for Product */}
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span className="text-slate-400 text-[10px] uppercase font-bold mr-1">
-                      {language === 'SW' ? 'Muundo wa Msimbo:' : 'Payload Mode:'}
+                      Payload Mode:
                     </span>
                     {[
-                      { id: 'barcode', label: language === 'SW' ? 'Barcode / Msimbo' : 'Barcode Value (Scan Ready)' },
-                      { id: 'sku', label: 'SKU' },
-                      { id: 'url', label: 'Web Link' }
+                      { id: 'details', label: 'Full Product Details (Recommended)' },
+                      { id: 'url', label: 'Web Verification Link' },
+                      { id: 'json', label: 'Structured JSON' },
+                      { id: 'barcode', label: 'Barcode Only' },
+                      { id: 'sku', label: 'SKU Only' }
                     ].map((mode) => (
                       <button
                         key={mode.id}
@@ -730,12 +750,13 @@ export default function QRCodeGeneratorModal({
                   {/* Payload encoding options for Invoice */}
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span className="text-slate-400 text-[10px] uppercase font-bold mr-1">
-                      {language === 'SW' ? 'Muundo:' : 'Format:'}
+                      Format:
                     </span>
                     {[
-                      { id: 'id', label: language === 'SW' ? 'Namba ya Ankara (POS Scan)' : 'Invoice ID (POS Match)' },
-                      { id: 'verifyUrl', label: language === 'SW' ? 'Kiungo cha Uhakiki' : 'Verification Link' },
-                      { id: 'tra', label: 'TRA Fiscal Summary' }
+                      { id: 'details', label: 'Full Invoice Details (Recommended)' },
+                      { id: 'verifyUrl', label: 'Verification Link' },
+                      { id: 'tra', label: 'TRA Fiscal Summary' },
+                      { id: 'id', label: 'Invoice ID Only' }
                     ].map((mode) => (
                       <button
                         key={mode.id}
@@ -1004,14 +1025,14 @@ export default function QRCodeGeneratorModal({
                       </div>
                     )}
 
-                    <div ref={qrSvgWrapperRef} className="p-1 bg-white rounded flex justify-center">
+                    <div ref={qrSvgWrapperRef} className="p-1.5 bg-white rounded flex justify-center">
                       <QRCodeSVG
                         value={qrValue}
-                        size={120}
+                        size={148}
                         level={qrErrorLevel}
                         fgColor={qrFgColor}
                         bgColor="#ffffff"
-                        includeMargin={false}
+                        includeMargin={true}
                       />
                     </div>
 
@@ -1041,14 +1062,14 @@ export default function QRCodeGeneratorModal({
                       {details.title}
                     </div>
 
-                    <div ref={qrSvgWrapperRef} className="p-1 bg-white rounded flex justify-center">
+                    <div ref={qrSvgWrapperRef} className="p-1.5 bg-white rounded flex justify-center">
                       <QRCodeSVG
                         value={qrValue}
-                        size={110}
+                        size={138}
                         level={qrErrorLevel}
                         fgColor={qrFgColor}
                         bgColor="#ffffff"
-                        includeMargin={false}
+                        includeMargin={true}
                       />
                     </div>
 
@@ -1097,14 +1118,14 @@ export default function QRCodeGeneratorModal({
                       </div>
                     )}
 
-                    <div ref={qrSvgWrapperRef} className="p-1 bg-white rounded flex justify-center">
+                    <div ref={qrSvgWrapperRef} className="p-1.5 bg-white rounded flex justify-center">
                       <QRCodeSVG
                         value={qrValue}
-                        size={120}
+                        size={148}
                         level={qrErrorLevel}
                         fgColor={qrFgColor}
                         bgColor="#ffffff"
-                        includeMargin={false}
+                        includeMargin={true}
                       />
                     </div>
 
@@ -1121,13 +1142,21 @@ export default function QRCodeGeneratorModal({
                   </div>
                 )}
 
-                {/* 4. MINIMALIST QR ONLY */}
+                {/* 4. MINIMALIST QR WITH RELEVANT RECORD SUMMARY */}
                 {template === 'qr-only' && (
-                  <div className="p-4 bg-white text-black rounded-2xl border border-slate-200 shadow-md flex flex-col items-center space-y-2">
+                  <div className="w-full max-w-[270px] p-4 bg-white text-black rounded-2xl border border-slate-200 shadow-md flex flex-col items-center text-center space-y-2">
+                    {showStoreName && (
+                      <div className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                        {companyName}
+                      </div>
+                    )}
+                    <div className="font-bold text-xs text-slate-900 line-clamp-1">
+                      {details.title}
+                    </div>
                     <div ref={qrSvgWrapperRef} className="p-2 bg-white rounded">
                       <QRCodeSVG
                         value={qrValue}
-                        size={170}
+                        size={175}
                         level={qrErrorLevel}
                         fgColor={qrFgColor}
                         bgColor="#ffffff"
@@ -1135,32 +1164,48 @@ export default function QRCodeGeneratorModal({
                       />
                     </div>
                     {showCodeText && (
-                      <div className="font-mono text-[10px] font-bold text-slate-600 max-w-[200px] truncate">
-                        {qrValue}
+                      <div className="font-mono text-[10px] font-bold text-slate-700 max-w-[230px] truncate">
+                        {details.code}
+                      </div>
+                    )}
+                    <div className="text-[9px] text-slate-500 font-medium">
+                      {details.subtitle}
+                    </div>
+                    {showPrice && details.priceTag && (
+                      <div className="font-black text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded">
+                        {details.priceTag}
                       </div>
                     )}
                   </div>
                 )}
               </div>
 
-              {/* Scannable Optical Payload Info Pill */}
-              <div className="w-full bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-left space-y-1 mt-1">
-                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase">
-                  <span>{language === 'SW' ? 'Maudhui Yanayosomwa (Payload):' : 'Optical Scan Payload:'}</span>
+              {/* Embedded QR Details Breakdown Card */}
+              <div className="w-full bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-left space-y-2 mt-1">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 uppercase border-b border-slate-200/80 pb-1.5">
+                  <span>Embedded QR Details ({activeTab.toUpperCase()})</span>
                   <button
                     type="button"
                     onClick={async () => {
                       await copyTextToClipboard(qrValue);
-                      showToast(language === 'SW' ? 'Msimbo umenakiliwa!' : 'Code payload copied!');
+                      showToast('QR details payload copied to clipboard!');
                     }}
                     className="text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
                   >
                     <Copy className="h-2.5 w-2.5" />
-                    <span>Copy</span>
+                    <span>Copy Payload</span>
                   </button>
                 </div>
-                <div className="font-mono text-xs text-slate-800 dark:text-slate-200 font-bold truncate">
-                  {qrValue}
+
+                <div className="grid grid-cols-1 gap-1 text-[10.5px]">
+                  {details.metaRows.map((row, idx) => (
+                    <div key={idx} className="flex items-start justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">{row.label}:</span>
+                      <strong className="text-slate-800 dark:text-slate-200 text-right font-semibold truncate max-w-[210px]">
+                        {row.value}
+                      </strong>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>

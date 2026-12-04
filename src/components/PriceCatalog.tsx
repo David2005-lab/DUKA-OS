@@ -31,6 +31,7 @@ import {
 import { db } from '../db';
 import { printElement } from '../utils/print';
 import { Product, LanguageCode } from '../types';
+import { buildQuotationQrPayload } from '../utils/qrUtils';
 
 interface PriceCatalogProps {
   language: LanguageCode;
@@ -67,15 +68,15 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
 
   // Active user checkers tracked in real-time
   const [activeOperator, setActiveOperator] = useState(() => localStorage.getItem('SmartERP_ActiveOperator') || 'Sada Salim');
-  const [activeShift, setActiveShift] = useState(() => localStorage.getItem('SmartERP_ActiveShift') || 'Shift ya Asubuhi');
+  const [activeShift, setActiveShift] = useState(() => localStorage.getItem('SmartERP_ActiveShift') || 'Morning Shift');
 
   // Customer Attachments Loader State
   const [attachments, setAttachments] = useState<{ id: string; name: string; size: string; dataUrl?: string }[]>(() => {
     try {
       const stored = localStorage.getItem('SmartERP_PriceAttachments');
       return stored ? JSON.parse(stored) : [
-        { id: 'attach-1', name: 'Brosha_Kuu_ya_Bidhaa_2026.pdf', size: '1.4 MB' },
-        { id: 'attach-2', name: 'Orodha_Rasmi_ya_Bei_Kamilifu.xlsx', size: '620 KB' }
+        { id: 'attach-1', name: 'Master_Product_Catalog_2026.pdf', size: '1.4 MB' },
+        { id: 'attach-2', name: 'Official_Wholesale_Retail_Price_Sheet.xlsx', size: '620 KB' }
       ];
     } catch {
       return [];
@@ -125,7 +126,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
         db.addQuotation({
           id: `qtn-${Date.now()}`,
           quotationNumber: qNum,
-          clientName: clientName || 'Cash Customer / Mteja wa Kawaida',
+          clientName: clientName || 'Walk-In Customer',
           date: new Date().toISOString().split('T')[0],
           items: currentQuotaItems.map(item => ({
             productName: item.name,
@@ -147,7 +148,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
     const handleStorageChange = () => {
       setProfile(db.getProfile());
       setActiveOperator(localStorage.getItem('SmartERP_ActiveOperator') || 'Sada Salim');
-      setActiveShift(localStorage.getItem('SmartERP_ActiveShift') || 'Shift ya Asubuhi');
+      setActiveShift(localStorage.getItem('SmartERP_ActiveShift') || 'Morning Shift');
     };
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
@@ -199,25 +200,25 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
     const shopName = profile?.name || 'DUKA OS ENTERPRISE';
     const activeSeller = activeOperator;
     
-    let msg = `*🛒 ${shopName.toUpperCase()} - ORODHA YA BEI RAFTI*\n`;
+    let msg = `*🛒 ${shopName.toUpperCase()} - OFFICIAL PRICE SHEET*\n`;
     
     const physicalLoc = [profile?.district, profile?.region].filter(Boolean).join(', ');
     if (physicalLoc) {
-      msg += `📍 Makaazi yetu: *${physicalLoc}*\n`;
+      msg += `📍 Location: *${physicalLoc}*\n`;
     }
 
     if (clientName.trim()) {
-      msg += `Habari Ndg. *${clientName.trim()}*,\n`;
+      msg += `Hello *${clientName.trim()}*,\n`;
     } else {
-      msg += `Habari Mteja wetu, `;
+      msg += `Hello Valued Customer, `;
     }
-    msg += `Hapa ni machaguo ya bei zetu kulingana na mahitaji yako:\n\n`;
+    msg += `Here is our updated product price quotation tailored to your inquiry:\n\n`;
 
     const selectedList = products.filter(p => selectedProducts[p.id]);
     const itemsToFormat = selectedList.length > 0 ? selectedList : filteredProducts.slice(0, 15);
 
     if (selectedList.length === 0) {
-      msg += `_(Inaonyesha bidhaa ${itemsToFormat.length} za juu. Unaweza kuchagua bidhaa maalum kwenye kioo cha ERP ili kutengeneza orodha yako)_\n\n`;
+      msg += `_(Showing top ${itemsToFormat.length} catalog items. Select specific items in the table to customize this quotation)_\n\n`;
     }
 
     itemsToFormat.forEach((p, idx) => {
@@ -226,23 +227,23 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
       msg += `   • SKU: \`${p.sku}\`\n`;
       
       if (pricingType === 'both' || pricingType === 'retail') {
-        msg += `   • Reja Reja (Retail): *TZS ${p.sellingPrice.toLocaleString()}*\n`;
+        msg += `   • Retail Price: *TZS ${p.sellingPrice.toLocaleString()}*\n`;
       }
       if (pricingType === 'both' || pricingType === 'wholesale') {
-        msg += `   • Jumla (Wholesale): *TZS ${p.wholesalePrice.toLocaleString()}*\n`;
+        msg += `   • Wholesale Price: *TZS ${p.wholesalePrice.toLocaleString()}*\n`;
       }
       
-      msg += `   • Hali ya Stoki: ${stockQty > 0 ? `Ipo (Pcs ${stockQty})` : `Haipo ❌`}\n\n`;
+      msg += `   • Stock Availability: ${stockQty > 0 ? `In Stock (${stockQty} pcs)` : `Out of Stock ❌`}\n\n`;
     });
 
     // Mention pricing document generated
-    msg += `📄 *MAKADIRIO YA BEI YAMEANDALIWA RASMI (PDF)*\n`;
-    msg += `Tumekuandalia faili ya PDF yenye mchanganuo wa bei hizo hapo juu. Tunakutumia muda huu hapa WhatsApp.\n\n`;
+    msg += `📄 *OFFICIAL QUOTATION DOCUMENT (PDF)*\n`;
+    msg += `We have prepared an official PDF quotation with the breakdown above for your records.\n\n`;
 
-    msg += `✍️ Imeandaliwa na Muuzaji: *${activeSeller}* (${activeShift})\n`;
-    msg += `Simu ya Kupiga: ${profile?.phone || '+255 754 000 111'}\n`;
-    msg += `WhatsApp yetu: ${profile?.whatsapp || '+255 784 222 333'}\n`;
-    msg += `Asante kwa kufanya biashara nasi! Jet-set via Duka OS 🚀`;
+    msg += `✍️ Prepared by: *${activeSeller}* (${activeShift})\n`;
+    msg += `Phone: ${profile?.phone || '+255 754 000 111'}\n`;
+    msg += `WhatsApp: ${profile?.whatsapp || '+255 784 222 333'}\n`;
+    msg += `Thank you for your business!`;
 
     return msg;
   };
@@ -259,7 +260,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > 3 * 1024 * 1024) {
-        alert(language === 'SW' ? 'Kiambatisho ni kikubwa mno! Tumia faili chini ya 3MB.' : 'File is too large! Maximum allowed document size is 3MB.');
+        alert('File is too large! Maximum allowed document size is 3MB.');
         return;
       }
       const reader = new FileReader();
@@ -284,7 +285,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
 
   // Inject attachment simulated link directly into the template text area
   const handleInjectAttachment = (name: string) => {
-    const downloadLink = `\n📁 *Kiambatisho kilichojumuishwa:* [${name}] (${window.location.origin}/verify?type=download&id=document-${Date.now().toString(36)})\n`;
+    const downloadLink = `\n📁 *Attached Document:* [${name}] (${window.location.origin}/verify?type=download&id=document-${Date.now().toString(36)})\n`;
     setCustomMsg(prev => prev + downloadLink);
     setIsMessageDirty(true);
   };
@@ -629,7 +630,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                         type="button"
                         onClick={() => handleInjectAttachment(a.name)}
                         className="bg-indigo-600 hover:bg-indigo-700 text-white p-1 rounded font-bold text-[9px] px-1.5 tracking-wider uppercase leading-tight"
-                        title="Ambatanisha kwenye ujumbe wa mteja"
+                        title="Attach to customer message"
                       >
                         ⚡ Attach
                       </button>
@@ -750,7 +751,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                     <Mail className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
                     <input
                       type="email"
-                      placeholder="e.g. mteja@gmail.com"
+                      placeholder="e.g. client@company.com"
                       className="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-1 focus:ring-blue-500 text-slate-850 dark:text-slate-150 font-mono"
                       value={customerEmail}
                       onChange={(e) => {
@@ -876,11 +877,11 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b text-slate-400 uppercase text-[9px] tracking-wider font-extrabold pb-2">
-                  <th className="py-2.5">Jina la Mteja</th>
-                  <th className="py-2.5">Mawasiliano (Simu / Barua Pepe)</th>
-                  <th className="py-2.5 text-center">Njia Iliyotumika</th>
-                  <th className="py-2.5 text-center">Idadi ya Bidhaa</th>
-                  <th className="py-2.5 text-right">Tarehe na Saa</th>
+                  <th className="py-2.5">Customer Name</th>
+                  <th className="py-2.5">Contact (Phone / Email)</th>
+                  <th className="py-2.5 text-center">Channel</th>
+                  <th className="py-2.5 text-center">Items Count</th>
+                  <th className="py-2.5 text-right">Date & Time</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-900 leading-relaxed font-medium text-stone-900 dark:text-stone-100">
@@ -979,16 +980,50 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   </span>
                 </div>
 
-                {/* Secure QR Stamp */}
+                {/* Secure Quotation QR Stamp with full details */}
                 <div className="text-right">
-                  <div className="bg-slate-50 p-3 rounded-xl border border-dashed flex items-center gap-2.5">
-                    <div className="h-10 w-10 bg-slate-950 rounded flex items-center justify-center font-mono text-[9px] text-white font-bold leading-none p-1 shrink-0">
-                      QR SEAL
+                  <div className="bg-slate-50 p-2.5 rounded-xl border border-dashed flex items-center gap-2.5">
+                    <div className="bg-white p-1 rounded border shrink-0">
+                      <QRCodeSVG
+                        value={buildQuotationQrPayload(
+                          {
+                            quotationNumber,
+                            clientName: clientName || 'Cash Customer',
+                            date: new Date().toISOString().split('T')[0],
+                            pricingType,
+                            grandTotal: quotationItems.reduce(
+                              (sum, item) =>
+                                sum +
+                                (pricingType === 'wholesale'
+                                  ? item.wholesalePrice || item.sellingPrice
+                                  : item.sellingPrice),
+                              0
+                            ),
+                            salesperson: userEmail,
+                            items: quotationItems.map(item => ({
+                              productName: item.name,
+                              qty: 1,
+                              price:
+                                pricingType === 'wholesale'
+                                  ? item.wholesalePrice || item.sellingPrice
+                                  : item.sellingPrice
+                            }))
+                          },
+                          profile,
+                          'details'
+                        )}
+                        size={88}
+                        level="L"
+                        fgColor="#000000"
+                        bgColor="#ffffff"
+                        includeMargin={true}
+                      />
                     </div>
-                    <div className="text-left font-mono text-[8.5px] leading-tight text-slate-500">
-                      <span className="font-extrabold text-slate-900 block">SmartERP TRUST VERIFIED</span>
-                      <div>License: DUKA-PRO-999</div>
-                      <div>Date Issued: {new Date().toLocaleDateString()}</div>
+                    <div className="text-left font-mono text-[8.5px] leading-snug text-slate-600 space-y-0.5">
+                      <span className="font-extrabold text-slate-900 block">VERIFIED QUOTATION QR</span>
+                      <div>Quote No: <strong>{quotationNumber}</strong></div>
+                      <div>Client: <strong>{clientName || 'Cash Customer'}</strong> ({pricingType.toUpperCase()})</div>
+                      <div>Items: <strong>{quotationItems.length}</strong> • Date: {new Date().toLocaleDateString('en-US')}</div>
                     </div>
                   </div>
                 </div>
@@ -1000,7 +1035,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                 
                 {/* Seller Side */}
                 <div>
-                  <span className="font-bold text-[9.5px] text-slate-400 uppercase tracking-widest block mb-1">Seller Details / Wauzaji:</span>
+                  <span className="font-bold text-[9.5px] text-slate-400 uppercase tracking-widest block mb-1">Seller Details:</span>
                   <div className="space-y-1">
                     <strong className="text-slate-800 text-sm">{profile?.name || 'DUKA OS ENTERPRISE'}</strong>
                     <div className="text-slate-500 font-medium leading-normal space-y-0.5 mt-0.5">
@@ -1019,12 +1054,12 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
 
                 {/* Buyer Client Side */}
                 <div>
-                  <span className="font-bold text-[9.5px] text-slate-400 uppercase tracking-widest block mb-1">Client Details / Mteja wetu:</span>
+                  <span className="font-bold text-[9.5px] text-slate-400 uppercase tracking-widest block mb-1">Client Details:</span>
                   <div className="space-y-1 bg-indigo-50/15 p-3 rounded-xl border border-indigo-50">
                     {clientName.trim() ? (
                       <strong className="text-indigo-900 text-sm uppercase block">🎯 {clientName.trim()}</strong>
                     ) : (
-                      <em className="text-slate-400 block">{language === 'SW' ? 'Mteja Mwenye Thamani (Walk-in Customer)' : 'Valued Walk-in Customer'}</em>
+                      <em className="text-slate-400 block">Valued Walk-In Customer</em>
                     )}
                     
                     <div className="text-slate-600 font-medium leading-normal space-y-1 mt-1 pl-1">
@@ -1093,9 +1128,9 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   <div>
                     <h4 className="font-black text-slate-800 uppercase text-[9.5px] tracking-widest block mb-1">Standard Quotation Conditions:</h4>
                     <ol className="list-decimal list-inside space-y-0.5">
-                      <li>Hali ya bei ni halisi na imehakikiwa kwenye mfumo wa ERP wa Duka OS.</li>
-                      <li>Mazungumzo na punguzo la bei linategemea kiasi cha ununuzi kiwandani.</li>
-                      <li>Malipo yote yafanyike kupitia akaunti rasmi ya Benki ya Kampuni.</li>
+                      <li>All quoted prices are verified in our official Duka OS catalog.</li>
+                      <li>Volume discounts and wholesale tiers depend on final order quantities.</li>
+                      <li>All payments must be made through our official company accounts.</li>
                     </ol>
                   </div>
                   
@@ -1110,14 +1145,44 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                 <div className="flex items-center justify-center gap-4 flex-wrap md:flex-nowrap">
                   <div className="flex flex-col items-center justify-center text-center p-2.5 bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-dashed border-slate-200">
                     <QRCodeSVG 
-                      value={`${window.location.origin}/verify?type=quotation&client=${encodeURIComponent(clientName || 'Cash Customer')}&date=${new Date().toISOString().split('T')[0]}&total=${quotationItems.reduce((sum, item) => sum + (pricingType === 'wholesale' ? (item.wholesalePrice || item.sellingPrice) : item.sellingPrice), 0)}`}
-                      size={64}
-                      level="M"
-                      fgColor="#1e1b4b"
+                      value={buildQuotationQrPayload(
+                        {
+                          quotationNumber,
+                          clientName: clientName || 'Cash Customer',
+                          date: new Date().toISOString().split('T')[0],
+                          pricingType,
+                          grandTotal: quotationItems.reduce(
+                            (sum, item) =>
+                              sum +
+                              (pricingType === 'wholesale'
+                                ? item.wholesalePrice || item.sellingPrice
+                                : item.sellingPrice),
+                            0
+                          ),
+                          salesperson: userEmail,
+                          items: quotationItems.map(item => ({
+                            productName: item.name,
+                            qty: 1,
+                            price:
+                              pricingType === 'wholesale'
+                                ? item.wholesalePrice || item.sellingPrice
+                                : item.sellingPrice
+                          }))
+                        },
+                        profile,
+                        'details'
+                      )}
+                      size={96}
+                      level="L"
+                      fgColor="#000000"
                       bgColor="#ffffff"
+                      includeMargin={true}
                     />
-                    <span className="text-[7px] uppercase font-bold text-slate-400 mt-1 block">
-                      Verify Quotation
+                    <span className="text-[7.5px] uppercase font-bold text-slate-700 mt-1 block">
+                      {quotationNumber} • {clientName || 'Cash Customer'}
+                    </span>
+                    <span className="text-[7px] font-mono text-slate-500 block">
+                      Total: TZS {quotationItems.reduce((sum, item) => sum + (pricingType === 'wholesale' ? (item.wholesalePrice || item.sellingPrice) : item.sellingPrice), 0).toLocaleString()}
                     </span>
                   </div>
 
@@ -1129,7 +1194,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                       <span className="text-[7px] uppercase mt-0.5 shrink-0 font-mono text-slate-500">{new Date().getFullYear()} SECURE</span>
                     </div>
                     <span className="text-[9px] font-mono text-slate-400 mt-1 block pl-1">
-                      Authorized Electronic Seal / Muhuri rasmi wa Kielektroniki
+                      Authorized Electronic Seal
                     </span>
                   </div>
                 </div>

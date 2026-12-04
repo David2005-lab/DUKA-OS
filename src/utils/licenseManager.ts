@@ -1,0 +1,824 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Duka OS Enterprise Suite — Subscription, Cryptographic Random Token & Offline License Engine
+ * Powered by DEV TEK INNOVATION
+ */
+
+export type LicenseTier = 'Starter' | 'Professional' | 'Enterprise';
+export type LicenseStatus = 'Active' | 'Expired' | 'Revoked';
+
+export interface LicenseInfo {
+  key: string;
+  tier: LicenseTier;
+  clientName: string;
+  issuedAt: string; // ISO date YYYY-MM-DD
+  expiresAt: string; // ISO date YYYY-MM-DD or 'LIFETIME'
+  maxBranches: number; // 1 for Starter, 3 for Professional, 999 for Enterprise
+  durationLabel?: string;
+  isTrial?: boolean;
+  revoked?: boolean;
+  revokedAt?: string;
+}
+
+export interface TierConfig {
+  id: LicenseTier;
+  name: string;
+  tagline: string;
+  priceLabel: string;
+  maxBranches: number;
+  maxProducts: number;
+  allowBranchTransfers: boolean;
+  allowQRStudio: boolean;
+  allowedTabs: string[];
+  features: string[];
+  badgeColor: string;
+}
+
+export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
+  Starter: {
+    id: 'Starter',
+    name: 'Starter Package',
+    tagline: 'Essential POS & stock control for a single retail shop',
+    priceLabel: 'TZS 45,000 / month',
+    maxBranches: 1,
+    maxProducts: 250,
+    allowBranchTransfers: false,
+    allowQRStudio: false,
+    allowedTabs: ['dashboard', 'pos', 'prices', 'inventory', 'settings', 'backup'],
+    features: [
+      '1 Retail Branch / Location (Up to 250 Product SKUs)',
+      'Point of Sale (POS) & Thermal Receipts',
+      'Product & Price Catalog + QR Verification',
+      'Inventory Stock & Low-Stock Alerts',
+      'Local Data Backup & Offline PWA Mode'
+    ],
+    badgeColor: 'bg-slate-100 text-slate-800 border-slate-300'
+  },
+  Professional: {
+    id: 'Professional',
+    name: 'Professional Package',
+    tagline: 'Full billing, CRM, accounting & multi-branch control for growing businesses',
+    priceLabel: 'TZS 95,000 / month',
+    maxBranches: 3,
+    maxProducts: 2500,
+    allowBranchTransfers: true,
+    allowQRStudio: true,
+    allowedTabs: [
+      'dashboard',
+      'pos',
+      'prices',
+      'invoices',
+      'documents',
+      'inventory',
+      'crm',
+      'suppliers',
+      'accounting',
+      'settings',
+      'backup'
+    ],
+    features: [
+      'Up to 3 Branches & Inter-Branch Stock Transfers',
+      'Up to 2,500 Product SKUs & QR Label Studio',
+      'Commercial Invoices & Proforma Quotations',
+      'Document Center (PDF, WhatsApp & Email Dispatch)',
+      'Customers CRM, Suppliers, POs & Staff HR',
+      'Double-Entry Accounting & Financial Ledgers'
+    ],
+    badgeColor: 'bg-blue-50 text-blue-700 border-blue-200'
+  },
+  Enterprise: {
+    id: 'Enterprise',
+    name: 'Enterprise Unlimited',
+    tagline: 'Complete multi-branch ERP with Online Storefront & Business Intelligence',
+    priceLabel: 'TZS 180,000 / month',
+    maxBranches: 999,
+    maxProducts: 999999,
+    allowBranchTransfers: true,
+    allowQRStudio: true,
+    allowedTabs: [
+      'dashboard',
+      'pos',
+      'prices',
+      'invoices',
+      'documents',
+      'ecommerce',
+      'inventory',
+      'crm',
+      'suppliers',
+      'accounting',
+      'aiAssistant',
+      'settings',
+      'backup'
+    ],
+    features: [
+      'Unlimited Branches, Warehouses & Product SKUs',
+      'All Professional ERP, QR Studio & Accounting Modules',
+      'B2B / B2C Digital Online Storefront',
+      'Business Intelligence & Executive Analytics',
+      'Priority DEV TEK INNOVATION Support & Custom Seals'
+    ],
+    badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+  }
+};
+
+const STORAGE_KEY = 'SmartERP_ActiveLicense_v1';
+const GENERATED_HISTORY_KEY = 'SmartERP_DevTekGeneratedLicenses_v1';
+const REVOKED_KEYS_STORAGE = 'SmartERP_RevokedLicenseHashes_v1';
+const ADMIN_AUDIT_STORAGE = 'SmartERP_AdminLicenseAudit_v1';
+
+// Precomputed SHA-256 digest of the administrator entry key (never stored in plain text)
+const ADMIN_ENTRY_KEY_SHA256 = '25a92b69e2cfeec4ed5e4d870be0c4f2ea56627af1b52306fe4377552f15da87';
+const TOKEN_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 32 unambiguous chars
+const TOKEN_SIGN_DOMAIN = 'DUKAOS-CUSTOMER-TOKEN-SIG-V2';
+
+/**
+ * Pure TypeScript SHA-256 implementation for synchronous, offline-capable digest verification
+ * without storing sensitive keys in plain text.
+ */
+export function sha256Hex(asciiInput: string): string {
+  function rightRotate(value: number, amount: number): number {
+    return (value >>> amount) | (value << (32 - amount));
+  }
+
+  let ascii = unescape(encodeURIComponent(asciiInput));
+  const maxWord = Math.pow(2, 32);
+  let i = 0;
+  let j = 0;
+  let result = '';
+
+  const words: number[] = [];
+  const asciiBitLength = ascii.length * 8;
+
+  let hash: number[] = [];
+  const k: number[] = [];
+  let primeCounter = 0;
+  const isComposite: Record<number, number> = {};
+
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (i = 0; i < 313; i += candidate) {
+        isComposite[i] = candidate;
+      }
+      hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+      k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+
+  ascii += '\x80';
+  while ((ascii.length % 64) - 56) ascii += '\x00';
+  for (i = 0; i < ascii.length; i++) {
+    j = ascii.charCodeAt(i);
+    if (j >> 8) return '';
+    words[i >> 2] |= j << ((3 - (i % 4)) * 8);
+  }
+  words[words.length] = (asciiBitLength / maxWord) | 0;
+  words[words.length] = asciiBitLength;
+
+  for (j = 0; j < words.length; ) {
+    const w = words.slice(j, (j += 16));
+    const oldHash = hash;
+    hash = hash.slice(0, 8);
+
+    for (i = 0; i < 64; i++) {
+      const w15 = w[i - 15];
+      const w2 = w[i - 2];
+      const a = hash[0];
+      const e = hash[4];
+      const temp1 =
+        hash[7] +
+        (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) +
+        ((e & hash[5]) ^ (~e & hash[6])) +
+        k[i] +
+        (w[i] =
+          i < 16
+            ? w[i]
+            : (w[i - 16] +
+                (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) +
+                w[i - 7] +
+                (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) |
+              0);
+      const temp2 =
+        (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) +
+        ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+
+      hash = [(temp1 + temp2) | 0].concat(hash);
+      hash[4] = (hash[4] + temp1) | 0;
+    }
+
+    for (i = 0; i < 8; i++) {
+      hash[i] = (hash[i] + oldHash[i]) | 0;
+    }
+  }
+
+  for (i = 0; i < 8; i++) {
+    for (j = 3; j + 1; j--) {
+      const b = (hash[i] >> (j * 8)) & 255;
+      result += (b < 16 ? '0' : '') + b.toString(16);
+    }
+  }
+  return result;
+}
+
+/**
+ * Verifies the Administrator Access Key for unlocking the Pro Master Key Generator.
+ * Never reveals or stores the expected key in plain text.
+ */
+export function verifyAdminMasterAccessKey(input: string): boolean {
+  const normalized = (input || '').trim();
+  if (!normalized) return false;
+  return sha256Hex(normalized) === ADMIN_ENTRY_KEY_SHA256;
+}
+
+/**
+ * Masks a customer activation key so only the prefix and final 4 characters are shown in logs or tables.
+ */
+export function maskActivationKey(key: string): string {
+  if (!key) return 'DUKAOS-••••-••••-••••';
+  const clean = key.trim();
+  if (/^DUKAOS-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(clean)) {
+    const lastGroup = clean.slice(-4).toUpperCase();
+    return `DUKAOS-••••-••••-${lastGroup}`;
+  }
+  if (clean.length > 10) {
+    return `${clean.slice(0, 6)}-••••-••••-${clean.slice(-4)}`;
+  }
+  return 'DUKAOS-••••-••••-••••';
+}
+
+/**
+ * Securely generates cryptographically random integers using Web Crypto API
+ */
+function getCryptoRandomBytes(length: number): Uint8Array {
+  const array = new Uint8Array(length);
+  if (typeof window !== 'undefined' && window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(array);
+  } else {
+    for (let i = 0; i < length; i++) {
+      array[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return array;
+}
+
+/**
+ * Computes a 3-character checksum from the 32-char alphabet for a 9-character token body
+ */
+function computeTokenChecksum(nineChars: string): string {
+  const digest = sha256Hex(`${TOKEN_SIGN_DOMAIN}::${nineChars.toUpperCase()}`);
+  const b0 = parseInt(digest.substring(0, 2), 16) % 32;
+  const b1 = parseInt(digest.substring(2, 4), 16) % 32;
+  const b2 = parseInt(digest.substring(4, 6), 16) % 32;
+  return TOKEN_ALPHABET[b0] + TOKEN_ALPHABET[b1] + TOKEN_ALPHABET[b2];
+}
+
+const DURATION_BUCKETS: (number | 'LIFETIME')[] = [7, 30, 90, 180, 365, 'LIFETIME'];
+
+function encodeDurationBucket(durationDays: number | 'LIFETIME'): number {
+  if (durationDays === 'LIFETIME') return 5;
+  if (durationDays <= 7) return 0;
+  if (durationDays <= 30) return 1;
+  if (durationDays <= 90) return 2;
+  if (durationDays <= 180) return 3;
+  return 4;
+}
+
+export function getDurationLabelFromDays(durationDays: number | 'LIFETIME'): string {
+  if (durationDays === 'LIFETIME') return 'Lifetime Unlimited';
+  if (durationDays === 7) return '7 Days Free Trial';
+  if (durationDays === 30) return '30 Days (1 Month)';
+  if (durationDays === 90) return '90 Days (3 Months)';
+  if (durationDays === 180) return '180 Days (6 Months)';
+  if (durationDays === 365) return '365 Days (1 Year)';
+  return `${durationDays} Days`;
+}
+
+/**
+ * Generates a unique, cryptographically random customer activation key in the format:
+ * DUKAOS-XXXX-XXXX-XXXX
+ */
+export function generateActivationCode(
+  tier: LicenseTier,
+  durationDays: number | 'LIFETIME',
+  clientName: string
+): LicenseInfo {
+  const cleanClient = (clientName || 'Valued Client').trim().substring(0, 48);
+  const now = new Date();
+  const issuedAt = now.toISOString().split('T')[0];
+
+  let expiresAt = 'LIFETIME';
+  if (durationDays !== 'LIFETIME') {
+    const expDate = new Date(now);
+    expDate.setDate(expDate.getDate() + durationDays);
+    expiresAt = expDate.toISOString().split('T')[0];
+  }
+
+  const rand = getCryptoRandomBytes(9);
+
+  // Char 0 encodes tier (0=Starter, 1=Professional, 2=Enterprise) with a random multiple of 3 (< 30)
+  const tierIdx = tier === 'Starter' ? 0 : tier === 'Professional' ? 1 : 2;
+  const tierMultiplier = rand[0] % 10; // 0..9 -> 0..27 + tierIdx (0..29)
+  const c0 = TOKEN_ALPHABET[tierMultiplier * 3 + tierIdx];
+
+  // Char 1 encodes duration bucket (0..5) with a random multiple of 6 (< 30)
+  const durBucket = encodeDurationBucket(durationDays);
+  const durMultiplier = rand[1] % 5; // 0..4 -> 0..24 + durBucket (0..29)
+  const c1 = TOKEN_ALPHABET[durMultiplier * 6 + durBucket];
+
+  // Chars 2..8 are 7 pure cryptographically random characters
+  const c2 = TOKEN_ALPHABET[rand[2] % 32];
+  const c3 = TOKEN_ALPHABET[rand[3] % 32];
+  const c4 = TOKEN_ALPHABET[rand[4] % 32];
+  const c5 = TOKEN_ALPHABET[rand[5] % 32];
+  const c6 = TOKEN_ALPHABET[rand[6] % 32];
+  const c7 = TOKEN_ALPHABET[rand[7] % 32];
+  const c8 = TOKEN_ALPHABET[rand[8] % 32];
+
+  const nineChars = `${c0}${c1}${c2}${c3}${c4}${c5}${c6}${c7}${c8}`;
+  const checksum = computeTokenChecksum(nineChars); // 3 chars: s0, s1, s2
+
+  const group1 = `${c0}${c1}${c2}${c3}`;
+  const group2 = `${c4}${c5}${c6}${c7}`;
+  const group3 = `${c8}${checksum}`;
+  const key = `DUKAOS-${group1}-${group2}-${group3}`;
+
+  return {
+    key,
+    tier,
+    clientName: cleanClient,
+    issuedAt,
+    expiresAt,
+    maxBranches: TIER_CONFIGS[tier].maxBranches,
+    durationLabel: getDurationLabelFromDays(durationDays),
+    isTrial: durationDays === 7,
+    revoked: false
+  };
+}
+
+// Legacy signature helper for backward compatibility with older DEVTEK- keys
+function computeLegacySignature(payload: string): string {
+  const input = `${payload}::DEVTEK-INNOVATION-DUKA-OS-2026-MASTER`;
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const unsigned = hash >>> 0;
+  return unsigned.toString(36).toUpperCase().padStart(6, '0').substring(0, 6);
+}
+
+function decodeLegacyPayload(token: string): { tierCode: string; expCode: string; clientName: string } | null {
+  try {
+    const padded = token.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const base64 = padded + '='.repeat(padLen);
+    const decoded = decodeURIComponent(atob(base64));
+    const parts = decoded.split('|');
+    if (parts.length < 3) return null;
+    return {
+      tierCode: parts[0],
+      expCode: parts[1],
+      clientName: parts.slice(2).join('|')
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Checks if a license key hash is on the administrator revocation list
+ */
+export function isLicenseKeyRevoked(rawKey: string): boolean {
+  const cleanHash = sha256Hex((rawKey || '').trim().toUpperCase());
+  try {
+    const stored = localStorage.getItem(REVOKED_KEYS_STORAGE);
+    const hashes: string[] = stored ? JSON.parse(stored) : [];
+    if (hashes.includes(cleanHash)) return true;
+  } catch {
+    // ignore storage parse error
+  }
+
+  const history = getGeneratedLicensesHistory();
+  const match = history.find(item => item.key.toUpperCase() === (rawKey || '').trim().toUpperCase());
+  return Boolean(match?.revoked);
+}
+
+/**
+ * Verifies a customer activation code string (100% offline capable) and returns LicenseInfo if valid.
+ * Explicitly blocks the administrator access key from being used as a customer activation key.
+ */
+export function verifyActivationCode(rawKey: string): {
+  valid: boolean;
+  error?: string;
+  license?: LicenseInfo;
+} {
+  const cleaned = (rawKey || '').trim().toUpperCase();
+  if (!cleaned) {
+    return { valid: false, error: 'Please enter a customer activation key.' };
+  }
+
+  // Strictly block the administrator entry key from being used as a customer activation key
+  if (sha256Hex(cleaned) === ADMIN_ENTRY_KEY_SHA256) {
+    return {
+      valid: false,
+      error: 'Invalid customer activation key. Administrator access credentials cannot be used for customer license activation.'
+    };
+  }
+
+  // Check revocation status first
+  if (isLicenseKeyRevoked(cleaned)) {
+    return {
+      valid: false,
+      error: 'This activation key has been revoked by the administrator and is no longer valid.'
+    };
+  }
+
+  // 1. Format: DUKAOS-XXXX-XXXX-XXXX (Cryptographically random customer activation token)
+  const dukaosMatch = /^DUKAOS-([A-Z0-9]{4})-([A-Z0-9]{4})-([A-Z0-9]{4})$/.exec(cleaned);
+  if (dukaosMatch) {
+    const [, g1, g2, g3] = dukaosMatch;
+    const allChars = `${g1}${g2}${g3}`;
+
+    // Verify all characters belong to TOKEN_ALPHABET
+    for (let i = 0; i < allChars.length; i++) {
+      if (TOKEN_ALPHABET.indexOf(allChars[i]) === -1) {
+        return {
+          valid: false,
+          error: 'Invalid characters detected in activation key. Please check for typos.'
+        };
+      }
+    }
+
+    const nineChars = `${g1}${g2}${g3[0]}`;
+    const providedChecksum = g3.substring(1, 4);
+    const expectedChecksum = computeTokenChecksum(nineChars);
+
+    if (providedChecksum !== expectedChecksum) {
+      return {
+        valid: false,
+        error: 'Activation key verification failed. Please verify the key provided by your administrator.'
+      };
+    }
+
+    // Check if full metadata exists in local issued registry
+    const history = getGeneratedLicensesHistory();
+    const matchedRecord = history.find(h => h.key.toUpperCase() === cleaned);
+    if (matchedRecord) {
+      if (matchedRecord.revoked) {
+        return {
+          valid: false,
+          error: 'This activation key has been revoked by the administrator and is no longer valid.'
+        };
+      }
+      return {
+        valid: true,
+        license: {
+          key: matchedRecord.key,
+          tier: matchedRecord.tier,
+          clientName: matchedRecord.clientName,
+          issuedAt: matchedRecord.issuedAt,
+          expiresAt: matchedRecord.expiresAt,
+          maxBranches: TIER_CONFIGS[matchedRecord.tier].maxBranches,
+          durationLabel: matchedRecord.durationLabel,
+          isTrial: matchedRecord.isTrial,
+          revoked: false
+        }
+      };
+    }
+
+    // Offline self-contained decode when activated on a separate customer terminal
+    const c0Idx = TOKEN_ALPHABET.indexOf(g1[0]);
+    const c1Idx = TOKEN_ALPHABET.indexOf(g1[1]);
+
+    if (c0Idx >= 30 || c1Idx >= 30) {
+      return {
+        valid: false,
+        error: 'Invalid activation token parameters.'
+      };
+    }
+
+    const tierIdx = c0Idx % 3;
+    const tier: LicenseTier = tierIdx === 0 ? 'Starter' : tierIdx === 1 ? 'Professional' : 'Enterprise';
+
+    const durBucket = c1Idx % 6;
+    const durationDays = DURATION_BUCKETS[durBucket];
+
+    const now = new Date();
+    const issuedAt = now.toISOString().split('T')[0];
+    let expiresAt = 'LIFETIME';
+    if (durationDays !== 'LIFETIME') {
+      const expDate = new Date(now);
+      expDate.setDate(expDate.getDate() + durationDays);
+      expiresAt = expDate.toISOString().split('T')[0];
+    }
+
+    return {
+      valid: true,
+      license: {
+        key: cleaned,
+        tier,
+        clientName: 'Licensed Business Account',
+        issuedAt,
+        expiresAt,
+        maxBranches: TIER_CONFIGS[tier].maxBranches,
+        durationLabel: getDurationLabelFromDays(durationDays),
+        isTrial: durationDays === 7,
+        revoked: false
+      }
+    };
+  }
+
+  // 2. Legacy compatibility for existing DEVTEK- keys
+  if (cleaned.startsWith('DEVTEK-')) {
+    const parts = rawKey.trim().split('-');
+    if (parts.length < 5) {
+      return { valid: false, error: 'Incomplete activation code format.' };
+    }
+    const prefix = parts[0].toUpperCase();
+    const tierCode = parts[1].toUpperCase();
+    const expCompact = parts[2].toUpperCase();
+    const sig = parts[parts.length - 1].toUpperCase();
+    const token = parts.slice(3, parts.length - 1).join('-');
+
+    const core = `${prefix}-${tierCode}-${expCompact}-${token}`;
+    const expectedSig = computeLegacySignature(core);
+    if (sig !== expectedSig) {
+      return {
+        valid: false,
+        error: 'Activation code signature verification failed.'
+      };
+    }
+    const decoded = decodeLegacyPayload(token);
+    if (!decoded) {
+      return { valid: false, error: 'Unable to decode license package data.' };
+    }
+    const tier: LicenseTier =
+      tierCode === 'STR' ? 'Starter' : tierCode === 'PRO' ? 'Professional' : 'Enterprise';
+    let expiresAt = 'LIFETIME';
+    if (expCompact !== 'LIFE') {
+      if (expCompact.length !== 8) {
+        return { valid: false, error: 'Invalid license expiration date stamp.' };
+      }
+      expiresAt = `${expCompact.substring(0, 4)}-${expCompact.substring(4, 6)}-${expCompact.substring(6, 8)}`;
+    }
+    return {
+      valid: true,
+      license: {
+        key: rawKey.trim(),
+        tier,
+        clientName: decoded.clientName || 'Licensed Business',
+        issuedAt: new Date().toISOString().split('T')[0],
+        expiresAt,
+        maxBranches: TIER_CONFIGS[tier].maxBranches,
+        revoked: false
+      }
+    };
+  }
+
+  return {
+    valid: false,
+    error: 'Invalid activation key format. Expected format: DUKAOS-XXXX-XXXX-XXXX.'
+  };
+}
+
+/**
+ * Calculates remaining days for a license. Returns 99999 for LIFETIME, or negative if expired.
+ */
+export function getLicenseDaysRemaining(license: LicenseInfo): number {
+  if (license.revoked || isLicenseKeyRevoked(license.key)) return -1;
+  if (license.expiresAt === 'LIFETIME') return 99999;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const exp = new Date(license.expiresAt + 'T23:59:59');
+  const diffMs = exp.getTime() - today.getTime();
+  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+}
+
+export function isLicenseExpired(license: LicenseInfo): boolean {
+  if (license.revoked || isLicenseKeyRevoked(license.key)) return true;
+  return getLicenseDaysRemaining(license) < 0;
+}
+
+export function getLicenseEffectiveStatus(license: LicenseInfo): LicenseStatus {
+  if (license.revoked || isLicenseKeyRevoked(license.key)) return 'Revoked';
+  if (getLicenseDaysRemaining(license) < 0) return 'Expired';
+  return 'Active';
+}
+
+/**
+ * Loads the current active license from localStorage, or initializes a default 365-day Enterprise license.
+ */
+export function getActiveLicense(): LicenseInfo {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const parsed: LicenseInfo = JSON.parse(stored);
+      if (isLicenseKeyRevoked(parsed.key)) {
+        parsed.revoked = true;
+      }
+      return parsed;
+    }
+  } catch {
+    // ignore parse errors
+  }
+
+  const defaultLicense = generateActivationCode('Enterprise', 365, 'Duka OS Enterprise');
+  saveActiveLicense(defaultLicense);
+  return defaultLicense;
+}
+
+export function saveActiveLicense(license: LicenseInfo): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(license));
+  window.dispatchEvent(new Event('license-updated'));
+}
+
+export function isTabAllowedForTier(tabId: string, tier: LicenseTier): boolean {
+  return TIER_CONFIGS[tier].allowedTabs.includes(tabId);
+}
+
+export function getRequiredTierForTab(tabId: string): LicenseTier {
+  if (TIER_CONFIGS.Starter.allowedTabs.includes(tabId)) return 'Starter';
+  if (TIER_CONFIGS.Professional.allowedTabs.includes(tabId)) return 'Professional';
+  return 'Enterprise';
+}
+
+export function openSubscriptionUpgrade(featureName: string, requiredTier: LicenseTier): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('open-subscription-upgrade', {
+        detail: { featureName, requiredTier }
+      })
+    );
+  }
+}
+
+export const DEV_TEK_WHATSAPP_NUMBER = '+255620617098';
+export const DEV_TEK_EMAIL = 'davidmdikula@gmail.com';
+
+export function buildDevTekRenewalWhatsAppUrl(
+  license: LicenseInfo,
+  businessName?: string,
+  targetTier?: LicenseTier
+): string {
+  const shop = (businessName || license.clientName || 'My Shop').trim();
+  const requestedTier = targetTier || license.tier;
+  const daysLeft = getLicenseDaysRemaining(license);
+  const statusLine =
+    license.expiresAt === 'LIFETIME'
+      ? 'Lifetime Plan'
+      : daysLeft <= 0
+      ? `Expired on ${license.expiresAt}`
+      : `${daysLeft} day(s) remaining (Expires ${license.expiresAt})`;
+
+  const msg =
+    `Hello DEV TEK INNOVATION,\n\n` +
+    `I would like to request a DUKA OS Customer Activation Key / Package Renewal:\n` +
+    `• Business / Shop Name: ${shop}\n` +
+    `• Current Plan: ${license.tier}${license.isTrial ? ' (Trial)' : ''} (${statusLine})\n` +
+    `• Requested Package Tier: ${requestedTier} (${TIER_CONFIGS[requestedTier].priceLabel})\n\n` +
+    `Please send my activation key.`;
+
+  return `https://api.whatsapp.com/send?phone=255620617098&text=${encodeURIComponent(msg)}`;
+}
+
+export function buildDevTekRenewalMailtoUrl(
+  license: LicenseInfo,
+  businessName?: string,
+  targetTier?: LicenseTier
+): string {
+  const shop = (businessName || license.clientName || 'My Shop').trim();
+  const requestedTier = targetTier || license.tier;
+  const subject = `DUKA OS Activation Key Request — ${shop} (${requestedTier} Plan)`;
+  const body =
+    `Hello DEV TEK INNOVATION,\n\n` +
+    `Please issue a DUKA OS Customer Activation Key for our business:\n\n` +
+    `Business / Shop Name: ${shop}\n` +
+    `Current Package: ${license.tier} (Expires: ${license.expiresAt})\n` +
+    `Requested Package Tier: ${requestedTier} (${TIER_CONFIGS[requestedTier].priceLabel})\n\n` +
+    `Thank you.`;
+
+  return `mailto:${DEV_TEK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+export interface GeneratedLicenseRecord extends LicenseInfo {
+  id: string;
+  durationLabel: string;
+  customerPhone?: string;
+}
+
+export interface LicenseAuditEntry {
+  id: string;
+  timestamp: string;
+  action: 'KEY_GENERATED' | 'KEY_ACTIVATED' | 'KEY_REVOKED';
+  maskedKey: string;
+  clientName: string;
+  tier: LicenseTier;
+  details: string;
+}
+
+export function getAdminLicenseAuditHistory(): LicenseAuditEntry[] {
+  try {
+    const raw = localStorage.getItem(ADMIN_AUDIT_STORAGE);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordAdminLicenseAudit(
+  action: 'KEY_GENERATED' | 'KEY_ACTIVATED' | 'KEY_REVOKED',
+  license: Pick<LicenseInfo, 'key' | 'clientName' | 'tier'>,
+  details: string
+): void {
+  const existing = getAdminLicenseAuditHistory();
+  const entry: LicenseAuditEntry = {
+    id: `laudit-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
+    action,
+    maskedKey: maskActivationKey(license.key),
+    clientName: license.clientName,
+    tier: license.tier,
+    details
+  };
+  const updated = [entry, ...existing].slice(0, 100);
+  localStorage.setItem(ADMIN_AUDIT_STORAGE, JSON.stringify(updated));
+}
+
+export function getGeneratedLicensesHistory(): GeneratedLicenseRecord[] {
+  try {
+    const raw = localStorage.getItem(GENERATED_HISTORY_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveGeneratedLicenseRecord(record: GeneratedLicenseRecord): void {
+  const existing = getGeneratedLicensesHistory();
+  const updated = [record, ...existing].slice(0, 100);
+  localStorage.setItem(GENERATED_HISTORY_KEY, JSON.stringify(updated));
+  recordAdminLicenseAudit(
+    'KEY_GENERATED',
+    record,
+    `Generated ${record.tier} package key (${record.durationLabel}) expiring ${record.expiresAt}.`
+  );
+}
+
+/**
+ * Revokes an issued customer license key by ID or key string, records it in the revocation list
+ * and administrator-only audit log, and updates active license state if currently active.
+ */
+export function revokeGeneratedLicense(licenseId: string): GeneratedLicenseRecord | null {
+  const existing = getGeneratedLicensesHistory();
+  let revokedTarget: GeneratedLicenseRecord | null = null;
+  const nowDate = new Date().toISOString().split('T')[0];
+
+  const updated = existing.map(item => {
+    if (item.id === licenseId) {
+      revokedTarget = {
+        ...item,
+        revoked: true,
+        revokedAt: nowDate
+      };
+      return revokedTarget;
+    }
+    return item;
+  });
+
+  if (!revokedTarget) return null;
+
+  localStorage.setItem(GENERATED_HISTORY_KEY, JSON.stringify(updated));
+
+  // Add key hash to revocation list
+  try {
+    const targetKey = (revokedTarget as GeneratedLicenseRecord).key;
+    const keyHash = sha256Hex(targetKey.trim().toUpperCase());
+    const rawHashes = localStorage.getItem(REVOKED_KEYS_STORAGE);
+    const hashes: string[] = rawHashes ? JSON.parse(rawHashes) : [];
+    if (!hashes.includes(keyHash)) {
+      hashes.push(keyHash);
+      localStorage.setItem(REVOKED_KEYS_STORAGE, JSON.stringify(hashes));
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  recordAdminLicenseAudit(
+    'KEY_REVOKED',
+    revokedTarget,
+    `Revoked ${revokedTarget.tier} license for "${revokedTarget.clientName}".`
+  );
+
+  // If the revoked license is the currently active terminal license, mark it revoked immediately
+  const current = getActiveLicense();
+  if (current.key.trim().toUpperCase() === (revokedTarget as GeneratedLicenseRecord).key.trim().toUpperCase()) {
+    saveActiveLicense({
+      ...current,
+      revoked: true,
+      revokedAt: nowDate
+    });
+  }
+
+  return revokedTarget;
+}

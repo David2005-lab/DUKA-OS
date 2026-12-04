@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { Invoice, Product } from '../types';
 import { QRCodeSVG } from 'qrcode.react';
+import { db } from '../db';
+import { buildInvoiceQrPayload, parseScannedQrPayload } from '../utils/qrUtils';
 
 interface InvoiceVerificationModalProps {
   isOpen: boolean;
@@ -45,7 +47,9 @@ export default function InvoiceVerificationModal({
 }: InvoiceVerificationModalProps) {
   if (!isOpen) return null;
 
-  const isVerified = Boolean(invoice);
+  const parsedQr = parseScannedQrPayload(scannedCode);
+  const qrSummary = parsedQr.summary;
+  const isVerified = Boolean(invoice || qrSummary);
 
   const handleReprintReceipt = () => {
     if (!invoice) return;
@@ -163,18 +167,38 @@ export default function InvoiceVerificationModal({
         {/* Modal Body */}
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
           
-          {/* Verification Code Box */}
-          <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-            <div>
+          {/* Verification Code Box with Complete QR Details */}
+          <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
               <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block">
-                {language === 'SW' ? 'Msimbo Uliosomwa (Scanned String / ID)' : 'Scanned Payload / Verification Token'}
+                {language === 'SW' ? 'Msimbo na Taarifa za Uhakiki wa QR' : 'Scanned QR Verification Details'}
               </span>
-              <strong className="font-mono text-xs text-indigo-600 dark:text-indigo-400 select-all break-all">
-                {scannedCode}
+              <strong className="font-mono text-xs text-indigo-600 dark:text-indigo-400 select-all break-all block">
+                {invoice
+                  ? `${invoice.invoiceNumber} • Ref: ${invoice.refNumber || invoice.id}`
+                  : qrSummary
+                  ? `${qrSummary.docType}: ${qrSummary.reference}`
+                  : scannedCode}
               </strong>
+              {invoice ? (
+                <div className="text-[10px] text-slate-500 font-mono">
+                  {invoice.customerDetails?.fullName || 'Walk-In Customer'} • TZS {invoice.grandTotal.toLocaleString()} ({invoice.status})
+                </div>
+              ) : qrSummary ? (
+                <div className="text-[10px] text-slate-500 font-mono">
+                  {qrSummary.title} {qrSummary.amountText ? `• ${qrSummary.amountText}` : ''} {qrSummary.statusText ? `(${qrSummary.statusText})` : ''}
+                </div>
+              ) : null}
             </div>
-            <div className="p-1.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0 ml-2">
-              <QRCodeSVG value={scannedCode} size={40} />
+            <div className="p-1.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0">
+              <QRCodeSVG
+                value={invoice ? buildInvoiceQrPayload(invoice, db.getProfile(), 'details') : scannedCode}
+                size={76}
+                level="L"
+                fgColor="#000000"
+                bgColor="#ffffff"
+                includeMargin={true}
+              />
             </div>
           </div>
 
@@ -227,7 +251,7 @@ export default function InvoiceVerificationModal({
                     {language === 'SW' ? 'Taarifa za Mteja' : 'Customer'}
                   </span>
                   <strong className="font-extrabold text-slate-900 dark:text-white block">
-                    {invoice.customerDetails?.fullName || 'Walk-In Customer / Mteja wa Kawaida'}
+                    {invoice.customerDetails?.fullName || 'Walk-In Customer'}
                   </strong>
                   {invoice.customerDetails?.phone && invoice.customerDetails.phone !== 'Walk-In' && (
                     <span className="text-[10px] text-slate-400 font-mono">
@@ -318,6 +342,35 @@ export default function InvoiceVerificationModal({
             </div>
           )}
 
+          {/* Decoded Embedded QR Record Details when no local DB invoice match is needed (e.g. Quotation, Receipt, Product QR) */}
+          {!invoice && qrSummary && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                {qrSummary.extraRows.map((row, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800"
+                  >
+                    <span className="text-[9px] font-bold text-slate-400 uppercase block">
+                      {row.label}
+                    </span>
+                    <strong className="font-mono font-bold text-slate-900 dark:text-white text-xs block break-words">
+                      {row.value}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-mono text-[9px] flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                  <span>EMBEDDED QR RECORD: {qrSummary.docType} • {qrSummary.reference}</span>
+                </div>
+                <span>DUKA OS VERIFIED QR</span>
+              </div>
+            </div>
+          )}
+
           {/* Unverified / Not Found state */}
           {!isVerified && (
             <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 p-4 rounded-xl space-y-2 text-center">
@@ -347,7 +400,7 @@ export default function InvoiceVerificationModal({
           </div>
 
           <div className="flex items-center gap-2">
-            {isVerified && (
+            {invoice && (
               <>
                 <button
                   type="button"

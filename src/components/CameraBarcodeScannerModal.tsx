@@ -130,7 +130,10 @@ export default function CameraBarcodeScannerModal({
 
       const html5QrCode = new Html5Qrcode(html5QrCodeId, {
         formatsToSupport,
-        verbose: false
+        verbose: false,
+        experimentalFeatures: {
+          useBarCodeDetectorIfSupported: true
+        }
       });
       scannerRef.current = html5QrCode;
 
@@ -141,16 +144,17 @@ export default function CameraBarcodeScannerModal({
       await html5QrCode.start(
         cameraConfig,
         {
-          fps: 15,
+          fps: 20,
           qrbox: (viewfinderWidth, viewfinderHeight) => {
             const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-            const qrboxSize = Math.floor(minEdge * 0.72);
+            const boxSize = Math.min(260, Math.max(185, Math.floor(minEdge * 0.8)));
             return {
-              width: Math.max(220, qrboxSize),
-              height: Math.max(160, Math.floor(qrboxSize * 0.7))
+              width: boxSize,
+              height: boxSize
             };
           },
-          aspectRatio: 1.333334
+          aspectRatio: 1.0,
+          disableFlip: false
         },
         (decodedText) => {
           handleSuccessfulScan(decodedText);
@@ -230,21 +234,95 @@ export default function CameraBarcodeScannerModal({
     }
   };
 
+  const padImageFileWithQuietZone = (file: File): Promise<File> => {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const pad = Math.max(48, Math.round(Math.max(img.width, img.height) * 0.15));
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width + pad * 2;
+        canvas.height = img.height + pad * 2;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, pad, pad);
+        canvas.toBlob((blob) => {
+          if (!blob) {
+            resolve(file);
+            return;
+          }
+          resolve(new File([blob], file.name || 'qr-padded.png', { type: 'image/png' }));
+        }, 'image/png');
+      };
+      img.onerror = (err) => {
+        URL.revokeObjectURL(url);
+        reject(err);
+      };
+      img.src = url;
+    });
+  };
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     setStatusMessage(language === 'SW' ? 'Inasoma picha ya msimbo...' : 'Scanning image for barcode/QR...');
-    try {
-      // Use temporary scanner or current instance to scan file
-      const tempScanner = new Html5Qrcode('duka-file-scan-temp');
-      const result = await tempScanner.scanFile(file, true);
-      tempScanner.clear();
+    setErrorMessage('');
 
-      if (result) {
-        handleSuccessfulScan(result);
+    // 1. Try native hardware BarcodeDetector API first if available in browser
+    try {
+      const NativeDetector = (window as unknown as {
+        BarcodeDetector?: new (opts?: { formats: string[] }) => {
+          detect: (source: ImageBitmap) => Promise<{ rawValue?: string }[]>;
+        };
+      }).BarcodeDetector;
+
+      if (NativeDetector) {
+        const detector = new NativeDetector({
+          formats: ['qr_code', 'code_128', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_39', 'data_matrix']
+        });
+        const bitmap = await createImageBitmap(file);
+        const matches = await detector.detect(bitmap);
+        if (matches && matches.length > 0 && matches[0].rawValue) {
+          handleSuccessfulScan(matches[0].rawValue);
+          return;
+        }
       }
-    } catch (err) {
+    } catch {
+      // Fallback to Html5Qrcode below
+    }
+
+    // 2. Try Html5Qrcode on original file, then on quiet-zone padded file
+    try {
+      const tempScanner = new Html5Qrcode('duka-file-scan-temp', {
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false
+      });
+      try {
+        const result = await tempScanner.scanFile(file, false);
+        tempScanner.clear();
+        if (result) {
+          handleSuccessfulScan(result);
+          return;
+        }
+      } catch {
+        const paddedFile = await padImageFileWithQuietZone(file);
+        const paddedResult = await tempScanner.scanFile(paddedFile, false);
+        tempScanner.clear();
+        if (paddedResult) {
+          handleSuccessfulScan(paddedResult);
+          return;
+        }
+      }
+    } catch {
       setStatusMessage(
         language === 'SW'
           ? 'Hakuna msimbo uliotambuliwa kwenye picha hiyo.'
@@ -310,13 +388,13 @@ export default function CameraBarcodeScannerModal({
             className="w-full h-full min-h-[260px] sm:min-h-[300px] overflow-hidden flex items-center justify-center [&_video]:w-full [&_video]:h-full [&_video]:object-cover"
           />
 
-          {/* Hidden temporary div for file scanning */}
-          <div id="duka-file-scan-temp" className="hidden" />
+          {/* Offscreen temporary container for file scanning (must have non-zero layout dimensions for canvas decoding) */}
+          <div id="duka-file-scan-temp" className="fixed -left-[9999px] top-0 w-[360px] h-[360px] overflow-hidden opacity-0 pointer-events-none" />
 
           {/* Overlay Targeting Reticle / Frame when camera is active */}
           {cameraPermissionState === 'granted' && (
             <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-6">
-              <div className="w-64 h-48 border-2 border-emerald-500/80 rounded-2xl relative shadow-[0_0_20px_rgba(16,185,129,0.3)]">
+              <div className="w-56 h-56 border-2 border-emerald-500/80 rounded-2xl relative shadow-[0_0_20px_rgba(16,185,129,0.3)]">
                 {/* Laser animation line */}
                 <div className="absolute inset-x-2 top-1/2 h-0.5 bg-red-500 shadow-[0_0_10px_rgba(239,68,68,1)] animate-bounce" />
                 

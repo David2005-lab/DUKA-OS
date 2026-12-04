@@ -192,41 +192,53 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
   return (
     <div className="space-y-6">
 
-      {/* Selector switches */}
-      <div className="flex border-b border-slate-100 dark:border-slate-850 gap-1.5">
-        <button
-          onClick={() => setProcurementSubTab('procure')}
-          className={`px-4 py-2 text-xs font-bold border-b-2 leading-none flex items-center gap-1.5 ${
-            procurementSubTab === 'procure'
-              ? 'border-indigo-650 text-indigo-650'
-              : 'border-transparent text-slate-500 hover:text-slate-850 dark:hover:text-white'
-          }`}
-        >
-          <Building2 className="h-4 w-4" />
-          <span>Procurement & Purchase Orders</span>
-        </button>
+      {/* Enterprise Module Header & Subtabs */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <Building2 className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">Suppliers, Procurement & Staff HR</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Manage vendor directories, purchase orders, inventory replenishment, and staff payroll & attendance.</p>
+          </div>
+        </div>
 
-        <button
-          onClick={() => setProcurementSubTab('employees')}
-          className={`px-4 py-2 text-xs font-bold border-b-2 leading-none flex items-center gap-1.5 ${
-            procurementSubTab === 'employees'
-              ? 'border-indigo-650 text-indigo-650'
-              : 'border-transparent text-slate-500 hover:text-slate-853 dark:hover:text-white'
-          }`}
-        >
-          <UsersRound className="h-4 w-4" />
-          <span>HR Staff Payroll & Attendance</span>
-        </button>
+        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-lg border border-slate-200/80 gap-1">
+          <button
+            onClick={() => setProcurementSubTab('procure')}
+            className={`px-3.5 py-2 text-xs font-semibold rounded-md leading-none flex items-center gap-1.5 transition-all cursor-pointer ${
+              procurementSubTab === 'procure'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            <span>Procurement & Purchase Orders</span>
+          </button>
+
+          <button
+            onClick={() => setProcurementSubTab('employees')}
+            className={`px-3.5 py-2 text-xs font-semibold rounded-md leading-none flex items-center gap-1.5 transition-all cursor-pointer ${
+              procurementSubTab === 'employees'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <UsersRound className="h-3.5 w-3.5" />
+            <span>Staff Payroll & Attendance</span>
+          </button>
+        </div>
       </div>
 
       {procurementSubTab === 'procure' && (
         <div className="space-y-6">
           
           {/* Buttons console */}
-          <div className="flex flex-wrap gap-2 bg-slate-50 dark:bg-slate-900/40 p-3 rounded-lg border">
+          <div className="flex flex-wrap gap-2.5 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
             <button
               onClick={() => setShowAddSupplier(!showAddSupplier)}
-              className="bg-indigo-650 hover:bg-indigo-700 text-white text-xs font-black px-4 py-2 rounded-lg flex items-center gap-1 leading-none shadow"
+              className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-xs transition-colors cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Register Supply Partner</span>
@@ -234,10 +246,10 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
             <button
               onClick={() => setShowReplenishForm(!showReplenishForm)}
-              className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-black px-4 py-2 rounded-lg flex items-center gap-1 leading-none shadow"
+              className="bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-2xs transition-colors cursor-pointer"
             >
-              <NotebookPen className="h-4 w-4" />
-              <span>Issue Procurement restock order (PO)</span>
+              <NotebookPen className="h-4 w-4 text-blue-600" />
+              <span>Issue Restock Purchase Order (PO)</span>
             </button>
           </div>
 
@@ -287,7 +299,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="font-bold text-slate-600 block">Deliver to Tawi Branch Context</label>
+                  <label className="font-bold text-slate-600 block">Delivery Branch</label>
                   <strong className="text-sm border-b pb-1 font-sans text-indigo-700 dark:text-indigo-400 block mt-1 uppercase">HQ / Main Branch Depot</strong>
                 </div>
 
@@ -382,7 +394,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                 type="submit"
                 className="bg-indigo-650 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-lg shadow"
               >
-                Sign & Dispatch Purchase Order Order
+                Sign & Dispatch Purchase Order
               </button>
             </form>
           )}
@@ -412,16 +424,14 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                       </div>
                       <button
                         onClick={() => {
-                          const msg = language === 'SW'
-                            ? `Je, una uhakika unataka kumfuta msambazaji "${s.name}"?`
-                            : `Are you sure you want to delete supplier "${s.name}"?`;
+                          const msg = `Are you sure you want to delete supplier "${s.name}"?`;
                           if (window.confirm(msg)) {
                             db.deleteSupplier(s.id, userEmail);
                             setSuppliers(db.getSuppliers());
                           }
                         }}
                         className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 dark:hover:bg-rose-950/20 transition cursor-pointer"
-                        title={language === 'SW' ? 'Futa' : 'Delete'}
+                        title="Delete"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -443,7 +453,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                         <div key={po.id} className="p-3 bg-slate-50 dark:bg-slate-900 border rounded-lg flex justify-between items-center">
                           <div>
                             <span className="font-mono font-black text-slate-900 dark:text-white">{po.poNumber}</span>
-                            <p className="text-[10px] text-slate-405 mt-0.5">Supplier: {sup?.name || 'Bulk vendor'} - Total: <span className="font-bold text-indigo-750 font-mono">TZ {po.grandTotal.toLocaleString()}</span></p>
+                            <p className="text-[10px] text-slate-405 mt-0.5">Supplier: {sup?.name || 'Bulk vendor'} - Total: <span className="font-bold text-indigo-750 font-mono">TZS {po.grandTotal.toLocaleString()}</span></p>
                           </div>
                           {po.status === 'Sent' ? (
                             <button
@@ -496,9 +506,9 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                 <select value={empRole} onChange={(e) => setEmpRole(e.target.value as any)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg font-bold">
                   <option value="Manager">Manager / Branch Supervisor</option>
                   <option value="Accountant">Accountant / Treasurer</option>
-                  <option value="Cashier">Cashier / Counter operator</option>
+                  <option value="Cashier">Cashier / Counter Operator</option>
                   <option value="Salesperson">Salesperson / Representative</option>
-                  <option value="Storekeeper">Storekeeper / Stoki Controller</option>
+                  <option value="Storekeeper">Storekeeper / Inventory Controller</option>
                 </select>
               </div>
               <div>

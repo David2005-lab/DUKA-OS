@@ -28,7 +28,7 @@ import { Invoice, Product, Customer, PDFTemplateType, InvoiceStatus } from '../t
 import { db } from '../db';
 import { translations } from '../translations';
 import { printElement, printCanvasToPDF, debugPrintableCanvas } from '../utils/print';
-import { openQRGenerator } from '../utils/qrUtils';
+import { openQRGenerator, buildInvoiceQrPayload } from '../utils/qrUtils';
 
 interface InvoicingProps {
   language: 'EN' | 'SW';
@@ -58,12 +58,12 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
   }, [selectedInvoice]);
 
   const [activeCashier, setActiveCashier] = useState(() => localStorage.getItem('SmartERP_ActiveOperator') || 'Sada Salim');
-  const [activeShift, setActiveShift] = useState(() => localStorage.getItem('SmartERP_ActiveShift') || 'Shift ya Asubuhi');
+  const [activeShift, setActiveShift] = useState(() => localStorage.getItem('SmartERP_ActiveShift') || 'Morning Shift');
 
   useEffect(() => {
     const handleStorageChange = () => {
       setActiveCashier(localStorage.getItem('SmartERP_ActiveOperator') || 'Sada Salim');
-      setActiveShift(localStorage.getItem('SmartERP_ActiveShift') || 'Shift ya Asubuhi');
+      setActiveShift(localStorage.getItem('SmartERP_ActiveShift') || 'Morning Shift');
     };
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
@@ -213,7 +213,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
       customerSignature: custSignature || 'Digitally Signed - Customer Webapp',
       sellerSignature: sellerSignature || activeCashier || 'Verified - Business CFO Seal',
       verificationId: uniqueVerificationHash,
-      qrCodeUrl: `${window.location.origin}/verify?type=invoice&id=${uniqueVerificationHash}&ref=${uniqueVerificationHash}`
+      qrCodeUrl: `${window.location.origin}/verify?type=invoice&id=${uniqueVerificationHash}&invoice=${encodeURIComponent(invoiceNumber)}&ref=${uniqueVerificationHash}&client=${encodeURIComponent(customerMatch.fullName)}&amount=${finalTotal}&date=${encodeURIComponent(new Date().toISOString().split('T')[0])}`
     };
 
     db.addInvoice(newInvoice, userEmail);
@@ -303,15 +303,20 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
   return (
     <div className="space-y-6">
 
-      <div className="flex justify-between items-center bg-slate-50 dark:bg-slate-900/40 p-4 rounded-xl border">
-        <div className="flex items-center gap-2">
-          <Layers className="h-5 w-5 text-indigo-650" />
-          <h2 className="font-extrabold text-sm uppercase text-slate-900 dark:text-white leading-none">Advanced Invoices Center</h2>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <Layers className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">Invoices & Commercial Billing</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Create tax-compliant invoices, track payment status, and export verified PDF statements.</p>
+          </div>
         </div>
 
         <button
           onClick={() => { setShowCreate(!showCreate); setSelectedInvoice(null); }}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black px-4 py-2 rounded-lg flex items-center gap-1.5 leading-none shadow"
+          className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-xs transition-colors cursor-pointer shrink-0"
         >
           <Plus className="h-4 w-4" />
           <span>New Invoice Builder</span>
@@ -781,22 +786,25 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                     <span className="text-[10px] font-mono text-slate-400 block mt-1">Status: <span className="font-bold text-indigo-700 uppercase">{selectedInvoice.status}</span></span>
                   </div>
 
-                  {/* QR Invoice Authenticator Verification box */}
+                  {/* QR Invoice Authenticator Verification box with full invoice details */}
                   <div className="text-right flex flex-col items-end">
-                    <div className="bg-slate-50 dark:bg-slate-900 p-2 border rounded-lg flex items-center gap-2 text-stone-900 dark:text-stone-100">
-                      <div className="bg-white p-1 rounded border">
+                    <div className="bg-slate-50 dark:bg-slate-900 p-2.5 border rounded-lg flex items-center gap-2.5 text-stone-900 dark:text-stone-100">
+                      <div className="bg-white p-1.5 rounded border shrink-0">
                         <QRCodeSVG 
-                          value={`${window.location.origin}/verify?type=invoice&id=${selectedInvoice.id}&ref=${selectedInvoice.refNumber}&amount=${selectedInvoice.grandTotal}&date=${selectedInvoice.invoiceDate}`}
-                          size={56}
-                          level="M"
-                          fgColor="#1e1b4b"
+                          value={buildInvoiceQrPayload(selectedInvoice, profileConfig, 'details')}
+                          size={96}
+                          level="L"
+                          fgColor="#000000"
                           bgColor="#ffffff"
+                          includeMargin={true}
                         />
                       </div>
-                      <div className="text-left font-mono text-[8.5px] leading-tight text-slate-500">
-                        <span className="font-bold block text-slate-900 dark:text-slate-100">VERIFIED OFFICIAL ERP SECURE</span>
-                        <div>LIC-ID: {selectedInvoice.refNumber}</div>
-                        <div>Date Signed: {selectedInvoice.invoiceDate}</div>
+                      <div className="text-left font-mono text-[8.5px] leading-snug text-slate-600 dark:text-slate-300 space-y-0.5">
+                        <span className="font-bold block text-slate-900 dark:text-slate-100">VERIFIED INVOICE QR RECORD</span>
+                        <div>Invoice: <strong>{selectedInvoice.invoiceNumber}</strong> • Ref: <strong>{selectedInvoice.refNumber}</strong></div>
+                        <div>Client: <strong>{selectedInvoice.customerDetails?.fullName || 'Walk-In'}</strong></div>
+                        <div>Total: <strong>TZS {selectedInvoice.grandTotal.toLocaleString()}</strong> ({selectedInvoice.status})</div>
+                        <div>Date: {selectedInvoice.invoiceDate} • {selectedInvoice.items?.length || 0} Item(s)</div>
                       </div>
                     </div>
                   </div>

@@ -30,6 +30,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { BusinessConfig, AuditLog, QRLog, PrintLog } from '../types';
 import { db } from '../db';
 import { translations } from '../translations';
+import { buildInvoiceQrPayload, buildReceiptQrPayload } from '../utils/qrUtils';
 
 interface SettingsAuditProps {
   language: 'EN' | 'SW';
@@ -200,41 +201,39 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
     setTimeout(() => setCopiedLogId(null), 1500);
   };
 
-  // Dynamically calculate QR payload based on active selections
+  // Dynamically calculate QR payload based on active selections with complete details
   const getCalculatedQrValueInput = () => {
     if (genDocType === 'invoice') {
       const selectedInv = invoices.find(inv => inv.id === genSelectedId);
       if (!selectedInv) return 'DUKA OS INVOICE: No invoice selected';
-      if (genQrMode === 'url') {
-        return `${window.location.origin}/verify?type=invoice&id=${selectedInv.id}&ref=${selectedInv.refNumber || selectedInv.id}&amount=${selectedInv.grandTotal}&date=${selectedInv.invoiceDate}&client=${encodeURIComponent(selectedInv.customerDetails?.fullName || '')}`;
-      } else {
-        return `=== DUKA OS SECURITY VERIFY ===\n` +
-               `STATUS: AUTHENTIC / SAHIHI\n` +
-               `INVOICE: ${selectedInv.invoiceNumber}\n` +
-               `DATE   : ${selectedInv.invoiceDate}\n` +
-               `CLIENT : ${selectedInv.customerDetails?.fullName || 'Cash Customer'}\n` +
-               `TIN/VAT: ${profile.tinNumber || '111-222-333'}\n` +
-               `AMOUNT : TZS ${selectedInv.grandTotal.toLocaleString()}\n` +
-               `================================\n` +
-               `VERIFIED BY DEV TEK INNOVATION`;
-      }
+      return buildInvoiceQrPayload(
+        selectedInv,
+        profile,
+        genQrMode === 'url' ? 'verifyUrl' : 'details'
+      );
     } else if (genDocType === 'receipt') {
       const selectedTrx = transactions.find(t => (t.orderId || t.id) === genSelectedId);
       if (!selectedTrx) return 'DUKA OS RECEIPT: No receipt selected';
-      if (genQrMode === 'url') {
-        return `${window.location.origin}/verify?type=receipt&id=${selectedTrx.orderId || selectedTrx.id}&invoice=${selectedTrx.invoiceNumber}&amount=${selectedTrx.grandTotal}&date=${encodeURIComponent(selectedTrx.timestamp)}&cashier=${encodeURIComponent(selectedTrx.cashierName || '')}`;
-      } else {
-        return `=== DUKA OS SECURE RECEIPT ===\n` +
-               `STATUS: VALIDATED / MEMORY LEDGER\n` +
-               `INV NO : ${selectedTrx.invoiceNumber}\n` +
-               `DATE   : ${selectedTrx.timestamp}\n` +
-               `CASHIER: ${selectedTrx.cashierName || 'Counter Cashier'}\n` +
-               `TOTAL  : TZS ${selectedTrx.grandTotal.toLocaleString()}\n` +
-               `--------------------------------\n` +
-               `DEV TEK SECURE AUDIT SIGNATURE`;
-      }
+      return buildReceiptQrPayload(
+        {
+          orderId: selectedTrx.orderId || selectedTrx.id,
+          invoiceNumber: selectedTrx.invoiceNumber || selectedTrx.id || 'POS-RECEIPT',
+          timestamp: selectedTrx.timestamp || selectedTrx.date || new Date().toISOString(),
+          grandTotal: selectedTrx.grandTotal || selectedTrx.amount || 0,
+          cashierName: selectedTrx.cashierName || 'POS Cashier',
+          shiftName: selectedTrx.shiftName,
+          paymentMethod: selectedTrx.paymentMethod || 'Cash'
+        },
+        profile,
+        genQrMode === 'url' ? 'verifyUrl' : 'details'
+      );
     } else {
-      return genCustomText;
+      return (
+        `DUKA OS BUSINESS QR\n` +
+        `Business: ${profile.name || 'Duka OS Enterprise'} (TIN: ${profile.tinNumber || '111-222-333'})\n` +
+        `Details: ${genCustomText || 'Official Business Verification'}\n` +
+        `Date: ${new Date().toLocaleDateString('en-US')}`
+      );
     }
   };
 
@@ -260,13 +259,20 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
   return (
     <div className="space-y-6 text-xs animate-fade-in">
       
-      <div className="flex border-b border-slate-100 dark:border-slate-800 gap-4 flex-wrap pb-1.5 justify-between items-center">
-        <h2 className="text-sm font-extrabold uppercase text-indigo-700 flex items-center gap-1.5 leading-none">
-          <Settings className="h-4 w-4 text-indigo-600" />
-          <span>{language === 'SW' ? 'Nembo, Mipangilio ya Kampuni & Kumbukumbu za Ukaguzi' : 'Enterprise Branding, Profile Settings & Security Audits'}</span>
-        </h2>
-        <span className="text-[10px] font-mono text-slate-400 bg-slate-105 px-2 py-0.5 rounded border">
-          Node Configuration State: Active
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <Settings className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 tracking-tight leading-snug">
+              Enterprise Profile, Branding & Security Audit Logs
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">Configure business registration details, brand logo, QR verification studio, and system audit trails.</p>
+          </div>
+        </div>
+        <span className="text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-1 rounded-md border border-emerald-200 shrink-0">
+          System Configuration Active
         </span>
       </div>
 
@@ -600,23 +606,23 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                 {/* Search audit box and Filter controls */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pb-1 bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-lg border dark:border-slate-800">
                   <div>
-                    <label className="text-[9px] font-black uppercase text-slate-400 block mb-0.5">Tafuta logi</label>
+                    <label className="text-[9px] font-black uppercase text-slate-400 block mb-0.5">Search Audit Logs</label>
                     <input 
                       type="text" 
-                      placeholder="e.g. mteja, kufuta..."
+                      placeholder="e.g. customer, delete, invoice..."
                       className="w-full bg-white dark:bg-slate-950 border p-1 rounded font-medium text-[10px]"
                       value={searchLogsQuery}
                       onChange={(e) => setSearchLogsQuery(e.target.value)}
                     />
                   </div>
                   <div>
-                    <label className="text-[9px] font-black uppercase text-slate-400 block mb-0.5">Muamala</label>
+                    <label className="text-[9px] font-black uppercase text-slate-400 block mb-0.5">Action Type</label>
                     <select 
                       className="w-full bg-white dark:bg-slate-950 border p-1 rounded text-[10px] font-bold"
                       value={selectedLogAction}
                       onChange={(e) => setSelectedLogAction(e.target.value)}
                     >
-                      <option value="All">{language === 'SW' ? 'Zote mbili' : 'All Action Types'}</option>
+                      <option value="All">All Action Types</option>
                       <option value="CREATE">CREATE</option>
                       <option value="UPDATE">UPDATE</option>
                       <option value="DELETE">DELETE</option>
@@ -988,10 +994,11 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                     <QRCodeSVG
                       id="qr-gen-canvas-rendered"
                       value={getCalculatedQrValueInput()}
-                      size={100}
-                      level="H"
-                      fgColor="#0f172a"
+                      size={124}
+                      level="M"
+                      fgColor="#000000"
                       bgColor="#ffffff"
+                      includeMargin={true}
                     />
                   </div>
 

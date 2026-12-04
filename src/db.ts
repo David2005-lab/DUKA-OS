@@ -656,7 +656,14 @@ export const db = {
 
   // THEME & LANGUAGE CONFIGS
   getThemeMode: (): ThemeMode => 'light',
-  setThemeMode: (mode: ThemeMode) => localStorage.setItem(KEYS.THEME_MODE, 'light'),
-  getLanguage: (): LanguageCode => (localStorage.getItem(KEYS.LANGUAGE) || 'EN') as LanguageCode,
-  setLanguage: (lang: LanguageCode) => localStorage.setItem(KEYS.LANGUAGE, lang)
+  setThemeMode: (_mode: ThemeMode) => localStorage.setItem(KEYS.THEME_MODE, 'light'),
+  getLanguage: (): LanguageCode => {
+    localStorage.setItem(KEYS.LANGUAGE, 'EN');
+    const savedShift = localStorage.getItem('SmartERP_ActiveShift');
+    if (savedShift === 'Shift ya Asubuhi') localStorage.setItem('SmartERP_ActiveShift', 'Morning Shift');
+    else if (savedShift === 'Shift ya Mchana') localStorage.setItem('SmartERP_ActiveShift', 'Afternoon Shift');
+    else if (savedShift === 'Shift ya Usiku') localStorage.setItem('SmartERP_ActiveShift', 'Night Shift');
+    return 'EN';
+  },
+  setLanguage: (_lang: LanguageCode) => localStorage.setItem(KEYS.LANGUAGE, 'EN')
 };

@@ -71,13 +71,18 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
     <div className="space-y-6 animate-fade-in">
       
       {/* Visual selectors header */}
-      <div className="flex justify-between items-center bg-slate-50 dark:bg-slate-900/40 p-4 border rounded-xl flex-wrap gap-3">
-        <div className="flex items-center gap-2">
-          <BookOpen className="h-5 w-5 text-indigo-650" />
-          <h2 className="font-extrabold text-sm uppercase text-slate-900 dark:text-white leading-none">Double-Entry Financial Ledgers</h2>
+      <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center bg-white p-5 border border-slate-200 rounded-xl shadow-xs gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <BookOpen className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">Reports & Financial Ledgers</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Review profit & loss statements, operating cash flow, working trial balance, and general ledger entries.</p>
+          </div>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto scrollbar-none text-xs">
+        <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200/80 text-xs">
           {[
             { id: 'p&l', label: t.pAndL, icon: TrendingUp },
             { id: 'cashflow', label: t.cashFlow, icon: Wallet },
@@ -89,13 +94,13 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
               <button
                 key={item.id}
                 onClick={() => setActiveBook(item.id as any)}
-                className={`px-3 py-1.5 rounded-lg border font-bold flex items-center gap-1 whitespace-nowrap leading-none transition-all ${
+                className={`px-3.5 py-2 rounded-md font-semibold flex items-center gap-1.5 whitespace-nowrap leading-none transition-all cursor-pointer ${
                   activeBook === item.id
-                    ? 'bg-indigo-605 text-white bg-indigo-600 border-indigo-600'
-                    : 'bg-white text-slate-705 border-slate-205'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-3.5 w-3.5" />
                 <span>{item.label}</span>
               </button>
             );

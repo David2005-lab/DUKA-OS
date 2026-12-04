@@ -23,7 +23,9 @@ import {
   RefreshCw,
   FileImage,
   Check,
-  QrCode
+  QrCode,
+  Lock,
+  KeyRound
 } from 'lucide-react';
 import { Product, Branch, StockTransfer } from '../types';
 import { db } from '../db';
@@ -31,7 +33,13 @@ import { translations } from '../translations';
 import { ExportButton } from './ExportButton';
 import { exportInventoryToCSV, exportInventoryToPDF } from '../utils/exportHelpers';
 import CameraBarcodeScannerModal from './CameraBarcodeScannerModal';
-import { openQRGenerator } from '../utils/qrUtils';
+import { openQRGenerator, parseScannedQrPayload } from '../utils/qrUtils';
+import {
+  LicenseInfo,
+  TIER_CONFIGS,
+  getActiveLicense,
+  openSubscriptionUpgrade
+} from '../utils/licenseManager';
 
 interface InventoryProps {
   language: 'EN' | 'SW';
@@ -48,7 +56,42 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);
   const [activeSubTab, setActiveSubTab] = useState<'catalog' | 'audit' | 'transfer'>('catalog');
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogFilterMode, setCatalogFilterMode] = useState<'all' | 'low-stock' | 'expiry-alert'>('all');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [activeLicense, setActiveLicense] = useState<LicenseInfo>(() => getActiveLicense());
+
+  const getProductExpiryStatus = (expiryDate?: string) => {
+    if (!expiryDate || !expiryDate.trim()) {
+      return { status: 'none' as const, daysLeft: null, badgeLabel: '' };
+    }
+    const exp = new Date(expiryDate);
+    if (isNaN(exp.getTime())) {
+      return { status: 'none' as const, daysLeft: null, badgeLabel: expiryDate };
+    }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    exp.setHours(0, 0, 0, 0);
+    const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0) {
+      return {
+        status: 'expired' as const,
+        daysLeft: diffDays,
+        badgeLabel: `EXPIRED (${expiryDate})`
+      };
+    }
+    if (diffDays <= 30) {
+      return {
+        status: 'expiring-soon' as const,
+        daysLeft: diffDays,
+        badgeLabel: `EXPIRES IN ${diffDays}d (${expiryDate})`
+      };
+    }
+    return {
+      status: 'valid' as const,
+      daysLeft: diffDays,
+      badgeLabel: `Exp: ${expiryDate}`
+    };
+  };
 
   // New Product Modal details
   const [showAddForm, setShowAddForm] = useState(false);
@@ -109,6 +152,21 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
     loadData();
   }, [currentBranch]);
 
+  useEffect(() => {
+    const syncLicense = () => {
+      const latest = getActiveLicense();
+      setActiveLicense(latest);
+      if (!TIER_CONFIGS[latest.tier].allowBranchTransfers && activeSubTab === 'transfer') {
+        setActiveSubTab('catalog');
+      }
+    };
+    window.addEventListener('license-updated', syncLicense);
+    return () => window.removeEventListener('license-updated', syncLicense);
+  }, [activeSubTab]);
+
+  const currentTierConfig = TIER_CONFIGS[activeLicense.tier];
+  const isAtProductLimit = products.length >= currentTierConfig.maxProducts;
+
   // Standardized SKU generator from product name
   const generateSkuFromName = (name: string): string => {
     if (!name) return '';
@@ -163,13 +221,16 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
   };
 
   const handleInventoryScan = (code: string) => {
-    const cleanCode = code.trim();
-    if (!cleanCode) return;
+    const rawTrimmed = code.trim();
+    if (!rawTrimmed) return;
+
+    const parsed = parseScannedQrPayload(rawTrimmed);
+    const cleanCode = parsed.barcode || parsed.sku || parsed.primaryCode || rawTrimmed;
 
     if (scannerContext === 'form-barcode') {
       setPBarcode(cleanCode);
       if (!pSku || !isSkuLocked) {
-        setPSku(cleanCode);
+        setPSku(parsed.sku || cleanCode);
       }
       setShowCameraScanner(false);
       setInventoryScanToast({
@@ -184,6 +245,8 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
     const matched = products.find(p => 
       p.barcode === cleanCode || 
       p.sku.toLowerCase() === cleanCode.toLowerCase() ||
+      (parsed.sku && p.sku.toLowerCase() === parsed.sku.toLowerCase()) ||
+      (parsed.barcode && p.barcode === parsed.barcode) ||
       p.name.toLowerCase() === cleanCode.toLowerCase()
     );
 
@@ -248,6 +311,13 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
       };
       db.updateProduct(updated, userEmail);
     } else {
+      if (products.length >= currentTierConfig.maxProducts) {
+        openSubscriptionUpgrade(
+          `Product Catalog Capacity (${currentTierConfig.maxProducts.toLocaleString()} SKUs Max on ${activeLicense.tier})`,
+          activeLicense.tier === 'Starter' ? 'Professional' : 'Enterprise'
+        );
+        return;
+      }
       // Create new
       const bStockAlloc: Record<string, number> = {};
       bStockAlloc[currentBranch] = pQty; // initially place it in the current working branch stock
@@ -523,43 +593,90 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
   return (
     <div className="space-y-6">
       
-      {/* Visual Subtabs selection */}
-      <div className="flex border-b border-slate-100 dark:border-slate-800 gap-1">
-        <button
-          onClick={() => setActiveSubTab('catalog')}
-          className={`px-4 py-2 text-xs font-bold border-b-2 leading-none flex items-center gap-1.5 ${
-            activeSubTab === 'catalog'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white'
-          }`}
-        >
-          <Package className="h-4 w-4" />
-          <span>Product Master Catalog</span>
-        </button>
+      {/* Enterprise Module Header & Subtabs */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <Package className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">Inventory & Stock Management</h2>
+              <button
+                type="button"
+                onClick={() =>
+                  openSubscriptionUpgrade(
+                    `${activeLicense.tier} Package Quota (${products.length} / ${
+                      currentTierConfig.maxProducts >= 999999 ? 'Unlimited' : currentTierConfig.maxProducts.toLocaleString()
+                    } SKUs)`,
+                    activeLicense.tier === 'Starter' ? 'Professional' : 'Enterprise'
+                  )
+                }
+                className={`px-2 py-0.5 rounded-md border text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${currentTierConfig.badgeColor}`}
+                title="View or upgrade your active package SKU and branch limits"
+              >
+                <KeyRound className="h-3 w-3" />
+                <span>
+                  {activeLicense.tier}: {products.length} /{' '}
+                  {currentTierConfig.maxProducts >= 999999 ? '∞' : currentTierConfig.maxProducts.toLocaleString()} SKUs •{' '}
+                  {currentTierConfig.maxBranches >= 999 ? 'Unlimited Branches' : `${currentTierConfig.maxBranches} Branch(es)`}
+                </span>
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">Manage product SKUs, stock valuation, damage adjustments, and inter-branch stock transfers.</p>
+          </div>
+        </div>
 
-        <button
-          onClick={() => setActiveSubTab('audit')}
-          className={`px-4 py-2 text-xs font-bold border-b-2 leading-none flex items-center gap-1.5 ${
-            activeSubTab === 'audit'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white'
-          }`}
-        >
-          <SlidersHorizontal className="h-4 w-4" />
-          <span>Manual Damages ADJUSTMENTS</span>
-        </button>
+        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-lg border border-slate-200/80 gap-1">
+          <button
+            onClick={() => setActiveSubTab('catalog')}
+            className={`px-3.5 py-2 text-xs font-semibold rounded-md leading-none flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeSubTab === 'catalog'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Package className="h-3.5 w-3.5" />
+            <span>Product Catalog</span>
+          </button>
 
-        <button
-          onClick={() => setActiveSubTab('transfer')}
-          className={`px-4 py-2 text-xs font-bold border-b-2 leading-none flex items-center gap-1.5 ${
-            activeSubTab === 'transfer'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white'
-          }`}
-        >
-          <ArrowRightLeft className="h-4 w-4" />
-          <span>Branch Stock Transfers</span>
-        </button>
+          <button
+            onClick={() => setActiveSubTab('audit')}
+            className={`px-3.5 py-2 text-xs font-semibold rounded-md leading-none flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeSubTab === 'audit'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>Stock Adjustments</span>
+          </button>
+
+          <button
+            onClick={() => {
+              if (!currentTierConfig.allowBranchTransfers) {
+                openSubscriptionUpgrade('Inter-Branch Stock Transfers (Multi-Branch)', 'Professional');
+                return;
+              }
+              setActiveSubTab('transfer');
+            }}
+            className={`px-3.5 py-2 text-xs font-semibold rounded-md leading-none flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeSubTab === 'transfer'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {currentTierConfig.allowBranchTransfers ? (
+              <ArrowRightLeft className="h-3.5 w-3.5" />
+            ) : (
+              <Lock className="h-3.5 w-3.5 text-amber-600" />
+            )}
+            <span>Branch Transfers</span>
+            {!currentTierConfig.allowBranchTransfers && (
+              <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">PRO</span>
+            )}
+          </button>
+        </div>
       </div>
 
       {activeSubTab === 'catalog' && (() => {
@@ -573,6 +690,9 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
         const totalSellingValue = branchProducts.reduce((sum, p) => sum + (p.sellingPrice * p.branchQty), 0);
         const totalUniqueItems = products.length;
         const lowStockCount = branchProducts.filter(p => p.branchQty <= p.reorderLevel).length;
+        const expiredCount = branchProducts.filter(p => getProductExpiryStatus(p.expiryDate).status === 'expired').length;
+        const expiringSoonCount = branchProducts.filter(p => getProductExpiryStatus(p.expiryDate).status === 'expiring-soon').length;
+        const totalExpiryAlertCount = expiredCount + expiringSoonCount;
 
         return (
           <div className="space-y-6">
@@ -596,7 +716,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
             )}
             
             {/* Visual Store Executive Summary Metrics Block */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               
               {/* Card 1: Unique Products of different catalogs */}
               <div className="bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-205 dark:border-slate-800 shadow-xs flex items-center justify-between">
@@ -670,6 +790,66 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 </div>
               </div>
 
+              {/* Card 5: Expiry Date & Batch Alert Tracker */}
+              <div className="bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-205 dark:border-slate-800 shadow-xs flex items-center justify-between">
+                <div className="space-y-1">
+                  <span className="font-extrabold text-[9px] uppercase tracking-wider text-slate-405 block">
+                    Expiry & Batch Alerts
+                  </span>
+                  <strong className={`text-sm tracking-tight font-mono ${totalExpiryAlertCount > 0 ? 'text-amber-600 font-black' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                    {expiredCount} Expired • {expiringSoonCount} Soon
+                  </strong>
+                  <span className="text-[9px] text-slate-400 block mt-0.5 leading-none">
+                    Tracks batches expiring ≤ 30 days
+                  </span>
+                </div>
+                <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${totalExpiryAlertCount > 0 ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-emerald-50 text-emerald-600'}`}>
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+              </div>
+
+            </div>
+
+            {/* Quick Stock & Expiry Batch Filter Pills */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+              <div className="text-xs font-semibold text-slate-600">
+                Quick Inventory & Batch Filter:
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCatalogFilterMode('all')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    catalogFilterMode === 'all'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  All Products ({products.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCatalogFilterMode('low-stock')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    catalogFilterMode === 'low-stock'
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                  }`}
+                >
+                  Low Stock ({lowStockCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCatalogFilterMode('expiry-alert')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    catalogFilterMode === 'expiry-alert'
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                  }`}
+                >
+                  Expiring / Expired Batches ({totalExpiryAlertCount})
+                </button>
+              </div>
             </div>
 
             {/* Action Row */}
@@ -677,10 +857,20 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
               <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
                 <button
                   type="button"
-                  onClick={() => { resetForm(); setShowAddForm(true); }}
+                  onClick={() => {
+                    if (isAtProductLimit) {
+                      openSubscriptionUpgrade(
+                        `Product Catalog Capacity (${currentTierConfig.maxProducts.toLocaleString()} SKUs Max on ${activeLicense.tier})`,
+                        activeLicense.tier === 'Starter' ? 'Professional' : 'Enterprise'
+                      );
+                      return;
+                    }
+                    resetForm();
+                    setShowAddForm(true);
+                  }}
                   className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold uppercase px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-md hover:shadow transition-all shrink-0 cursor-pointer"
                 >
-                  <Plus className="h-4 w-4" />
+                  {isAtProductLimit ? <Lock className="h-4 w-4 text-amber-300" /> : <Plus className="h-4 w-4" />}
                   <span>{language === 'SW' ? 'Sajili Bidhaa Mpya' : t.addProduct}</span>
                 </button>
 
@@ -699,12 +889,21 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
 
                 <button
                   type="button"
-                  onClick={() => openQRGenerator({ type: 'product' })}
+                  onClick={() => {
+                    if (!currentTierConfig.allowQRStudio) {
+                      openSubscriptionUpgrade('QR Code & Shelf Label Studio', 'Professional');
+                      return;
+                    }
+                    openQRGenerator({ type: 'product' });
+                  }}
                   className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold uppercase px-3.5 py-2.5 rounded-lg flex items-center gap-1.5 shadow-md hover:shadow transition-all shrink-0 cursor-pointer"
                   title={language === 'SW' ? 'Tengeneza QR Code na Lebo za Rafu' : 'Generate QR Codes & Shelf Price Labels'}
                 >
-                  <QrCode className="h-4 w-4" />
+                  {currentTierConfig.allowQRStudio ? <QrCode className="h-4 w-4" /> : <Lock className="h-4 w-4 text-amber-300" />}
                   <span>{language === 'SW' ? 'QR & Lebo' : 'QR Studio'}</span>
+                  {!currentTierConfig.allowQRStudio && (
+                    <span className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[9px] font-black">PRO</span>
+                  )}
                 </button>
 
                 <ExportButton
@@ -1159,19 +1358,27 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-850">
                     {products
                       .filter((p) => {
+                        const bQty = p.branchStock[currentBranch] ?? 0;
+                        if (catalogFilterMode === 'low-stock' && bQty > p.reorderLevel) return false;
+                        if (catalogFilterMode === 'expiry-alert') {
+                          const expStatus = getProductExpiryStatus(p.expiryDate).status;
+                          if (expStatus !== 'expired' && expStatus !== 'expiring-soon') return false;
+                        }
                         if (!catalogSearch) return true;
                         const term = catalogSearch.toLowerCase().trim();
                         return (
                           p.name.toLowerCase().includes(term) || 
                           p.sku.toLowerCase().includes(term) || 
                           p.category.toLowerCase().includes(term) ||
-                          (p.brand && p.brand.toLowerCase().includes(term))
+                          (p.brand && p.brand.toLowerCase().includes(term)) ||
+                          (p.batchNumber && p.batchNumber.toLowerCase().includes(term))
                         );
                       })
                       .map((p) => {
                         const bQty = p.branchStock[currentBranch] ?? 0;
                         const isLow = bQty <= p.reorderLevel;
                         const isOut = bQty <= 0;
+                        const expiryInfo = getProductExpiryStatus(p.expiryDate);
 
                         // Visual product category/photo block preview
                         const hasImg = p.images && p.images.length > 0 && p.images[0];
@@ -1223,9 +1430,22 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                                       {p.brand}
                                     </span>
                                   )}
-                                  {p.expiryDate && (
-                                    <span className="text-[9px] text-amber-600 dark:text-amber-450 bg-amber-50 dark:bg-amber-955/20 px-1.5 rounded font-bold">
-                                      {language === 'SW' ? 'Itaisha: ' : 'Exp: '} {p.expiryDate}
+                                  {p.batchNumber && (
+                                    <span className="text-[9px] text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.2 rounded font-mono font-bold">
+                                      Batch: {p.batchNumber}
+                                    </span>
+                                  )}
+                                  {expiryInfo.status !== 'none' && (
+                                    <span
+                                      className={`text-[9px] px-1.5 py-0.2 rounded font-bold border ${
+                                        expiryInfo.status === 'expired'
+                                          ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                          : expiryInfo.status === 'expiring-soon'
+                                          ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      }`}
+                                    >
+                                      {expiryInfo.badgeLabel}
                                     </span>
                                   )}
                                 </div>

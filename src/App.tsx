@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import Sidebar from './components/Sidebar';
 import POS from './components/POS';
 import Inventory from './components/Inventory';
@@ -24,33 +25,44 @@ import QuickUploadHub from './components/QuickUploadHub';
 import CommandPalette from './components/CommandPalette';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
 import QRCodeGeneratorModal from './components/QRCodeGeneratorModal';
+import SubscriptionModal from './components/SubscriptionModal';
+import UniversalQRVerifierModal from './components/UniversalQRVerifierModal';
 import { openQRGenerator } from './utils/qrUtils';
 import { ExportButton } from './components/ExportButton';
-import { exportLedgerToCSV, exportLedgerToPDF } from './utils/exportHelpers';
+import { exportLedgerToCSV, exportLedgerToPDF, exportKpiSummaryToPDF } from './utils/exportHelpers';
+import {
+  LicenseInfo,
+  LicenseTier,
+  TIER_CONFIGS,
+  getActiveLicense,
+  getLicenseDaysRemaining,
+  isTabAllowedForTier,
+  getRequiredTierForTab,
+  openSubscriptionUpgrade,
+  buildDevTekRenewalWhatsAppUrl,
+  buildDevTekRenewalMailtoUrl
+} from './utils/licenseManager';
 
-import { 
-  LanguageCode, 
-  ThemeMode, 
-  UserRole, 
-  Branch, 
-  Product, 
-  Invoice, 
-  Transaction 
+import {
+  LanguageCode,
+  ThemeMode,
+  UserRole,
+  Branch,
+  Product,
+  Invoice,
+  Transaction
 } from './types';
 import { db } from './db';
-import { translations } from './translations';
-import { 
-  TrendingUp, 
-  Users, 
-  AlertTriangle, 
-  FileSpreadsheet, 
-  BookOpen, 
-  Clock, 
+import {
+  TrendingUp,
+  Users,
+  AlertTriangle,
+  FileSpreadsheet,
+  BookOpen,
   Building2,
   CheckCircle2,
   GripVertical,
   Settings,
-  Eye,
   EyeOff,
   Home,
   ChevronRight,
@@ -59,11 +71,16 @@ import {
   ArrowDownUp,
   RefreshCw,
   Info,
-  QrCode
+  QrCode,
+  HelpCircle,
+  ArrowUpRight,
+  ShieldCheck,
+  Search,
+  Download,
+  KeyRound
 } from 'lucide-react';
 
 export default function App() {
-  // Settings Default States
   const [activeTab, setActiveTab] = useState('dashboard');
   const [language, setLanguage] = useState<LanguageCode>('EN');
   const [theme, setTheme] = useState<ThemeMode>('light');
@@ -74,6 +91,71 @@ export default function App() {
   });
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
+  // Subscription Package & License Key state
+  const [activeLicense, setActiveLicense] = useState<LicenseInfo>(() => getActiveLicense());
+  const [subscriptionModalOpen, setSubscriptionModalOpen] = useState(false);
+  const [universalVerifierOpen, setUniversalVerifierOpen] = useState(false);
+  const [expiryBannerDismissed, setExpiryBannerDismissed] = useState(false);
+  const [lockedFeaturePrompt, setLockedFeaturePrompt] = useState<{
+    name: string;
+    tier: LicenseTier;
+  } | null>(null);
+
+  const handleSelectTab = (targetTab: string) => {
+    if (!isTabAllowedForTier(targetTab, activeLicense.tier)) {
+      const reqTier = getRequiredTierForTab(targetTab);
+      const tabTitleMap: Record<string, string> = {
+        invoices: 'Commercial Invoices & Billing',
+        documents: 'Document Center (PDF / WhatsApp / Email)',
+        crm: 'Customers & CRM',
+        suppliers: 'Suppliers, Purchase Orders & Staff HR',
+        accounting: 'Double-Entry Reports & Accounting',
+        ecommerce: 'Online Storefront (B2B / B2C)',
+        aiAssistant: 'Business Intelligence & Analytics'
+      };
+      setLockedFeaturePrompt({
+        name: tabTitleMap[targetTab] || targetTab,
+        tier: reqTier
+      });
+      setSubscriptionModalOpen(true);
+      return;
+    }
+    setActiveTab(targetTab);
+  };
+
+  useEffect(() => {
+    const syncLicense = () => {
+      const latest = getActiveLicense();
+      setActiveLicense(latest);
+    };
+    const handleOpenUpgrade = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ featureName: string; requiredTier: LicenseTier }>).detail;
+      if (detail) {
+        setLockedFeaturePrompt({ name: detail.featureName, tier: detail.requiredTier });
+      } else {
+        setLockedFeaturePrompt(null);
+      }
+      setSubscriptionModalOpen(true);
+    };
+    window.addEventListener('license-updated', syncLicense);
+    window.addEventListener('open-subscription-upgrade', handleOpenUpgrade);
+    return () => {
+      window.removeEventListener('license-updated', syncLicense);
+      window.removeEventListener('open-subscription-upgrade', handleOpenUpgrade);
+    };
+  }, []);
+
+  // Automatically fallback to dashboard if current activeTab is not allowed on newly switched package tier
+  useEffect(() => {
+    if (!isTabAllowedForTier(activeTab, activeLicense.tier)) {
+      setActiveTab('dashboard');
+    }
+    if (activeLicense.maxBranches === 1 && currentBranch !== 'branch-main') {
+      db.setCurrentBranch('branch-main');
+      setCurrentBranch('branch-main');
+    }
+  }, [activeLicense, activeTab, currentBranch]);
 
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -87,7 +169,7 @@ export default function App() {
     return typeof window !== 'undefined' && sessionStorage.getItem('SmartERP_DismissedReorder') === 'true';
   });
 
-  // Custom KPI Widgets list ordering state (reordering with HTML5 drag and drop)
+  // Custom KPI Widgets list ordering state
   const [kpiOrder, setKpiOrder] = useState<string[]>(() => {
     const saved = localStorage.getItem('SmartERP_KPI_Order');
     return saved ? JSON.parse(saved) : ['grossIncome', 'registeredCustomers', 'pendingBills', 'stockAlerts'];
@@ -96,12 +178,14 @@ export default function App() {
   // KPI individual card visibility toggles
   const [kpiVisibility, setKpiVisibility] = useState<Record<string, boolean>>(() => {
     const saved = localStorage.getItem('SmartERP_KPI_Visibility');
-    return saved ? JSON.parse(saved) : {
-      grossIncome: true,
-      registeredCustomers: true,
-      pendingBills: true,
-      stockAlerts: true
-    };
+    return saved
+      ? JSON.parse(saved)
+      : {
+          grossIncome: true,
+          registeredCustomers: true,
+          pendingBills: true,
+          stockAlerts: true
+        };
   });
 
   const [showUserSettingsMenu, setShowUserSettingsMenu] = useState(false);
@@ -111,13 +195,13 @@ export default function App() {
   const getKpiTitle = (id: string) => {
     switch (id) {
       case 'grossIncome':
-        return language === 'SW' ? 'Jumla ya Mauzo' : 'Total Revenue';
+        return 'Total Revenue';
       case 'registeredCustomers':
-        return language === 'SW' ? 'Wateja Walioandikishwa' : 'Registered Customers';
+        return 'Registered Customers';
       case 'pendingBills':
-        return language === 'SW' ? 'Ankara Zinazosubiri' : 'Pending Invoices';
+        return 'Pending Invoices';
       case 'stockAlerts':
-        return language === 'SW' ? 'Tahadhari za Stoki' : 'Stock Alerts';
+        return 'Inventory Alerts';
       default:
         return id;
     }
@@ -135,13 +219,17 @@ export default function App() {
       setKpiOrder(newOrder);
       localStorage.setItem('SmartERP_KPI_Order', JSON.stringify(newOrder));
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        try { navigator.vibrate(35); } catch { /* ignore */ }
+        try {
+          navigator.vibrate(35);
+        } catch {
+          /* ignore */
+        }
       }
     }
   };
 
   const moveKpiCard = (cardId: string, direction: 'left' | 'right') => {
-    const visibleCards = kpiOrder.filter((id) => kpiVisibility[id] !== false);
+    const visibleCards = kpiOrder.filter(id => kpiVisibility[id] !== false);
     const currIdx = visibleCards.indexOf(cardId);
     if (currIdx === -1) return;
     const targetIdx = direction === 'left' ? currIdx - 1 : currIdx + 1;
@@ -179,11 +267,15 @@ export default function App() {
   };
 
   // Mobile Touch Drag & Drop Handlers (via grip handle)
-  const handleTouchStartGrip = (e: React.TouchEvent, id: string) => {
+  const handleTouchStartGrip = (_e: React.TouchEvent, id: string) => {
     setDraggedKpiId(id);
     setDragOverKpiId(null);
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try { navigator.vibrate(30); } catch { /* ignore */ }
+      try {
+        navigator.vibrate(30);
+      } catch {
+        /* ignore */
+      }
     }
   };
 
@@ -221,20 +313,36 @@ export default function App() {
   const [verifyClient, setVerifyClient] = useState<string>('');
   const [verifySales, setVerifySales] = useState<string>('');
   const [verifyItems, setVerifyItems] = useState<string>('');
+  const [verifyExtra, setVerifyExtra] = useState<{
+    company?: string;
+    tin?: string;
+    invoice?: string;
+    barcode?: string;
+    phone?: string;
+    paid?: string;
+    balance?: string;
+    wholesale?: string;
+    status?: string;
+    method?: string;
+    tier?: string;
+    dueDate?: string;
+    cashier?: string;
+    itemsList?: string;
+    stock?: string;
+    brand?: string;
+  }>({});
   const [verifyPlainTextMode, setVerifyPlainTextMode] = useState<boolean>(false);
 
   const loadData = () => {
-    // Dynamic bootstrap
     setBranches(db.getBranches());
     setProducts(db.getProducts());
     setInvoices(db.getInvoices());
     setTransactions(db.getTransactions());
-    
-    // Sync UI overrides values
-    setLanguage(db.getLanguage());
+
+    setLanguage('EN');
     setTheme(db.getThemeMode());
     setCurrentBranch(db.getCurrentBranch());
-    
+
     const u = db.getCurrentUser();
     if (u) {
       setCurrentUser(u);
@@ -245,31 +353,47 @@ export default function App() {
     loadData();
     const timer = setTimeout(() => {
       setIsDataLoading(false);
-    }, 500);
+    }, 300);
 
-    // Parse query params for direct QR scan verification
     const params = new URLSearchParams(window.location.search);
-    const type = params.get('type');
+    const type = params.get('type') || (params.get('product') ? 'product' : params.get('verify') ? 'invoice' : null);
     if (type) {
       setVerifyType(type);
       setVerifyId(params.get('id') || '');
-      setVerifyRef(params.get('ref') || '');
+      setVerifyRef(params.get('ref') || params.get('invoice') || params.get('product') || params.get('verify') || '');
       setVerifyAmount(params.get('amount') || params.get('total') || '');
       setVerifyDate(params.get('date') || '');
       setVerifyClient(params.get('client') || params.get('customer') || '');
       setVerifySales(params.get('sales') || '');
       setVerifyItems(params.get('items') || '');
+      setVerifyExtra({
+        company: params.get('company') || undefined,
+        tin: params.get('tin') || undefined,
+        invoice: params.get('invoice') || undefined,
+        barcode: params.get('barcode') || undefined,
+        phone: params.get('phone') || undefined,
+        paid: params.get('paid') || undefined,
+        balance: params.get('balance') || undefined,
+        wholesale: params.get('wholesale') || undefined,
+        status: params.get('status') || undefined,
+        method: params.get('method') || undefined,
+        tier: params.get('tier') || undefined,
+        dueDate: params.get('dueDate') || undefined,
+        cashier: params.get('cashier') || undefined,
+        itemsList: params.get('itemsList') || undefined,
+        stock: params.get('stock') || undefined,
+        brand: params.get('brand') || undefined
+      });
     }
 
-    // Instantly sync when database changes in any component
     const handleDbUpdate = () => {
       setProducts(db.getProducts());
       setInvoices(db.getInvoices());
       setTransactions(db.getTransactions());
+      setBranches(db.getBranches());
     };
     window.addEventListener('db-update', handleDbUpdate);
 
-    // Passive fallback interval (15s instead of 2.5s) to save CPU & avoid freezing
     const interval = setInterval(() => {
       setProducts(db.getProducts());
       setInvoices(db.getInvoices());
@@ -283,19 +407,13 @@ export default function App() {
     };
   }, []);
 
-  // Handle HTML document styles dynamically - locked to clean light mode
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('dark', 'luxury-gold', 'neon-cyan', 'high-density', 'glass-future', 'emerald-eco', 'sunset-rose');
   }, [theme]);
 
-  // Handle first login / first-run guided tour and replay actions
+  // Listen for user-triggered Guided Tour (no automatic arrival popup on first load)
   useEffect(() => {
-    const tourCompleted = localStorage.getItem('SmartERP_GuidedTour_Completed');
-    if (!tourCompleted) {
-      setShowTour(true);
-    }
-
     const handleStartTour = () => {
       setShowTour(true);
     };
@@ -306,67 +424,52 @@ export default function App() {
     };
   }, []);
 
-  // Global Keyboard Shortcuts (hotkeys) inside App root
+  // Global Keyboard Shortcuts
   useEffect(() => {
     const handleGlobalKeys = (e: KeyboardEvent) => {
-      // 1) Trigger Command Palette: Cmd+K or Ctrl+K
       if ((e.metaKey || e.ctrlKey) && e.key?.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandPaletteOpen(open => !open);
         return;
       }
 
-      // Check if target is an interactive input to avoid double triggers while typing
       const target = e.target as HTMLElement;
-      if (
-        target?.tagName === 'INPUT' || 
-        target?.tagName === 'TEXTAREA' || 
-        target?.isContentEditable
-      ) {
+      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable) {
         return;
       }
 
-      // 2) Navigation Hotkeys: Alt + Digit / Letter keys
       if (e.altKey) {
         let handled = true;
         switch (e.key) {
           case '1':
-            setActiveTab('dashboard');
+            handleSelectTab('dashboard');
             break;
           case '2':
-            setActiveTab('pos');
+            handleSelectTab('pos');
             break;
           case '3':
-            setActiveTab('invoices');
+            handleSelectTab('invoices');
             break;
           case '4':
-            setActiveTab('inventory');
+            handleSelectTab('inventory');
             break;
           case '5':
-            setActiveTab('crm');
+            handleSelectTab('crm');
             break;
           case '6':
-            setActiveTab('suppliers');
+            handleSelectTab('suppliers');
             break;
           case '7':
-            setActiveTab('accounting');
+            handleSelectTab('accounting');
             break;
           case '8':
-            setActiveTab('aiAssistant');
+            handleSelectTab('aiAssistant');
             break;
           case '9':
-            setActiveTab('settings');
+            handleSelectTab('settings');
             break;
           case '0':
-            setActiveTab('backup');
-            break;
-          case 'l':
-          case 'L':
-            setLanguage(lang => {
-              const next = lang === 'EN' ? 'SW' : 'EN';
-              db.setLanguage(next);
-              return next;
-            });
+            handleSelectTab('backup');
             break;
           case 's':
           case 'S':
@@ -383,24 +486,23 @@ export default function App() {
 
     window.addEventListener('keydown', handleGlobalKeys);
     return () => window.removeEventListener('keydown', handleGlobalKeys);
-  }, []);
+  }, [activeLicense]);
 
-  // Alert toast trigger system on navigating to the dashboard
+  // Low stock toast notification when viewing dashboard with existing low-stock products
   useEffect(() => {
     if (hasDismissedReorder) {
       setShowReorderToast(false);
       return;
     }
     if (activeTab === 'dashboard') {
-      const depletedItems = products.filter((p) => {
+      const depletedItems = products.filter(p => {
         const bQty = p.branchStock[currentBranch] ?? 0;
         return bQty <= p.reorderLevel;
       });
       if (depletedItems.length > 0) {
-        // Delay slightly for smooth entrance animation after loading or layout transitions
         const timer = setTimeout(() => {
           setShowReorderToast(true);
-        }, 300);
+        }, 400);
         return () => clearTimeout(timer);
       } else {
         setShowReorderToast(false);
@@ -410,21 +512,30 @@ export default function App() {
     }
   }, [activeTab, products, currentBranch, hasDismissedReorder]);
 
-  const t = translations[language];
+  // Summary metrics calculations
+  const paidInvoices = invoices.filter(i => i.status === 'Paid');
+  const salesTxList = transactions.filter(t => t.type === 'Sale');
+  const ledgerSalesTotal = salesTxList.reduce((sum, t) => sum + t.amount, 0);
+  const totalRevenueSum = Math.max(
+    paidInvoices.reduce((sum, i) => sum + i.grandTotal, 0),
+    ledgerSalesTotal
+  );
 
-  // Calculations for executive summary metrics
-  const paidInvoices = invoices.filter((i) => i.status === 'Paid');
-  const totalRevenueSum = paidInvoices.reduce((sum, i) => sum + i.grandTotal, 0);
-
-  // Depleted products trackers
-  const lowStockProducts = products.filter((p) => {
-    const bQty = p.branchStock[currentBranch] ?? 0;
+  const lowStockProducts = products.filter(p => {
+    const bQty = p.branchStock[currentBranch] ?? p.quantity ?? 0;
     return bQty <= p.reorderLevel;
   });
   const lowStockCount = lowStockProducts.length;
 
   const totalRegisteredClients = db.getCustomers().length;
-  const totalPendingBills = invoices.filter((i) => i.status === 'Pending').length;
+  const pendingInvoicesList = invoices.filter(
+    i => i.status === 'Pending' || i.status === 'Draft' || i.status === 'Sent' || i.status === 'Partially Paid' || i.status === 'Overdue'
+  );
+  const totalPendingBills = pendingInvoicesList.length;
+  const pendingInvoicesTotal = pendingInvoicesList.reduce(
+    (sum, inv) => sum + Math.max(0, (inv.grandTotal || 0) - (inv.amountPaid || 0)),
+    0
+  );
 
   const getLastFiveDaysMetrics = () => {
     const days = [];
@@ -433,98 +544,146 @@ export default function App() {
       const d = new Date();
       d.setDate(today.getDate() - i);
       const dateStr = d.toISOString().split('T')[0];
-      
-      const dayTxns = transactions.filter((tx) => tx.date === dateStr);
-      const sales = dayTxns.filter((tx) => tx.type === 'Sale').reduce((sum, tx) => sum + tx.amount, 0);
-      const expenses = dayTxns.filter((tx) => tx.type === 'Expense').reduce((sum, tx) => sum + tx.amount, 0);
-      
-      const label = d.toLocaleDateString(language === 'SW' ? 'sw-TZ' : 'en-US', { month: 'short', day: 'numeric' });
+
+      const dayTxns = transactions.filter(tx => tx.date === dateStr);
+      const sales = dayTxns.filter(tx => tx.type === 'Sale').reduce((sum, tx) => sum + tx.amount, 0);
+      const expenses = dayTxns.filter(tx => tx.type === 'Expense').reduce((sum, tx) => sum + tx.amount, 0);
+
+      const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
       days.push({ label, sales, expenses });
     }
     return days;
   };
 
-  // View Router helper
+  const activeBranchObj = branches.find(b => b.id === currentBranch);
+  const activeBranchName =
+    currentBranch === 'branch-main' ? 'HQ / Main Branch' : activeBranchObj?.name || currentBranch;
+  const profile = db.getProfile();
+
   const renderTabContent = () => {
     switch (activeTab) {
       case 'pos':
-        return <POS language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <POS language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'prices':
-        return <PriceCatalog language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <PriceCatalog language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'inventory':
-        return <Inventory language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <Inventory language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'invoices':
-        return <Invoicing language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <Invoicing language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'documents':
-        return <DocumentCenter language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <DocumentCenter language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'crm':
-        return <CRM language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <CRM language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'suppliers':
-        return <SupplierStaff language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <SupplierStaff language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'accounting':
-        return <Accounting language={language} currentBranch={currentBranch} />;
+        return <Accounting language="EN" currentBranch={currentBranch} />;
       case 'ecommerce':
-        return <EcommerceStore language={language} currentBranch={currentBranch} />;
+        return <EcommerceStore language="EN" currentBranch={currentBranch} />;
       case 'aiAssistant':
-        return <AIAssistant language={language} />;
+        return <AIAssistant language="EN" />;
       case 'settings':
-        return <SettingsAudit language={language} userEmail={currentUser.email} />;
+        return <SettingsAudit language="EN" userEmail={currentUser.email} />;
       case 'backup':
-        return <BackupHub language={language} userEmail={currentUser.email} />;
-      default: // 'dashboard' Core widgets overview
+        return <BackupHub language="EN" userEmail={currentUser.email} />;
+      default:
         return (
           <div className="space-y-6 animate-fade-in text-xs">
-            
-            {/* Context bar with welcome branding */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl gap-2 shadow-sm">
+            {/* Workspace Page Title & Quick Actions Bar */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white border border-slate-200 p-5 rounded-xl gap-4">
               <div>
-                <strong className="text-sm font-serif text-slate-900 dark:text-white uppercase leading-none block">
-                  {language === 'SW' ? 'Eneo la Utawala la ERP' : 'Intelligence ERP Master Console'}
-                </strong>
-                <span className="text-[10.5px] text-slate-400 mt-1 block font-extrabold">
-                  {language === 'SW' ? 'Mfumo wa Kisasa wa Kusimamia Mauzo na Stoki (Duka OS)' : 'Advanced real-time sales and inventory management console.'}
-                </span>
+                <h1 className="text-lg font-bold text-slate-900 tracking-tight">Business Overview</h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Real-time summary of sales revenue, customer accounts, pending invoices, and inventory levels for{' '}
+                  <span className="font-semibold text-slate-700">{activeBranchName}</span>.
+                </p>
               </div>
 
-              <div className="bg-indigo-600/10 border border-indigo-400/20 text-indigo-700 px-3 py-1.5 rounded-lg flex items-center gap-1.5 uppercase font-extrabold text-[10px]">
-                <Clock className="h-4 w-4" />
-                <span>UTC Active Node</span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('pos')}
+                  className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Open Point of Sale
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const totalSalesCount = salesTxList.length;
+                    const avgTicketValue = totalSalesCount > 0 ? Math.round(totalRevenueSum / totalSalesCount) : 0;
+                    const activeCustomersCount = new Set(salesTxList.map(t => t.description || 'General')).size;
+                    const avgRevenuePerCustomer =
+                      totalRegisteredClients > 0 ? Math.round(totalRevenueSum / totalRegisteredClients) : 0;
+                    const zeroStockCount = products.filter(
+                      p => (p.branchStock[currentBranch] ?? p.quantity ?? 0) <= 0
+                    ).length;
+
+                    exportKpiSummaryToPDF(
+                      {
+                        branchName: activeBranchName,
+                        userEmail: currentUser.email,
+                        totalRevenueSum,
+                        totalSalesCount,
+                        avgTicketValue,
+                        totalInvoicesCount: invoices.length,
+                        totalRegisteredClients,
+                        activeCustomersCount,
+                        avgRevenuePerCustomer,
+                        totalPendingBills,
+                        pendingInvoicesTotal,
+                        lowStockCount,
+                        zeroStockCount,
+                        totalCatalogProducts: products.length,
+                        fiveDayTrend: getLastFiveDaysMetrics()
+                      },
+                      profile
+                    );
+                    db.logAudit(
+                      'UPDATE',
+                      'DatabaseExport',
+                      `Exported Dashboard KPI Summary Report PDF for branch ${activeBranchName}`,
+                      currentUser.email
+                    );
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  title="Download current KPI Summary metrics as a PDF report"
+                >
+                  <Download className="h-3.5 w-3.5 text-blue-600" />
+                  <span>Export</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowUserSettingsMenu(!showUserSettingsMenu)}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    showUserSettingsMenu
+                      ? 'bg-blue-600 border-blue-600 text-white'
+                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                  <span>Customize Cards</span>
+                </button>
               </div>
             </div>
 
-            {/* Personalization hint, User Settings, & Reset helper controls */}
-            <div className="bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-slate-205 dark:border-slate-800 shadow-xs space-y-4">
-              <div className="flex flex-col md:flex-row justify-between md:items-center gap-3">
-                <span className="text-slate-550 dark:text-slate-400 text-[10.5px] font-bold flex items-center gap-1.5">
-                  <span className="animate-bounce text-xs">💡</span>
-                  <span>
-                    {language === 'SW' 
-                      ? 'Hariri dashboard yako: Kokota kadi kubadilisha mpangilio, au tumia "User Settings" kuficha ripoti fulani.' 
-                      : 'Personalize dashboard: Drag & drop to reorder cards, or use "User Settings" to hide specific widgets.'}
-                  </span>
-                </span>
-                
-                <div className="flex items-center gap-3 self-end md:self-auto shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowUserSettingsMenu(!showUserSettingsMenu)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[10px] font-extrabold uppercase tracking-wide transition-all duration-155 cursor-pointer ${
-                      showUserSettingsMenu
-                        ? 'bg-indigo-600 border-indigo-755 text-white shadow-xs'
-                        : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 dark:bg-slate-950 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-900'
-                    }`}
-                  >
-                    <Settings className={`h-3.5 w-3.5 ${showUserSettingsMenu ? 'animate-spin' : ''}`} />
-                    <span>{language === 'SW' ? 'Mipangilio ya Kadi' : 'User Settings'}</span>
-                  </button>
-
+            {/* Collapsible Card Visibility & Layout Panel */}
+            {showUserSettingsMenu && (
+              <div className="bg-white p-4 border border-slate-200 rounded-xl animate-fade-in space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 block">Summary Card Visibility & Order</span>
+                    <span className="text-[11px] text-slate-500">
+                      Drag cards to reorder them, or toggle checkboxes below to show or hide metrics.
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
                       const defaultOrder = ['grossIncome', 'registeredCustomers', 'pendingBills', 'stockAlerts'];
                       setKpiOrder(defaultOrder);
                       localStorage.setItem('SmartERP_KPI_Order', JSON.stringify(defaultOrder));
-                      
+
                       const defaultVisibility = {
                         grossIncome: true,
                         registeredCustomers: true,
@@ -534,165 +693,134 @@ export default function App() {
                       setKpiVisibility(defaultVisibility);
                       localStorage.setItem('SmartERP_KPI_Visibility', JSON.stringify(defaultVisibility));
                     }}
-                    className="text-indigo-600 dark:text-indigo-400 font-extrabold uppercase tracking-wide text-[10px] hover:underline cursor-pointer"
+                    className="text-blue-600 hover:text-blue-700 font-semibold text-xs hover:underline cursor-pointer self-start sm:self-auto"
                   >
-                    {language === 'SW' ? 'Rudisha Mpangilio' : 'Reset Dashboard'}
+                    Reset Default Layout
                   </button>
                 </div>
-              </div>
 
-              {/* Collapsible settings panel */}
-              {showUserSettingsMenu && (
-                <div className="bg-white dark:bg-slate-950 p-4 border border-slate-201 dark:border-slate-850 rounded-lg animate-fade-in space-y-3 shadow-xs">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 border-b border-slate-100 dark:border-slate-905 pb-2.5">
-                    <span className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400">
-                      {language === 'SW' ? 'Dhibiti Mwonekano wa Kadi za KPI' : 'Control KPI Card Visibility'}
-                    </span>
-                    <span className="text-[9px] text-slate-450 font-semibold">
-                      {language === 'SW' ? '* Mipangilio inahifadhiwa kwenye kivinjari hiki pekee' : '* Settings are saved directly in your web profile session'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {/* Gross Income toggle */}
-                    <label className="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800 rounded-lg cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-900/60 transition-colors select-none">
-                      <div className="flex items-center gap-2">
-                        <div className="p-1 px-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 rounded-md">
-                          <TrendingUp className="h-3.5 w-3.5" />
-                        </div>
-                        <div className="flex flex-col">
-                          <span className="text-[10.5px] font-extrabold text-slate-700 dark:text-slate-200 leading-tight">
-                            {language === 'SW' ? 'Pato la Jumla' : 'Gross Income'}
-                          </span>
-                          <span className="text-[8.5px] text-slate-400 font-medium">
-                            {language === 'SW' ? 'Ripoti ya Mauzo' : 'Revenue overview'}
-                          </span>
-                        </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <label className="flex items-center justify-between bg-slate-50 p-3 border border-slate-200 rounded-lg cursor-pointer hover:border-slate-300 transition-colors select-none">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1.5 bg-emerald-50 text-emerald-700 rounded-md border border-emerald-200/60">
+                        <TrendingUp className="h-3.5 w-3.5" />
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={kpiVisibility.grossIncome}
-                        onChange={(e) => {
-                          const updated = { ...kpiVisibility, grossIncome: e.target.checked };
-                          setKpiVisibility(updated);
-                          localStorage.setItem('SmartERP_KPI_Visibility', JSON.stringify(updated));
-                        }}
-                        className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
-                      />
-                    </label>
-
-                    {/* Registered Customers toggle */}
-                    <label className="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800 rounded-lg cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-900/60 transition-colors select-none">
-                      <div className="flex items-center gap-2">
-                        <div className="p-1 px-1.5 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400 rounded-md">
-                          <Users className="h-3.5 w-3.5" />
-                        </div>
-                        <div className="flex flex-col">
-                          <span className="text-[10.5px] font-extrabold text-slate-700 dark:text-slate-200 leading-tight">
-                            {language === 'SW' ? 'Ripoti ya Wateja' : 'Registered Customers'}
-                          </span>
-                          <span className="text-[8.5px] text-slate-400 font-medium font-sans">
-                            {language === 'SW' ? 'Anwani na Wasifu' : 'CRM profile count'}
-                          </span>
-                        </div>
+                      <div>
+                        <span className="text-xs font-semibold text-slate-800 block leading-tight">Total Revenue</span>
+                        <span className="text-[10px] text-slate-500">Paid sales & invoices</span>
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={kpiVisibility.registeredCustomers}
-                        onChange={(e) => {
-                          const updated = { ...kpiVisibility, registeredCustomers: e.target.checked };
-                          setKpiVisibility(updated);
-                          localStorage.setItem('SmartERP_KPI_Visibility', JSON.stringify(updated));
-                        }}
-                        className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
-                      />
-                    </label>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={kpiVisibility.grossIncome}
+                      onChange={e => {
+                        const updated = { ...kpiVisibility, grossIncome: e.target.checked };
+                        setKpiVisibility(updated);
+                        localStorage.setItem('SmartERP_KPI_Visibility', JSON.stringify(updated));
+                      }}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4 cursor-pointer"
+                    />
+                  </label>
 
-                    {/* Pending Bills toggle */}
-                    <label className="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800 rounded-lg cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-900/60 transition-colors select-none">
-                      <div className="flex items-center gap-2">
-                        <div className="p-1 px-1.5 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 rounded-md">
-                          <FileSpreadsheet className="h-3.5 w-3.5" />
-                        </div>
-                        <div className="flex flex-col">
-                          <span className="text-[10.5px] font-extrabold text-slate-700 dark:text-slate-200 leading-tight">
-                            {language === 'SW' ? 'Ankara Rasimu' : 'Pending Invoices'}
-                          </span>
-                          <span className="text-[8.5px] text-slate-400 font-medium">
-                            {language === 'SW' ? 'Bili za wateja' : 'Awaiting payment'}
-                          </span>
-                        </div>
+                  <label className="flex items-center justify-between bg-slate-50 p-3 border border-slate-200 rounded-lg cursor-pointer hover:border-slate-300 transition-colors select-none">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1.5 bg-blue-50 text-blue-700 rounded-md border border-blue-200/60">
+                        <Users className="h-3.5 w-3.5" />
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={kpiVisibility.pendingBills}
-                        onChange={(e) => {
-                          const updated = { ...kpiVisibility, pendingBills: e.target.checked };
-                          setKpiVisibility(updated);
-                          localStorage.setItem('SmartERP_KPI_Visibility', JSON.stringify(updated));
-                        }}
-                        className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
-                      />
-                    </label>
+                      <div>
+                        <span className="text-xs font-semibold text-slate-800 block leading-tight">
+                          Registered Customers
+                        </span>
+                        <span className="text-[10px] text-slate-500">Active CRM accounts</span>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={kpiVisibility.registeredCustomers}
+                      onChange={e => {
+                        const updated = { ...kpiVisibility, registeredCustomers: e.target.checked };
+                        setKpiVisibility(updated);
+                        localStorage.setItem('SmartERP_KPI_Visibility', JSON.stringify(updated));
+                      }}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4 cursor-pointer"
+                    />
+                  </label>
 
-                    {/* Stock Alerts toggle */}
-                    <label className="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-3 border border-slate-205 dark:border-slate-800 rounded-lg cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-900/60 transition-colors select-none">
-                      <div className="flex items-center gap-2">
-                        <div className="p-1 px-1.5 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400 rounded-md">
-                          <AlertTriangle className="h-3.5 w-3.5" />
-                        </div>
-                        <div className="flex flex-col">
-                          <span className="text-[10.5px] font-extrabold text-slate-700 dark:text-slate-200 leading-tight">
-                            {language === 'SW' ? 'Tahadhari za Stoki' : 'Stock Warnings'}
-                          </span>
-                          <span className="text-[8.5px] text-slate-400 font-medium">
-                            {language === 'SW' ? 'Akiba iliyopungua' : 'Below branch limits'}
-                          </span>
-                        </div>
+                  <label className="flex items-center justify-between bg-slate-50 p-3 border border-slate-200 rounded-lg cursor-pointer hover:border-slate-300 transition-colors select-none">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1.5 bg-amber-50 text-amber-700 rounded-md border border-amber-200/60">
+                        <FileSpreadsheet className="h-3.5 w-3.5" />
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={kpiVisibility.stockAlerts}
-                        onChange={(e) => {
-                          const updated = { ...kpiVisibility, stockAlerts: e.target.checked };
-                          setKpiVisibility(updated);
-                          localStorage.setItem('SmartERP_KPI_Visibility', JSON.stringify(updated));
-                        }}
-                        className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
-                      />
-                    </label>
-                  </div>
+                      <div>
+                        <span className="text-xs font-semibold text-slate-800 block leading-tight">
+                          Pending Invoices
+                        </span>
+                        <span className="text-[10px] text-slate-500">Awaiting settlement</span>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={kpiVisibility.pendingBills}
+                      onChange={e => {
+                        const updated = { ...kpiVisibility, pendingBills: e.target.checked };
+                        setKpiVisibility(updated);
+                        localStorage.setItem('SmartERP_KPI_Visibility', JSON.stringify(updated));
+                      }}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4 cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between bg-slate-50 p-3 border border-slate-200 rounded-lg cursor-pointer hover:border-slate-300 transition-colors select-none">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1.5 bg-rose-50 text-rose-700 rounded-md border border-rose-200/60">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-semibold text-slate-800 block leading-tight">
+                          Inventory Alerts
+                        </span>
+                        <span className="text-[10px] text-slate-500">Items at or below reorder limit</span>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={kpiVisibility.stockAlerts}
+                      onChange={e => {
+                        const updated = { ...kpiVisibility, stockAlerts: e.target.checked };
+                        setKpiVisibility(updated);
+                        localStorage.setItem('SmartERP_KPI_Visibility', JSON.stringify(updated));
+                      }}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4 cursor-pointer"
+                    />
+                  </label>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            {/* KPI Executive metrics cards grid (Custom Drag & Drop Reordered) */}
+            {/* KPI Summary Cards Grid */}
             {(() => {
-              const salesTxList = transactions.filter(t => t.type === 'Sale');
               const totalSalesCount = salesTxList.length;
               const avgTicketValue = totalSalesCount > 0 ? Math.round(totalRevenueSum / totalSalesCount) : 0;
 
               const activeCustomersCount = new Set(salesTxList.map(t => t.description || 'General')).size;
-              const avgRevenuePerCustomer = totalRegisteredClients > 0 ? Math.round(totalRevenueSum / totalRegisteredClients) : 0;
+              const avgRevenuePerCustomer =
+                totalRegisteredClients > 0 ? Math.round(totalRevenueSum / totalRegisteredClients) : 0;
 
-              const pendingInvoicesList = invoices.filter(i => i.status === 'Unpaid' || i.status === 'Sent' || i.status === 'Draft');
-              const pendingInvoicesTotal = pendingInvoicesList.reduce((sum, inv) => sum + (inv.total || 0), 0);
-
-              const zeroStockCount = products.filter(p => p.stock <= 0).length;
-              const visibleKpiIds = kpiOrder.filter((cardId) => kpiVisibility[cardId] !== false);
+              const zeroStockCount = products.filter(p => (p.branchStock[currentBranch] ?? p.quantity ?? 0) <= 0).length;
+              const visibleKpiIds = kpiOrder.filter(cardId => kpiVisibility[cardId] !== false);
 
               const renderActiveFeedback = (isDragging: boolean, isOver: boolean) => (
                 <>
                   {isDragging && (
-                    <div className="absolute -top-3 left-4 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-sm flex items-center gap-1.5 animate-pulse z-30 pointer-events-none">
+                    <div className="absolute -top-3 left-4 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider shadow-sm flex items-center gap-1.5 z-30 pointer-events-none">
                       <Move className="h-3 w-3" />
-                      <span>{language === 'SW' ? 'Inahamishwa...' : 'Moving...'}</span>
+                      <span>Moving...</span>
                     </div>
                   )}
                   {isOver && (
-                    <div className="absolute -top-3 left-4 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md flex items-center gap-1.5 animate-bounce z-40 pointer-events-none">
+                    <div className="absolute -top-3 left-4 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider shadow-md flex items-center gap-1.5 z-40 pointer-events-none">
                       <ArrowDownUp className="h-3 w-3" />
-                      <span>{language === 'SW' ? 'Dondosha Hapa' : 'Drop Here to Swap'}</span>
+                      <span>Drop Here to Swap</span>
                     </div>
                   )}
                 </>
@@ -700,48 +828,46 @@ export default function App() {
 
               const renderCardGrip = (cardId: string, isDragging: boolean) => (
                 <div className="flex items-center gap-1">
-                  {/* Accessible touch & desktop nudge buttons */}
-                  <div className="flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800 rounded-md p-0.5 opacity-60 hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-0.5 bg-slate-100 rounded-md p-0.5 opacity-60 hover:opacity-100 transition-opacity">
                     <button
                       type="button"
-                      onClick={(e) => {
+                      onClick={e => {
                         e.stopPropagation();
                         moveKpiCard(cardId, 'left');
                       }}
                       disabled={visibleKpiIds.indexOf(cardId) === 0}
-                      className="p-1 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 disabled:opacity-25 disabled:hover:text-slate-500 transition-colors cursor-pointer disabled:cursor-not-allowed"
-                      title={language === 'SW' ? 'Sogeza kushoto' : 'Move left'}
+                      className="p-1 text-slate-500 hover:text-blue-600 disabled:opacity-25 disabled:hover:text-slate-500 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                      title="Move card left"
                       aria-label="Move KPI card left"
                     >
                       <ChevronLeft className="h-3 w-3" />
                     </button>
                     <button
                       type="button"
-                      onClick={(e) => {
+                      onClick={e => {
                         e.stopPropagation();
                         moveKpiCard(cardId, 'right');
                       }}
                       disabled={visibleKpiIds.indexOf(cardId) === visibleKpiIds.length - 1}
-                      className="p-1 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 disabled:opacity-25 disabled:hover:text-slate-500 transition-colors cursor-pointer disabled:cursor-not-allowed"
-                      title={language === 'SW' ? 'Sogeza kulia' : 'Move right'}
+                      className="p-1 text-slate-500 hover:text-blue-600 disabled:opacity-25 disabled:hover:text-slate-500 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                      title="Move card right"
                       aria-label="Move KPI card right"
                     >
                       <ChevronRight className="h-3 w-3" />
                     </button>
                   </div>
 
-                  {/* Unified Touch & Desktop grip handle */}
                   <div
                     role="button"
                     tabIndex={0}
                     className={`kpi-grip-handle p-1.5 rounded-lg border transition-all cursor-grab active:cursor-grabbing ${
                       isDragging
                         ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                        : 'bg-slate-50 dark:bg-slate-850 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 border-slate-200/80 dark:border-slate-700'
+                        : 'bg-slate-50 hover:bg-blue-50 text-slate-400 hover:text-blue-600 border-slate-200/80'
                     }`}
-                    title={language === 'SW' ? 'Buruta au bonyeza ili kupanga upya' : 'Drag or tap to reorder on desktop or mobile'}
+                    title="Drag or tap to reorder on desktop or mobile"
                     aria-label="Reorder KPI handle"
-                    onClick={(e) => {
+                    onClick={e => {
                       e.stopPropagation();
                       if (draggedKpiId === cardId) {
                         setDraggedKpiId(null);
@@ -750,7 +876,7 @@ export default function App() {
                         setDraggedKpiId(cardId);
                       }
                     }}
-                    onTouchStart={(e) => handleTouchStartGrip(e, cardId)}
+                    onTouchStart={e => handleTouchStartGrip(e, cardId)}
                     onTouchMove={handleTouchMoveGrip}
                     onTouchEnd={handleTouchEndGrip}
                     onTouchCancel={() => {
@@ -763,20 +889,65 @@ export default function App() {
                 </div>
               );
 
+              const handleExportKpiReport = () => {
+                exportKpiSummaryToPDF(
+                  {
+                    branchName: activeBranchName,
+                    userEmail: currentUser.email,
+                    totalRevenueSum,
+                    totalSalesCount,
+                    avgTicketValue,
+                    totalInvoicesCount: invoices.length,
+                    totalRegisteredClients,
+                    activeCustomersCount,
+                    avgRevenuePerCustomer,
+                    totalPendingBills,
+                    pendingInvoicesTotal,
+                    lowStockCount,
+                    zeroStockCount,
+                    totalCatalogProducts: products.length,
+                    fiveDayTrend: getLastFiveDaysMetrics()
+                  },
+                  profile
+                );
+                db.logAudit(
+                  'UPDATE',
+                  'DatabaseExport',
+                  `Exported Dashboard KPI Summary Report PDF for branch ${activeBranchName}`,
+                  currentUser.email
+                );
+              };
+
               return (
                 <div className="space-y-3">
-                  {/* Active Reordering Guidance Banner across Mobile & Desktop */}
+                  {/* KPI Summary Cards Area Header & Export Action */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Key Performance Indicators
+                      </span>
+                      <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">
+                        • Drag cards to reorder or hover for detailed breakdowns
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExportKpiReport}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs text-xs font-semibold transition-colors cursor-pointer"
+                      title="Download current KPI Summary metrics as a PDF report"
+                    >
+                      <Download className="h-3.5 w-3.5 text-blue-600" />
+                      <span>Export</span>
+                    </button>
+                  </div>
+
                   {draggedKpiId && (
-                    <div className="bg-blue-50/90 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-700/80 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs text-blue-900 dark:text-blue-200 shadow-xs animate-fade-in">
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs text-blue-900 animate-fade-in">
                       <div className="flex items-center gap-2.5">
-                        <span className="flex h-2.5 w-2.5 relative">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-500 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-600"></span>
-                        </span>
-                        <span className="font-semibold text-[11.5px]">
-                          {language === 'SW'
-                            ? `Unapanga kadi: Buruta au bonyeza kadi nyingine ili kubadilishana nafasi na "${getKpiTitle(draggedKpiId)}"`
-                            : `Reordering: Drag over or tap any other card to swap positions with "${getKpiTitle(draggedKpiId)}"`}
+                        <span className="h-2 w-2 rounded-full bg-blue-600" />
+                        <span className="font-semibold">
+                          Reordering: Drag over or tap another card to swap positions with &ldquo;
+                          {getKpiTitle(draggedKpiId)}&rdquo;
                         </span>
                       </div>
                       <button
@@ -785,326 +956,411 @@ export default function App() {
                           setDraggedKpiId(null);
                           setDragOverKpiId(null);
                         }}
-                        className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-700 text-blue-700 dark:text-blue-300 font-extrabold hover:bg-blue-100 dark:hover:bg-slate-800 text-[11px] cursor-pointer shrink-0 transition-colors"
+                        className="px-2.5 py-1 rounded-md bg-white border border-blue-200 text-blue-700 font-semibold hover:bg-blue-100 text-xs cursor-pointer shrink-0 transition-colors"
                       >
-                        {language === 'SW' ? 'Sitisha' : 'Cancel'}
+                        Cancel
                       </button>
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 select-none">
-                    {isDataLoading ? (
-                      Array.from({ length: 4 }).map((_, i) => (
-                        <div 
-                          key={i} 
-                          className="relative bg-white dark:bg-slate-950 p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs flex items-center justify-between animate-pulse"
-                        >
-                          <div className="space-y-3 w-full pr-3">
-                            <div className="h-3 w-24 bg-slate-200 dark:bg-slate-800 rounded-md"></div>
-                            <div className="h-7 w-32 bg-slate-300 dark:bg-slate-700 rounded-lg"></div>
-                            <div className="h-4 w-24 bg-slate-200 dark:bg-slate-800 rounded-full"></div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 select-none">
+                    {isDataLoading
+                      ? Array.from({ length: 4 }).map((_, i) => (
+                          <div
+                            key={i}
+                            className="relative bg-white p-5 border border-slate-200 rounded-xl flex items-center justify-between animate-pulse"
+                          >
+                            <div className="space-y-3 w-full pr-3">
+                              <div className="h-3 w-24 bg-slate-200 rounded-md" />
+                              <div className="h-7 w-32 bg-slate-200 rounded-lg" />
+                              <div className="h-4 w-24 bg-slate-100 rounded-md" />
+                            </div>
+                            <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
+                              <div className="h-4 w-4 bg-slate-100 rounded" />
+                              <div className="h-10 w-10 bg-slate-100 rounded-xl" />
+                            </div>
                           </div>
-                          <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                            <div className="h-4 w-4 bg-slate-200 dark:bg-slate-800 rounded"></div>
-                            <div className="h-12 w-12 bg-slate-200 dark:bg-slate-800 rounded-2xl"></div>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      visibleKpiIds.map((cardId) => {
-                      const isDragging = draggedKpiId === cardId;
-                      const isOver = dragOverKpiId === cardId;
+                        ))
+                      : visibleKpiIds.map(cardId => {
+                          const isDragging = draggedKpiId === cardId;
+                          const isOver = dragOverKpiId === cardId;
 
-                      const dragProps = {
-                        draggable: true,
-                        onDragStart: (e: React.DragEvent) => handleDragStart(e, cardId),
-                        onDragOver: (e: React.DragEvent) => handleDragOver(e, cardId),
-                        onDrop: (e: React.DragEvent) => handleDrop(e, cardId),
-                        onDragEnd: handleDragEnd,
-                      };
+                          const dragProps = {
+                            draggable: true,
+                            onDragStart: (e: React.DragEvent) => handleDragStart(e, cardId),
+                            onDragOver: (e: React.DragEvent) => handleDragOver(e, cardId),
+                            onDrop: (e: React.DragEvent) => handleDrop(e, cardId),
+                            onDragEnd: handleDragEnd
+                          };
 
-                      const cardStyle = `kpi-card p-6 sm:p-7 flex items-center justify-between cursor-grab active:cursor-grabbing select-none relative group ${
-                        isDragging ? 'kpi-dragging' : ''
-                      } ${
-                        isOver ? 'kpi-drag-over' : ''
-                      }`;
+                          const cardStyle = `kpi-card p-5 flex items-start justify-between cursor-grab active:cursor-grabbing select-none relative group ${
+                            isDragging ? 'kpi-dragging' : ''
+                          } ${isOver ? 'kpi-drag-over' : ''}`;
 
-                      const cardProps = {
-                        ...dragProps,
-                        'data-kpi-card-id': cardId,
-                        className: cardStyle,
-                        onClick: () => {
-                          if (draggedKpiId && draggedKpiId !== cardId) {
-                            reorderKpiCards(draggedKpiId, cardId);
-                            setDraggedKpiId(null);
-                            setDragOverKpiId(null);
+                          const cardProps = {
+                            ...dragProps,
+                            'data-kpi-card-id': cardId,
+                            className: cardStyle,
+                            onClick: () => {
+                              if (draggedKpiId && draggedKpiId !== cardId) {
+                                reorderKpiCards(draggedKpiId, cardId);
+                                setDraggedKpiId(null);
+                                setDragOverKpiId(null);
+                              }
+                            }
+                          };
+
+                          switch (cardId) {
+                            case 'grossIncome':
+                              return (
+                                <div key="grossIncome" {...cardProps}>
+                                  {renderActiveFeedback(isDragging, isOver)}
+
+                                  {/* Hover Breakdown Tooltip */}
+                                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
+                                    <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
+                                      <span className="font-bold text-slate-100 flex items-center gap-1.5">
+                                        <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+                                        Revenue Breakdown
+                                      </span>
+                                      <span className="text-[10px] text-emerald-400 font-mono font-semibold">
+                                        All-Time
+                                      </span>
+                                    </div>
+                                    <div className="space-y-1 text-[11px]">
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>Completed Sales:</span>
+                                        <strong className="font-mono text-white">{totalSalesCount} transactions</strong>
+                                      </div>
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>Average Sale:</span>
+                                        <strong className="font-mono text-emerald-300">
+                                          TZS {avgTicketValue.toLocaleString()}
+                                        </strong>
+                                      </div>
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>Total Invoices:</span>
+                                        <strong className="font-mono text-white">{invoices.length} records</strong>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="space-y-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-xs text-slate-500 block">Total Revenue</span>
+                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                                    </div>
+                                    <strong className="metric-number text-xl sm:text-2xl block">
+                                      TZS {totalRevenueSum.toLocaleString()}
+                                    </strong>
+                                    <div className="flex items-center gap-2 pt-0.5">
+                                      <span className="text-[11px] font-medium text-emerald-700">
+                                        {totalSalesCount} recorded sales
+                                      </span>
+                                      <span className="text-slate-300">•</span>
+                                      <button
+                                        type="button"
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          setActiveTab('accounting');
+                                        }}
+                                        className="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5 cursor-pointer"
+                                      >
+                                        <span>Ledger</span>
+                                        <ArrowUpRight className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
+                                    {renderCardGrip(cardId, isDragging)}
+                                    <div className="h-10 w-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center border border-emerald-200/70">
+                                      <TrendingUp className="h-5 w-5" />
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            case 'registeredCustomers':
+                              return (
+                                <div key="registeredCustomers" {...cardProps}>
+                                  {renderActiveFeedback(isDragging, isOver)}
+
+                                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
+                                    <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
+                                      <span className="font-bold text-slate-100 flex items-center gap-1.5">
+                                        <Users className="h-3.5 w-3.5 text-blue-400" />
+                                        Customer Summary
+                                      </span>
+                                      <span className="text-[10px] text-blue-300 font-mono font-semibold">CRM</span>
+                                    </div>
+                                    <div className="space-y-1 text-[11px]">
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>Total Registered:</span>
+                                        <strong className="font-mono text-white">
+                                          {totalRegisteredClients} accounts
+                                        </strong>
+                                      </div>
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>Active Buyers:</span>
+                                        <strong className="font-mono text-blue-300">
+                                          {activeCustomersCount} customers
+                                        </strong>
+                                      </div>
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>Avg Revenue / Client:</span>
+                                        <strong className="font-mono text-white">
+                                          TZS {avgRevenuePerCustomer.toLocaleString()}
+                                        </strong>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="space-y-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-xs text-slate-500 block">
+                                        Registered Customers
+                                      </span>
+                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                                    </div>
+                                    <strong className="metric-number text-xl sm:text-2xl block">
+                                      {totalRegisteredClients.toLocaleString()}
+                                    </strong>
+                                    <div className="flex items-center gap-2 pt-0.5">
+                                      <span className="text-[11px] font-medium text-slate-500">Customer accounts</span>
+                                      <span className="text-slate-300">•</span>
+                                      <button
+                                        type="button"
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          setActiveTab('crm');
+                                        }}
+                                        className="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5 cursor-pointer"
+                                      >
+                                        <span>View CRM</span>
+                                        <ArrowUpRight className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
+                                    {renderCardGrip(cardId, isDragging)}
+                                    <div className="h-10 w-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center border border-blue-200/70">
+                                      <Users className="h-5 w-5" />
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            case 'pendingBills':
+                              return (
+                                <div key="pendingBills" {...cardProps}>
+                                  {renderActiveFeedback(isDragging, isOver)}
+
+                                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
+                                    <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
+                                      <span className="font-bold text-slate-100 flex items-center gap-1.5">
+                                        <FileSpreadsheet className="h-3.5 w-3.5 text-amber-400" />
+                                        Accounts Receivable
+                                      </span>
+                                      <span className="text-[10px] text-amber-300 font-mono font-semibold">Open</span>
+                                    </div>
+                                    <div className="space-y-1 text-[11px]">
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>Open Invoices:</span>
+                                        <strong className="font-mono text-amber-300">{totalPendingBills} bills</strong>
+                                      </div>
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>Balance Due:</span>
+                                        <strong className="font-mono text-white">
+                                          TZS {pendingInvoicesTotal.toLocaleString()}
+                                        </strong>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="space-y-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-xs text-slate-500 block">
+                                        Pending Invoices
+                                      </span>
+                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                                    </div>
+                                    <strong className="metric-number text-xl sm:text-2xl block">
+                                      {totalPendingBills} {totalPendingBills === 1 ? 'Invoice' : 'Invoices'}
+                                    </strong>
+                                    <div className="flex items-center gap-2 pt-0.5">
+                                      <span className="text-[11px] font-medium text-amber-700 font-mono">
+                                        TZS {pendingInvoicesTotal.toLocaleString()} due
+                                      </span>
+                                      <span className="text-slate-300">•</span>
+                                      <button
+                                        type="button"
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          setActiveTab('invoices');
+                                        }}
+                                        className="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5 cursor-pointer"
+                                      >
+                                        <span>Invoices</span>
+                                        <ArrowUpRight className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
+                                    {renderCardGrip(cardId, isDragging)}
+                                    <div className="h-10 w-10 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center border border-amber-200/70">
+                                      <FileSpreadsheet className="h-5 w-5" />
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            case 'stockAlerts':
+                              return (
+                                <div key="stockAlerts" {...cardProps}>
+                                  {renderActiveFeedback(isDragging, isOver)}
+
+                                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
+                                    <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
+                                      <span className="font-bold text-slate-100 flex items-center gap-1.5">
+                                        <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+                                        Inventory Health
+                                      </span>
+                                      <span
+                                        className={`text-[10px] font-mono font-semibold ${
+                                          lowStockCount > 0 ? 'text-rose-400' : 'text-emerald-400'
+                                        }`}
+                                      >
+                                        {lowStockCount > 0 ? 'Action Needed' : 'Healthy'}
+                                      </span>
+                                    </div>
+                                    <div className="space-y-1 text-[11px]">
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>At / Below Reorder Limit:</span>
+                                        <strong className="font-mono text-rose-400">{lowStockCount} SKUs</strong>
+                                      </div>
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>Out of Stock (0 units):</span>
+                                        <strong className="font-mono text-rose-300">{zeroStockCount} items</strong>
+                                      </div>
+                                      <div className="flex justify-between text-slate-300">
+                                        <span>Total Catalog Products:</span>
+                                        <strong className="font-mono text-white">{products.length} products</strong>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="space-y-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-xs text-slate-500 block">
+                                        Inventory Alerts
+                                      </span>
+                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                                    </div>
+                                    <strong
+                                      className={`metric-number text-xl sm:text-2xl block ${
+                                        lowStockCount > 0 ? 'text-rose-600' : 'text-slate-900'
+                                      }`}
+                                    >
+                                      {lowStockCount} {lowStockCount === 1 ? 'Item' : 'Items'}
+                                    </strong>
+                                    <div className="flex items-center gap-2 pt-0.5">
+                                      <span
+                                        className={`text-[11px] font-medium ${
+                                          lowStockCount > 0 ? 'text-rose-600' : 'text-slate-500'
+                                        }`}
+                                      >
+                                        {lowStockCount > 0 ? 'Requires restock' : 'Stock levels healthy'}
+                                      </span>
+                                      <span className="text-slate-300">•</span>
+                                      <button
+                                        type="button"
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          setActiveTab('inventory');
+                                        }}
+                                        className="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5 cursor-pointer"
+                                      >
+                                        <span>Inventory</span>
+                                        <ArrowUpRight className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
+                                    {renderCardGrip(cardId, isDragging)}
+                                    <div
+                                      className={`h-10 w-10 rounded-xl flex items-center justify-center border ${
+                                        lowStockCount > 0
+                                          ? 'bg-rose-50 text-rose-600 border-rose-200'
+                                          : 'bg-slate-50 text-slate-500 border-slate-200'
+                                      }`}
+                                    >
+                                      <AlertTriangle className="h-5 w-5" />
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            default:
+                              return null;
                           }
-                        },
-                      };
-
-                      switch (cardId) {
-                        case 'grossIncome':
-                          return (
-                            <div key="grossIncome" {...cardProps}>
-                              {renderActiveFeedback(isDragging, isOver)}
-
-                              {/* Rich Tooltip on hover */}
-                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
-                                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
-                                  <span className="font-extrabold text-slate-200 flex items-center gap-1">
-                                    <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
-                                    {language === 'SW' ? 'Mchanganuo wa Mauzo' : 'Revenue Breakdown'}
-                                  </span>
-                                  <span className="text-[10px] text-emerald-400 font-mono font-bold">Audit OK</span>
-                                </div>
-                                <div className="space-y-1 text-[11px]">
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Jumla ya Miamala' : 'Sales Completed'}:</span>
-                                    <strong className="font-mono text-white">{totalSalesCount} {language === 'SW' ? 'Miamala' : 'txns'}</strong>
-                                  </div>
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Wastani wa Muamala' : 'Average Sale'}:</span>
-                                    <strong className="font-mono text-emerald-300">TZS {avgTicketValue.toLocaleString()}</strong>
-                                  </div>
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Ankara za Mauzo' : 'Invoiced Sales'}:</span>
-                                    <strong className="font-mono text-white">{invoices.length} {language === 'SW' ? 'Hati' : 'invoices'}</strong>
-                                  </div>
-                                </div>
-                                <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900"></div>
-                              </div>
-
-                              <div className="space-y-2.5">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">{t.totalSales}</span>
-                                  <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
-                                </div>
-                                <strong className="metric-number text-xl sm:text-2xl block">TZS {totalRevenueSum.toLocaleString()}</strong>
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  ✓ Paid & Verified
-                                </span>
-                              </div>
-                              <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                                {renderCardGrip(cardId, isDragging)}
-                                <div className="h-12 w-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center border border-emerald-100 shadow-2xs">
-                                  <TrendingUp className="h-5 w-5" />
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        case 'registeredCustomers':
-                          return (
-                            <div key="registeredCustomers" {...cardProps}>
-                              {renderActiveFeedback(isDragging, isOver)}
-
-                              {/* Rich Tooltip on hover */}
-                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
-                                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
-                                  <span className="font-extrabold text-slate-200 flex items-center gap-1">
-                                    <Users className="h-3.5 w-3.5 text-indigo-400" />
-                                    {language === 'SW' ? 'Mchanganuo wa Wateja' : 'Customer Metrics'}
-                                  </span>
-                                  <span className="text-[10px] text-indigo-300 font-mono font-bold">CRM Active</span>
-                                </div>
-                                <div className="space-y-1 text-[11px]">
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Wateja Walioandikishwa' : 'Total Registered'}:</span>
-                                    <strong className="font-mono text-white">{totalRegisteredClients} {language === 'SW' ? 'Watu' : 'clients'}</strong>
-                                  </div>
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Waliowahi Kununua' : 'Active Spenders'}:</span>
-                                    <strong className="font-mono text-indigo-300">{activeCustomersCount} {language === 'SW' ? 'Wateja' : 'buyers'}</strong>
-                                  </div>
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Wastani wa Matumizi' : 'Avg Spend/Client'}:</span>
-                                    <strong className="font-mono text-white">TZS {avgRevenuePerCustomer.toLocaleString()}</strong>
-                                  </div>
-                                </div>
-                                <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900"></div>
-                              </div>
-
-                              <div className="space-y-2.5">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">Registered Customers</span>
-                                  <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
-                                </div>
-                                <strong className="metric-number text-xl sm:text-2xl block">{totalRegisteredClients} Profiles</strong>
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                  CRM Client Base
-                                </span>
-                              </div>
-                              <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                                {renderCardGrip(cardId, isDragging)}
-                                <div className="h-12 w-12 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center border border-indigo-100 shadow-2xs">
-                                  <Users className="h-5 w-5" />
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        case 'pendingBills':
-                          return (
-                            <div key="pendingBills" {...cardProps}>
-                              {renderActiveFeedback(isDragging, isOver)}
-
-                              {/* Rich Tooltip on hover */}
-                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
-                                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
-                                  <span className="font-extrabold text-slate-200 flex items-center gap-1">
-                                    <FileSpreadsheet className="h-3.5 w-3.5 text-amber-400" />
-                                    {language === 'SW' ? 'Mchanganuo wa Ankara' : 'Receivables Insight'}
-                                  </span>
-                                  <span className="text-[10px] text-amber-300 font-mono font-bold">Unpaid</span>
-                                </div>
-                                <div className="space-y-1 text-[11px]">
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Ankara Zinazosubiri' : 'Pending Invoices'}:</span>
-                                    <strong className="font-mono text-amber-300">{totalPendingBills} {language === 'SW' ? 'Hati' : 'bills'}</strong>
-                                  </div>
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Jumla ya Madeni' : 'Outstanding Value'}:</span>
-                                    <strong className="font-mono text-white">TZS {pendingInvoicesTotal.toLocaleString()}</strong>
-                                  </div>
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Hatua' : 'Status'}:</span>
-                                    <strong className="font-mono text-slate-300">{language === 'SW' ? 'Inasubiri Malipo' : 'Awaiting Payment'}</strong>
-                                  </div>
-                                </div>
-                                <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900"></div>
-                              </div>
-
-                              <div className="space-y-2.5">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">Draft / Pending Invoices</span>
-                                  <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
-                                </div>
-                                <strong className="metric-number text-xl sm:text-2xl block">{totalPendingBills} Pending</strong>
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                  Awaiting Payment
-                                </span>
-                              </div>
-                              <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                                {renderCardGrip(cardId, isDragging)}
-                                <div className="h-12 w-12 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center border border-amber-100 shadow-2xs">
-                                  <FileSpreadsheet className="h-5 w-5" />
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        case 'stockAlerts':
-                          return (
-                            <div key="stockAlerts" {...cardProps}>
-                              {renderActiveFeedback(isDragging, isOver)}
-
-                              {/* Rich Tooltip on hover */}
-                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3.5 bg-slate-900 text-white backdrop-blur-md rounded-xl shadow-2xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none">
-                                <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
-                                  <span className="font-extrabold text-slate-200 flex items-center gap-1">
-                                    <AlertTriangle className="h-3.5 w-3.5 text-red-400" />
-                                    {language === 'SW' ? 'Afya ya Stoki' : 'Inventory Health'}
-                                  </span>
-                                  <span className={`text-[10px] font-mono font-bold ${lowStockCount > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-                                    {lowStockCount > 0 ? 'Action Needed' : 'Optimal'}
-                                  </span>
-                                </div>
-                                <div className="space-y-1 text-[11px]">
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Bidhaa Chini ya Kiwango' : 'Below Min Limit'}:</span>
-                                    <strong className="font-mono text-red-400">{lowStockCount} {language === 'SW' ? 'Aina' : 'SKUs'}</strong>
-                                  </div>
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Bidhaa Zilizokwisha Kabisa' : 'Zero Stock (Depleted)'}:</span>
-                                    <strong className="font-mono text-rose-300">{zeroStockCount} {language === 'SW' ? 'items' : 'items'}</strong>
-                                  </div>
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>{language === 'SW' ? 'Jumla ya Katalogi' : 'Total Catalog Items'}:</span>
-                                    <strong className="font-mono text-white">{products.length} {language === 'SW' ? 'Aina' : 'products'}</strong>
-                                  </div>
-                                </div>
-                                <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900"></div>
-                              </div>
-
-                              <div className="space-y-2.5">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-400 block">Depleted / Stock Warnings</span>
-                                  <Info className="h-3 w-3 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
-                                </div>
-                                <strong className={`metric-number text-xl sm:text-2xl block ${lowStockCount > 0 ? 'text-red-600' : 'text-slate-900'}`}>{lowStockCount} Items Alerts</strong>
-                                <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[9.5px] font-bold ${lowStockCount > 0 ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>
-                                  {lowStockCount > 0 ? 'Requires Reorder' : 'Stock Levels Good'}
-                                </span>
-                              </div>
-                              <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                                {renderCardGrip(cardId, isDragging)}
-                                <div className={`h-12 w-12 rounded-2xl flex items-center justify-center border shadow-2xs ${lowStockCount > 0 ? 'bg-red-50 text-red-600 border-red-200 animate-pulse' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                                  <AlertTriangle className="h-5 w-5" />
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        default:
-                          return null;
-                      }
-                    }))}
+                        })}
                     {!isDataLoading && visibleKpiIds.length === 0 && (
-                    <div className="col-span-1 sm:col-span-2 lg:col-span-4 p-8 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-center text-slate-500 animate-fade-in flex flex-col items-center justify-center py-10 w-full">
-                      <EyeOff className="h-8 w-8 text-slate-400 mb-2 animate-pulse" />
-                      <strong className="text-xs uppercase tracking-wider block font-black text-slate-700 dark:text-slate-350 mb-1">
-                        {language === 'SW' ? 'Kadi Zote za KPI Zimefichwa' : 'All KPI Cards Hidden'}
-                      </strong>
-                      <p className="text-[10px] text-slate-400 font-medium max-w-xs leading-relaxed">
-                        {language === 'SW'
-                          ? 'Nenda kwenye kitufe cha "Mipangilio ya Kadi" hapo juu au wenye Mipangilio ili kurejesha utazamaji wa takwimu zako za kibiashara.'
-                          : 'Toggle the checkmarks inside the "User Settings" configuration panel above to reveal specific metrics and statistics.'}
-                      </p>
-                    </div>
-                  )}
+                      <div className="col-span-1 sm:col-span-2 lg:col-span-4 p-8 bg-white border border-slate-200 rounded-xl text-center text-slate-500 flex flex-col items-center justify-center py-10 w-full">
+                        <EyeOff className="h-7 w-7 text-slate-400 mb-2" />
+                        <strong className="text-xs font-bold text-slate-800 mb-1">
+                          All Summary Cards Are Hidden
+                        </strong>
+                        <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
+                          Open &ldquo;Customize Cards&rdquo; above to re-enable your dashboard summary metrics.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
             })()}
 
-            {/* Split Grid row: Analytics graph chart on the left, interactive drag-and-drop upload hub on the right */}
+            {/* Middle Row: 5-Day Financial Trend Chart & Data/Asset Import Hub */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              
               <div className="lg:col-span-7">
-                {/* PAST FIVE DAYS TRANSACTION CHART */}
                 {(() => {
                   const chartData = getLastFiveDaysMetrics();
                   const maxVal = Math.max(...chartData.map(d => Math.max(d.sales, d.expenses)), 100000);
                   return (
-                    <div className="widget-card p-6 sm:p-7 space-y-5 h-full flex flex-col justify-between">
-                      <div className="flex justify-between items-center border-b pb-3 mb-1 border-slate-100">
-                        <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest flex items-center gap-1.5 matches-font">
-                          <TrendingUp className="h-4 w-4 text-emerald-600 animate-pulse" />
-                          <span>{language === 'SW' ? 'Mienendo ya Kifedha ya Siku 5 (Mauzo vs Gharama)' : '5-Day Financial Trend Analytics (Sales vs Expenses)'}</span>
-                        </span>
-                        <div className="flex items-center gap-3 text-[10px] font-extrabold">
-                          <span className="flex items-center gap-1 text-slate-600">
-                            <span className="w-2.5 h-2.5 bg-emerald-500 rounded-sm"></span>
-                            <span>{language === 'SW' ? 'Mauzo' : 'Sales Revenue'}</span>
+                    <div className="widget-card p-6 space-y-5 h-full flex flex-col justify-between">
+                      <div className="flex flex-wrap justify-between items-center border-b border-slate-100 pb-3 gap-2">
+                        <div>
+                          <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                            <TrendingUp className="h-4 w-4 text-emerald-600" />
+                            <span>5-Day Financial Trend (Sales vs. Expenses)</span>
+                          </h2>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Daily revenue and expenditure comparison in TZS
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-4 text-xs font-semibold">
+                          <span className="flex items-center gap-1.5 text-slate-700">
+                            <span className="w-2.5 h-2.5 bg-emerald-500 rounded-xs" />
+                            <span>Sales Revenue</span>
                           </span>
-                          <span className="flex items-center gap-1 text-slate-600">
-                            <span className="w-2.5 h-2.5 bg-rose-500 rounded-sm"></span>
-                            <span>{language === 'SW' ? 'Gharama' : 'Expenses'}</span>
+                          <span className="flex items-center gap-1.5 text-slate-700">
+                            <span className="w-2.5 h-2.5 bg-rose-500 rounded-xs" />
+                            <span>Operating Expenses</span>
                           </span>
                         </div>
                       </div>
 
                       {transactions.length === 0 ? (
-                        <div className="py-12 text-center text-slate-400 font-medium my-auto">
-                          {language === 'SW' ? 'Fanya uuzaji au manunuzi ili kusasisha grafu ya mienendo' : 'Log a POS sale or inventory purchase to generate dynamic trend series here.'}
+                        <div className="py-14 text-center text-slate-500 my-auto space-y-2">
+                          <p className="text-xs font-medium text-slate-700">No transaction data recorded yet</p>
+                          <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
+                            Complete a sale in Point of Sale or record a purchase order to view your 5-day financial trend.
+                          </p>
                         </div>
                       ) : (
                         <div className="pt-4 pb-2">
-                          {/* Custom SVG/CSS Flex Columns Bar Chart */}
-                          <div className="relative h-44 flex items-end justify-between gap-4 border-b border-l border-slate-100 px-4 pb-1">
-                            
-                            {/* Background guide lines */}
-                            <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-40 pr-4">
-                              <div className="border-b border-slate-100 dark:border-slate-850 h-0"></div>
-                              <div className="border-b border-slate-100 dark:border-slate-850 h-0"></div>
-                              <div className="border-b border-slate-100 dark:border-slate-850 h-0"></div>
-                              <div className="h-0"></div>
+                          <div className="relative h-48 flex items-end justify-between gap-4 border-b border-l border-slate-200 px-4 pb-1">
+                            <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-50 pr-4">
+                              <div className="border-b border-slate-100 h-0" />
+                              <div className="border-b border-slate-100 h-0" />
+                              <div className="border-b border-slate-100 h-0" />
+                              <div className="h-0" />
                             </div>
 
                             {chartData.map((day, dIdx) => {
@@ -1112,52 +1368,52 @@ export default function App() {
                               const expensesPercent = (day.expenses / maxVal) * 100;
 
                               return (
-                                <div key={dIdx} className="flex-1 flex flex-col items-center justify-end h-full relative group">
-                                  
-                                  {/* Enhanced Bar Tooltip on hover */}
-                                  <div className="absolute -top-24 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 group-hover:-translate-y-1 transition-all duration-200 bg-slate-900/95 dark:bg-slate-800/95 text-white p-3 rounded-xl shadow-2xl text-[10px] z-30 pointer-events-none flex flex-col gap-1 border border-slate-700/80 w-44 backdrop-blur-xs">
+                                <div
+                                  key={dIdx}
+                                  className="flex-1 flex flex-col items-center justify-end h-full relative group"
+                                >
+                                  {/* Bar Hover Tooltip */}
+                                  <div className="absolute -top-24 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 group-hover:-translate-y-1 transition-all duration-200 bg-slate-900 text-white p-3 rounded-xl shadow-xl text-[11px] z-30 pointer-events-none flex flex-col gap-1 border border-slate-700 w-48">
                                     <div className="flex items-center justify-between border-b border-slate-700 pb-1 mb-0.5">
-                                      <span className="font-extrabold text-slate-200">{day.label}</span>
-                                      <span className="text-[9px] text-slate-400 font-mono">{day.sales >= day.expenses ? 'Profit' : 'Loss'}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center text-emerald-400 font-mono font-bold">
-                                      <span>{language === 'SW' ? 'Mauzo' : 'Sales'}:</span>
-                                      <span>TZS {day.sales.toLocaleString()}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center text-rose-400 font-mono font-bold">
-                                      <span>{language === 'SW' ? 'Gharama' : 'Expenses'}:</span>
-                                      <span>TZS {day.expenses.toLocaleString()}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center pt-1 border-t border-slate-700/60 font-mono font-extrabold text-white">
-                                      <span>{language === 'SW' ? 'Faida' : 'Net Margin'}:</span>
-                                      <span className={day.sales >= day.expenses ? 'text-emerald-300' : 'text-rose-300'}>
-                                        {day.sales >= day.expenses ? '+' : ''}TZS {(day.sales - day.expenses).toLocaleString()}
+                                      <span className="font-bold text-slate-100">{day.label}</span>
+                                      <span className="text-[10px] text-slate-400 font-mono">
+                                        {day.sales >= day.expenses ? 'Net Surplus' : 'Net Deficit'}
                                       </span>
                                     </div>
-                                    <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900/95 dark:border-t-slate-800/95"></div>
+                                    <div className="flex justify-between items-center text-emerald-400 font-mono font-semibold">
+                                      <span>Sales:</span>
+                                      <span>TZS {day.sales.toLocaleString()}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center text-rose-400 font-mono font-semibold">
+                                      <span>Expenses:</span>
+                                      <span>TZS {day.expenses.toLocaleString()}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center pt-1 border-t border-slate-700 font-mono font-bold text-white">
+                                      <span>Net:</span>
+                                      <span className={day.sales >= day.expenses ? 'text-emerald-300' : 'text-rose-300'}>
+                                        {day.sales >= day.expenses ? '+' : ''}TZS{' '}
+                                        {(day.sales - day.expenses).toLocaleString()}
+                                      </span>
+                                    </div>
                                   </div>
 
-                                  {/* Dual Bars stack */}
-                                  <div className="flex gap-1.5 items-end w-full justify-center flex-1 max-w-[80px] z-10 h-full">
-                                    {/* Sales Bar */}
+                                  <div className="flex gap-1.5 items-end w-full justify-center flex-1 max-w-[72px] z-10 h-full">
                                     <div className="w-1/2 flex flex-col justify-end h-full">
-                                      <div 
+                                      <div
                                         style={{ height: day.sales > 0 ? `${Math.max(4, salesPercent)}%` : '0%' }}
-                                        className="w-full bg-emerald-500 hover:bg-emerald-600 dark:bg-emerald-600 hover:dark:bg-emerald-500 rounded-t transition-all duration-300 shadow-xs cursor-pointer"
-                                      ></div>
+                                        className="w-full bg-emerald-500 hover:bg-emerald-600 rounded-t transition-all duration-300 cursor-pointer"
+                                      />
                                     </div>
 
-                                    {/* Expenses Bar */}
                                     <div className="w-1/2 flex flex-col justify-end h-full">
-                                      <div 
+                                      <div
                                         style={{ height: day.expenses > 0 ? `${Math.max(4, expensesPercent)}%` : '0%' }}
-                                        className="w-full bg-rose-500 hover:bg-rose-600 dark:bg-rose-600 hover:dark:bg-rose-500 rounded-t transition-all duration-300 shadow-xs cursor-pointer"
-                                      ></div>
+                                        className="w-full bg-rose-500 hover:bg-rose-600 rounded-t transition-all duration-300 cursor-pointer"
+                                      />
                                     </div>
                                   </div>
 
-                                  {/* Axis Day label */}
-                                  <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold tracking-tight mt-1 truncate max-w-full">
+                                  <span className="text-[11px] text-slate-500 font-medium mt-2 truncate max-w-full">
                                     {day.label}
                                   </span>
                                 </div>
@@ -1171,74 +1427,96 @@ export default function App() {
                 })()}
               </div>
 
-              {/* Side drag and drop uploader hub card */}
               <div className="lg:col-span-5">
-                <QuickUploadHub 
-                  language={language}
+                <QuickUploadHub
+                  language="EN"
                   userEmail={currentUser.email}
                   currentBranch={currentBranch}
                   onRefreshData={loadData}
                 />
               </div>
-
             </div>
 
-            {/* Visual rows layout - Main stats grids */}
+            {/* Bottom Row: Recent General Ledger Transactions & Inventory Stock Alerts */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              
-              {/* Left Column Ledger ledger trail - Col 8 */}
-              <div className="lg:col-span-8 widget-card p-6 sm:p-7 space-y-5">
-                <div className="border-b pb-2.5 flex items-center justify-between border-slate-100 flex-wrap gap-2">
-                  <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                    <BookOpen className="h-4 w-4 text-blue-600" />
-                    <span>HQ General Ledger transactions feeds</span>
-                  </span>
+              {/* Recent Ledger Transactions - Col 8 */}
+              <div className="lg:col-span-8 widget-card p-6 space-y-4">
+                <div className="border-b border-slate-100 pb-3 flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                      <BookOpen className="h-4 w-4 text-blue-600" />
+                      <span>Recent General Ledger Transactions</span>
+                    </h2>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Latest recorded sales receipts, invoice payments, and expenses
+                    </p>
+                  </div>
                   <div className="flex items-center gap-2">
                     <ExportButton
-                      onExportPDF={() => exportLedgerToPDF(transactions, language)}
-                      onExportCSV={() => exportLedgerToCSV(transactions, language)}
-                      language={language}
-                      label={language === 'SW' ? 'Pakua Ledger' : 'Export Ledger'}
+                      onExportPDF={() => exportLedgerToPDF(transactions, 'EN')}
+                      onExportCSV={() => exportLedgerToCSV(transactions, 'EN')}
+                      language="EN"
+                      label="Export Ledger"
                     />
                     <button
                       onClick={() => {
                         setIsDataLoading(true);
                         loadData();
-                        setTimeout(() => setIsDataLoading(false), 450);
+                        setTimeout(() => setIsDataLoading(false), 350);
                       }}
-                      className="text-[10px] font-bold text-slate-500 hover:text-blue-600 flex items-center gap-1 transition-colors cursor-pointer border border-slate-200 px-2.5 py-1.5 rounded-lg bg-white"
-                      title={language === 'SW' ? 'Sasisha Hatifahali' : 'Sync Ledger Data'}
+                      className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50"
+                      title="Refresh Ledger Data"
                     >
-                      <RefreshCw className={`h-3 w-3 ${isDataLoading ? 'animate-spin text-blue-600' : ''}`} />
-                      <span>{isDataLoading ? (language === 'SW' ? 'Inapakia...' : 'Syncing...') : (language === 'SW' ? 'Sasisha' : 'Sync')}</span>
+                      <RefreshCw className={`h-3.5 w-3.5 ${isDataLoading ? 'animate-spin text-blue-600' : ''}`} />
+                      <span>{isDataLoading ? 'Refreshing...' : 'Refresh'}</span>
                     </button>
                   </div>
                 </div>
 
                 {isDataLoading ? (
-                  <div className="space-y-3 max-h-[350px] overflow-y-auto pr-1">
+                  <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
                     {Array.from({ length: 5 }).map((_, i) => (
-                      <div key={i} className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between animate-pulse">
+                      <div
+                        key={i}
+                        className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between animate-pulse"
+                      >
                         <div className="space-y-2">
-                          <div className="h-4 w-44 bg-slate-200 rounded-md"></div>
-                          <div className="h-3 w-28 bg-slate-100 rounded-md"></div>
+                          <div className="h-4 w-44 bg-slate-200 rounded-md" />
+                          <div className="h-3 w-28 bg-slate-100 rounded-md" />
                         </div>
-                        <div className="h-5 w-24 bg-slate-200 rounded-md"></div>
+                        <div className="h-5 w-24 bg-slate-200 rounded-md" />
                       </div>
                     ))}
                   </div>
                 ) : transactions.length === 0 ? (
-                  <p className="text-center text-slate-400 py-12">No operations logged yet. Complete POS register checkouts or procure stocks to inflate journals.</p>
+                  <div className="text-center py-12 space-y-2">
+                    <p className="text-xs font-semibold text-slate-700">No ledger transactions recorded yet</p>
+                    <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
+                      Transactions appear automatically when you process sales in Point of Sale, collect invoice payments, or receive purchase orders.
+                    </p>
+                  </div>
                 ) : (
-                  <div className="space-y-3 max-h-[350px] overflow-y-auto pr-1">
-                    {transactions.slice(0, 10).map((tx) => (
-                      <div key={tx.id} className="p-3.5 bg-slate-50/70 hover:bg-slate-100/80 rounded-xl border border-slate-150 flex items-center justify-between transition-all text-xs">
-                        <div>
-                          <strong className="text-slate-900 font-bold block">{tx.description || tx.categoryId}</strong>
-                          <span className="text-[9.5px] text-slate-500 font-mono">{tx.date} | Branch: {tx.branchId === 'branch-main' ? 'HQ' : 'Branch Node'}</span>
+                  <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1 custom-scrollbar">
+                    {transactions.slice(0, 10).map(tx => (
+                      <div
+                        key={tx.id}
+                        className="p-3.5 bg-slate-50/80 hover:bg-slate-100/80 rounded-lg border border-slate-200/70 flex items-center justify-between transition-colors text-xs gap-3"
+                      >
+                        <div className="min-w-0">
+                          <strong className="text-slate-900 font-semibold block truncate">
+                            {tx.description || tx.categoryId}
+                          </strong>
+                          <span className="text-[11px] text-slate-500 font-mono">
+                            {tx.date} • {tx.paymentMethod || 'Cash'} • Branch:{' '}
+                            {tx.branchId === 'branch-main' ? 'HQ / Main' : tx.branchId}
+                          </span>
                         </div>
 
-                        <strong className={`font-mono font-black ${tx.type === 'Sale' ? 'text-emerald-700' : 'text-rose-600'}`}>
+                        <strong
+                          className={`font-mono font-bold whitespace-nowrap ${
+                            tx.type === 'Sale' ? 'text-emerald-700' : 'text-rose-600'
+                          }`}
+                        >
                           {tx.type === 'Sale' ? '+' : '-'} TZS {tx.amount.toLocaleString()}
                         </strong>
                       </div>
@@ -1247,28 +1525,57 @@ export default function App() {
                 )}
               </div>
 
-              {/* Right Column Warnings side block - Col 4 */}
+              {/* Right Column: Inventory Stock Status - Col 4 */}
               <div className="lg:col-span-4 space-y-4">
-                
                 <div className="widget-card p-6 space-y-4">
-                  <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-2.5 border-slate-100">Depleted Stocks Warning panel</span>
-                  
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                      <h2 className="font-bold text-sm text-slate-900">Branch Stock Levels</h2>
+                      <p className="text-[11px] text-slate-500 mt-0.5">Current availability & reorder thresholds</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('inventory')}
+                      className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                    >
+                      Manage
+                    </button>
+                  </div>
+
                   {products.length === 0 ? (
-                    <p className="text-slate-400 text-center py-6">Stock catalogues empty. Register products.</p>
+                    <div className="text-center py-10 space-y-2">
+                      <p className="text-xs font-semibold text-slate-700">No products in catalog</p>
+                      <p className="text-[11px] text-slate-500">
+                        Add products in Inventory & Transfers or import a CSV spreadsheet.
+                      </p>
+                    </div>
                   ) : (
-                    <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
-                      {products.map((p) => {
-                        const bQty = p.branchStock[currentBranch] ?? 0;
+                    <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1 custom-scrollbar">
+                      {products.map(p => {
+                        const bQty = p.branchStock[currentBranch] ?? p.quantity ?? 0;
                         const isWarning = bQty <= p.reorderLevel;
                         return (
-                          <div key={p.id} className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center">
-                            <div className="flex-1 pr-2">
-                              <span className="font-black text-slate-800 block line-clamp-1">{p.name}</span>
-                              <span className="text-[9.5px] font-mono text-slate-500 block mt-0.5">SKU: {p.sku} | Buf: {p.reorderLevel} pcs</span>
+                          <div
+                            key={p.id}
+                            className="p-3 bg-slate-50/80 rounded-lg border border-slate-200/80 flex justify-between items-center gap-2"
+                          >
+                            <div className="flex-1 min-w-0">
+                              <span className="font-semibold text-slate-900 block truncate">{p.name}</span>
+                              <span className="text-[11px] font-mono text-slate-500 block mt-0.5">
+                                SKU: {p.sku} • Reorder at {p.reorderLevel} {p.unit || 'pcs'}
+                              </span>
                             </div>
 
-                            <span className={`font-mono font-black text-xs px-2 py-0.5 rounded ${bQty <= 0 ? 'bg-red-100 text-red-900' : isWarning ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-800'}`}>
-                              {bQty} pcs
+                            <span
+                              className={`font-mono font-bold text-xs px-2.5 py-1 rounded-md whitespace-nowrap border ${
+                                bQty <= 0
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : isWarning
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`}
+                            >
+                              {bQty} {p.unit || 'pcs'}
                             </span>
                           </div>
                         );
@@ -1276,214 +1583,335 @@ export default function App() {
                     </div>
                   )}
                 </div>
-
               </div>
-
             </div>
-
           </div>
         );
     }
   };
 
   const getBreadcrumbInfo = (tab: string) => {
-    const map: Record<string, { categoryEN: string; categorySW: string; labelEN: string; labelSW: string }> = {
-      dashboard: { categoryEN: 'Overview', categorySW: 'Muhtasari', labelEN: 'Dashboard', labelSW: 'Mwanzo' },
-      pos: { categoryEN: 'Operations', categorySW: 'Shughuli', labelEN: 'Point of Sale (POS)', labelSW: 'Mauzo ya Haraka (POS)' },
-      inventory: { categoryEN: 'Operations', categorySW: 'Shughuli', labelEN: 'Inventory Management', labelSW: 'Usimamizi wa Stoki' },
-      invoicing: { categoryEN: 'Operations', categorySW: 'Shughuli', labelEN: 'Invoices & Receipts', labelSW: 'Ankara na Risiti' },
-      crm: { categoryEN: 'Relationships', categorySW: 'Wateja', labelEN: 'CRM & Accounts', labelSW: 'Wateja na Mawasiliano' },
-      suppliers: { categoryEN: 'Relationships', categorySW: 'Wafanyakazi', labelEN: 'Suppliers & Staff HR', labelSW: 'Mawakala na HR' },
-      accounting: { categoryEN: 'Financials', categorySW: 'Fedha', labelEN: 'Accounting & Ledger', labelSW: 'Hesabu na Ripoti' },
-      ecommerce: { categoryEN: 'Financials', categorySW: 'Biashara', labelEN: 'Online Storefront', labelSW: 'Duka la Mtandaoni' },
-      pricing: { categoryEN: 'Catalog', categorySW: 'Katalogi', labelEN: 'Price Catalog', labelSW: 'Orodha ya Bei' },
-      documents: { categoryEN: 'Vault', categorySW: 'Makabrasha', labelEN: 'Document Center', labelSW: 'Hati na Makabrasha' },
-      backup: { categoryEN: 'System', categorySW: 'Mfumo', labelEN: 'Cloud Backup & Sync', labelSW: 'Hifadhi na Kurejesha' },
-      ai: { categoryEN: 'Intelligence', categorySW: 'Akili Bandia', labelEN: 'AI Business Assistant', labelSW: 'Msaidizi wa AI' },
-      settings: { categoryEN: 'System', categorySW: 'Mfumo', labelEN: 'Settings & Audit Logs', labelSW: 'Mipangilio na Audit' }
+    const map: Record<string, { category: string; label: string }> = {
+      dashboard: { category: 'Sales & Commerce', label: 'Dashboard' },
+      pos: { category: 'Sales & Commerce', label: 'Point of Sale' },
+      prices: { category: 'Sales & Commerce', label: 'Price Catalog' },
+      invoices: { category: 'Sales & Commerce', label: 'Invoices & Billing' },
+      documents: { category: 'Sales & Commerce', label: 'Document Center' },
+      ecommerce: { category: 'Sales & Commerce', label: 'Online Storefront' },
+      inventory: { category: 'Inventory & Relationships', label: 'Inventory & Transfers' },
+      crm: { category: 'Inventory & Relationships', label: 'Customers & CRM' },
+      suppliers: { category: 'Inventory & Relationships', label: 'Suppliers & Staff' },
+      accounting: { category: 'Finance & Administration', label: 'Reports & Accounting' },
+      aiAssistant: { category: 'Finance & Administration', label: 'Business Intelligence' },
+      settings: { category: 'Finance & Administration', label: 'Settings & Audit Log' },
+      backup: { category: 'Finance & Administration', label: 'Backup & Data' }
     };
 
-    const info = map[tab] || { categoryEN: 'Workspace', categorySW: 'Kituo', labelEN: tab.toUpperCase(), labelSW: tab.toUpperCase() };
-    return {
-      category: language === 'SW' ? info.categorySW : info.categoryEN,
-      label: language === 'SW' ? info.labelSW : info.labelEN
-    };
+    return map[tab] || { category: 'Workspace', label: 'Dashboard' };
   };
 
   const currentBreadcrumb = getBreadcrumbInfo(activeTab);
 
-  return (
-    verifyType ? (
-      <div className="min-h-screen bg-slate-900 border-t-4 border-indigo-600 flex flex-col items-center justify-center p-4 selection:bg-indigo-600 select-none font-sans text-xs">
-        <div className="max-w-md w-full bg-slate-950 rounded-2xl border border-slate-805 dark:border-slate-800 p-6 space-y-5 shadow-2xl relative text-slate-200">
-          
-          <div className="mx-auto h-12 w-12 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse absolute -mt-5 -mr-5"></span>
-            <CheckCircle2 className="h-7 w-7" />
-          </div>
+  return verifyType ? (
+    <div className="min-h-screen bg-slate-900 border-t-4 border-blue-600 flex flex-col items-center justify-center p-4 font-sans text-xs">
+      <div className="max-w-md w-full bg-slate-950 rounded-2xl border border-slate-800 p-6 space-y-5 shadow-2xl relative text-slate-200">
+        <div className="mx-auto h-12 w-12 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+          <CheckCircle2 className="h-7 w-7" />
+        </div>
 
-          <div className="text-center space-y-1">
-            <h1 className="text-sm font-black text-white uppercase tracking-wider">
-              {language === 'SW' ? 'Uhakiki wa Mfumo Umekamilika' : 'System Verification Secure Code'}
-            </h1>
-            <p className="text-[10px] text-emerald-400 font-bold uppercase tracking-widest flex items-center gap-1 justify-center">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-              <span>{language === 'SW' ? 'Sahihi na Imethibitishwa' : 'Verified & Registered'}</span>
-            </p>
-          </div>
+        <div className="text-center space-y-1">
+          <h1 className="text-sm font-bold text-white uppercase tracking-wider">
+            Document Verification Record
+          </h1>
+          <p className="text-[11px] text-emerald-400 font-semibold uppercase tracking-wider flex items-center gap-1.5 justify-center">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span>Verified & Authentic</span>
+          </p>
+        </div>
 
-          {/* Tabs for Verification Mode */}
-          <div className="grid grid-cols-2 gap-2 border-b border-slate-800 pb-3">
-            <button
-              type="button"
-              onClick={() => setVerifyPlainTextMode(false)}
-              className={`py-1.5 rounded-lg font-black text-[9.5px] uppercase tracking-wider transition-all cursor-pointer ${
-                !verifyPlainTextMode
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'bg-slate-900 text-slate-400 hover:text-slate-300'
-              }`}
-            >
-              {language === 'SW' ? 'Uhakiki kamili (GUI)' : 'Interactive GUI'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setVerifyPlainTextMode(true)}
-              className={`py-1.5 rounded-lg font-black text-[9.5px] uppercase tracking-wider transition-all cursor-pointer ${
-                verifyPlainTextMode
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'bg-slate-900 text-slate-400 hover:text-slate-300'
-              }`}
-            >
-              {language === 'SW' ? 'Maandishi Tu (Plain Text)' : 'Plain Text Only'}
-            </button>
-          </div>
+        <div className="grid grid-cols-2 gap-2 border-b border-slate-800 pb-3">
+          <button
+            type="button"
+            onClick={() => setVerifyPlainTextMode(false)}
+            className={`py-1.5 rounded-lg font-semibold text-xs transition-all cursor-pointer ${
+              !verifyPlainTextMode
+                ? 'bg-blue-600 text-white shadow'
+                : 'bg-slate-900 text-slate-400 hover:text-slate-300'
+            }`}
+          >
+            Structured View
+          </button>
+          <button
+            type="button"
+            onClick={() => setVerifyPlainTextMode(true)}
+            className={`py-1.5 rounded-lg font-semibold text-xs transition-all cursor-pointer ${
+              verifyPlainTextMode
+                ? 'bg-emerald-600 text-white shadow'
+                : 'bg-slate-900 text-slate-400 hover:text-slate-300'
+            }`}
+          >
+            Plain Text Summary
+          </button>
+        </div>
 
-          {!verifyPlainTextMode ? (
-            <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2.5 font-mono text-[10.5px]">
+        {!verifyPlainTextMode ? (
+          <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2.5 font-mono text-xs">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-1">
+              <div>
+                <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                  {verifyExtra.company || profile?.name || 'Duka OS Enterprise'}
+                </span>
+                <span className="font-bold text-white text-xs uppercase font-sans">
+                  {verifyType === 'receipt'
+                    ? 'POS Sales Receipt'
+                    : verifyType === 'invoice'
+                      ? 'Commercial Invoice'
+                      : verifyType === 'quotation'
+                        ? 'Proforma Quotation'
+                        : verifyType === 'product'
+                          ? 'Verified Product Record'
+                          : verifyType === 'backupReport'
+                            ? 'System Audit Backup'
+                            : verifyType}
+                </span>
+                {verifyExtra.tin && (
+                  <span className="text-[10px] text-slate-400 block">TIN: {verifyExtra.tin}</span>
+                )}
+              </div>
+              <div className="bg-white p-1.5 rounded-lg shrink-0">
+                <QRCodeSVG
+                  value={window.location.href}
+                  size={84}
+                  level="L"
+                  fgColor="#000000"
+                  bgColor="#ffffff"
+                  includeMargin={true}
+                />
+              </div>
+            </div>
+
+            {verifyRef && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                <span className="text-slate-455 font-bold">{language === 'SW' ? 'Aina ya Nyaraka' : 'Document Type'}</span>
-                <span className="font-extrabold text-white text-right uppercase font-sans tracking-wide">
-                  {verifyType === 'receipt' ? (language === 'SW' ? 'Lisiti ya Malipo (Receipt)' : 'Cash Receipt') :
-                   verifyType === 'invoice' ? (language === 'SW' ? 'Ankara Rasmi (Invoice)' : 'Commercial Invoice') :
-                   verifyType === 'quotation' ? (language === 'SW' ? 'Makadirio ya Bei (Quotation)' : 'Price Estimate') :
-                   verifyType === 'product' ? (language === 'SW' ? 'Taarifa za Bidhaa (Product)' : 'Verified Product Card') :
-                   verifyType === 'backupReport' ? (language === 'SW' ? 'Hifadhi ya Mfumo (System Backup)' : 'System Audit Backup') :
-                   verifyType}
+                <span className="text-slate-400 font-medium">
+                  {verifyType === 'product'
+                    ? 'SKU'
+                    : verifyType === 'quotation'
+                      ? 'Quotation No'
+                      : verifyType === 'receipt'
+                        ? 'Receipt No'
+                        : 'Invoice / Reference'}
+                </span>
+                <span className="font-bold text-white text-right select-all">{verifyRef}</span>
+              </div>
+            )}
+
+            {verifyExtra.barcode && verifyExtra.barcode !== verifyRef && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">Barcode</span>
+                <span className="font-bold text-white text-right select-all">{verifyExtra.barcode}</span>
+              </div>
+            )}
+
+            {verifyId && verifyId !== verifyRef && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">Document ID</span>
+                <span className="font-bold text-white text-right font-mono text-[11px] truncate max-w-[180px]">
+                  {verifyId}
                 </span>
               </div>
+            )}
 
-              {verifyRef && (
-                <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                  <span className="text-slate-450 font-bold">{verifyType === 'product' ? 'SKU / Barcode' : 'Ref No / Hash'}</span>
-                  <span className="font-bold text-white text-right select-all">{verifyRef}</span>
-                </div>
-              )}
-
-              {verifyId && verifyId !== verifyRef && (
-                <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                  <span className="text-slate-450 font-bold">Document ID</span>
-                  <span className="font-bold text-white text-right font-mono text-[9px] truncate max-w-[180px]">{verifyId}</span>
-                </div>
-              )}
-
-              {verifyClient && (
-                <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                  <span className="text-slate-455 font-bold">
-                    {verifyType === 'product'
-                      ? (language === 'SW' ? 'Jina la Bidhaa' : 'Product Name')
-                      : (language === 'SW' ? 'Mteja' : 'Customer / Client')}
-                  </span>
-                  <span className="font-bold text-yellow-500 text-right">{decodeURIComponent(verifyClient)}</span>
-                </div>
-              )}
-
-              {verifyAmount && (
-                <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                  <span className="text-slate-455 font-bold">
-                    {verifyType === 'product'
-                      ? (language === 'SW' ? 'Bei Kuu ya Reja' : 'Retail Selling Price')
-                      : (language === 'SW' ? 'Kiasi Kamili' : 'Amount Total')}
-                  </span>
-                  <span className="font-black text-emerald-400 text-right text-xs">TZS {Number(verifyAmount).toLocaleString()}</span>
-                </div>
-              )}
-
-              {verifySales && (
-                <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                  <span className="text-slate-455 font-bold">{language === 'SW' ? 'Miamala ya Wiki' : 'Weekly Revenues'}</span>
-                  <span className="font-black text-emerald-400 text-right">TZS {Number(verifySales).toLocaleString()}</span>
-                </div>
-              )}
-
-              {verifyItems && (
-                <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                  <span className="text-slate-455 font-bold">{language === 'SW' ? 'Bidhaa Stoki' : 'SKU Count'}</span>
-                  <span className="font-bold text-white text-right">{verifyItems} Items</span>
-                </div>
-              )}
-
-              {verifyDate && (
-                <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                  <span className="text-slate-455 font-bold">
-                    {verifyType === 'product'
-                      ? (language === 'SW' ? 'Kundi la Bidhaa' : 'Product Category')
-                      : (language === 'SW' ? 'Saa na Tarehe' : 'Created Date')}
-                  </span>
-                  <span className="font-bold text-indigo-450 text-right">{decodeURIComponent(verifyDate)}</span>
-                </div>
-              )}
-
-              <div className="flex justify-between pt-1">
-                <span className="text-slate-450 font-bold">Status</span>
-                <span className="font-extrabold text-emerald-400 text-right uppercase">COMMERCIAL AUTHENTIC / SAHIHI</span>
+            {verifyClient && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">
+                  {verifyType === 'product' ? 'Product Name' : 'Customer / Client'}
+                </span>
+                <span className="font-bold text-amber-400 text-right">
+                  {decodeURIComponent(verifyClient)}
+                  {verifyExtra.phone && verifyExtra.phone !== 'N/A' ? ` (${verifyExtra.phone})` : ''}
+                </span>
               </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <pre className="p-3 bg-slate-900 border border-slate-800 rounded-xl font-mono text-[10.5px] leading-relaxed text-emerald-400 select-all overflow-x-auto whitespace-pre">
-                {`==================================\n` +
-                 `      DUKA OS AUTHENTIC TEXT      \n` +
-                 `==================================\n` +
-                 `Nyaraka: ${verifyType === 'receipt' ? 'RISITI' : verifyType === 'product' ? 'TAARIFA YA BIDHAA' : 'ANKARA'}\n` +
-                 (verifyRef ? `Kumbukumbu: ${verifyRef}\n` : '') +
-                 (verifyClient ? `${verifyType === 'product' ? 'Bidhaa' : 'Mteja'}: ${decodeURIComponent(verifyClient)}\n` : '') +
-                 (verifyAmount ? `${verifyType === 'product' ? 'Bei' : 'Kiasi'}: TZS ${Number(verifyAmount).toLocaleString()}\n` : '') +
-                 (verifyDate ? `${verifyType === 'product' ? 'Kundi' : 'Tarehe'}: ${decodeURIComponent(verifyDate)}\n` : '') +
-                 `Hali: SAHIHI NA THABITI\n` +
-                 `==================================\n` +
-                 `      DEV TEK INNOVATION ERP      `}
-              </pre>
-              <p className="text-[9px] text-slate-455 italic text-center">
-                {language === 'SW' ? 'Unaweza kunakili maandishi haya moja kwa moja' : 'Press hold on terminal block to select and copy raw text'}
-              </p>
-            </div>
-          )}
+            )}
 
-          <div className="p-3 bg-slate-905 rounded-xl border border-rose-500/10 text-slate-400 text-[9px] leading-relaxed">
-            🛡️ <strong>Certified Digital Verification Ledger Node</strong><br/>
-            This snapshot document captures a secure digital signature registered in your local ERP database store. Scanning verifies the validation parameters were computed strictly within active certified modules.
+            {verifyAmount && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">
+                  {verifyType === 'product' ? 'Retail Price' : 'Total Amount'}
+                </span>
+                <span className="font-bold text-emerald-400 text-right">
+                  TZS {Number(verifyAmount).toLocaleString()}
+                </span>
+              </div>
+            )}
+
+            {verifyExtra.wholesale && verifyType === 'product' && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">Wholesale Price</span>
+                <span className="font-bold text-blue-300 text-right">
+                  TZS {Number(verifyExtra.wholesale).toLocaleString()}
+                </span>
+              </div>
+            )}
+
+            {verifyExtra.stock && verifyType === 'product' && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">Available Stock</span>
+                <span className="font-bold text-white text-right">{verifyExtra.stock}</span>
+              </div>
+            )}
+
+            {verifyExtra.paid !== undefined && verifyType === 'invoice' && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">Paid / Balance Due</span>
+                <span className="font-bold text-white text-right">
+                  TZS {Number(verifyExtra.paid).toLocaleString()} / TZS {Number(verifyExtra.balance || 0).toLocaleString()}
+                </span>
+              </div>
+            )}
+
+            {(verifyExtra.status || verifyExtra.method || verifyExtra.tier) && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">
+                  {verifyType === 'quotation' ? 'Pricing Tier' : 'Payment Status'}
+                </span>
+                <span className="font-bold text-emerald-400 text-right uppercase">
+                  {verifyExtra.tier || `${verifyExtra.status || 'VERIFIED'}${verifyExtra.method ? ` (${verifyExtra.method})` : ''}`}
+                </span>
+              </div>
+            )}
+
+            {verifyExtra.cashier && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">Served / Prepared By</span>
+                <span className="font-bold text-white text-right">{verifyExtra.cashier}</span>
+              </div>
+            )}
+
+            {verifySales && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">Weekly Revenue</span>
+                <span className="font-bold text-emerald-400 text-right">
+                  TZS {Number(verifySales).toLocaleString()}
+                </span>
+              </div>
+            )}
+
+            {(verifyItems || verifyExtra.itemsList) && (
+              <div className="border-b border-slate-800/40 pb-1.5 space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-400 font-medium">Items Count</span>
+                  <span className="font-bold text-white text-right">{verifyItems || '1'} Item(s)</span>
+                </div>
+                {verifyExtra.itemsList && (
+                  <div className="text-[10.5px] text-slate-300 bg-slate-950/70 p-2 rounded border border-slate-800/80">
+                    {verifyExtra.itemsList}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {verifyDate && (
+              <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
+                <span className="text-slate-400 font-medium">
+                  {verifyType === 'product' ? 'Category' : 'Issue Date'}
+                </span>
+                <span className="font-bold text-blue-300 text-right">
+                  {decodeURIComponent(verifyDate)}
+                  {verifyExtra.dueDate ? ` (Due: ${verifyExtra.dueDate})` : ''}
+                </span>
+              </div>
+            )}
+
+            <div className="flex justify-between pt-1">
+              <span className="text-slate-400 font-medium">Verification Status</span>
+              <span className="font-bold text-emerald-400 text-right uppercase">VERIFIED & AUTHENTIC</span>
+            </div>
           </div>
+        ) : (
+          <div className="space-y-2">
+            <pre className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl font-mono text-xs leading-relaxed text-emerald-400 select-all overflow-x-auto whitespace-pre">
+              {`==================================\n` +
+                `     DUKA OS VERIFIED RECORD      \n` +
+                `==================================\n` +
+                `Business: ${verifyExtra.company || profile?.name || 'Duka OS Enterprise'}${verifyExtra.tin ? ` (TIN: ${verifyExtra.tin})` : ''}\n` +
+                `Document: ${
+                  verifyType === 'receipt'
+                    ? 'POS SALES RECEIPT'
+                    : verifyType === 'product'
+                      ? 'PRODUCT RECORD'
+                      : verifyType === 'quotation'
+                        ? 'PROFORMA QUOTATION'
+                        : 'COMMERCIAL INVOICE'
+                }\n` +
+                (verifyRef ? `Reference: ${verifyRef}\n` : '') +
+                (verifyExtra.barcode ? `Barcode: ${verifyExtra.barcode}\n` : '') +
+                (verifyClient
+                  ? `${verifyType === 'product' ? 'Product' : 'Customer'}: ${decodeURIComponent(verifyClient)}${verifyExtra.phone ? ` (${verifyExtra.phone})` : ''}\n`
+                  : '') +
+                (verifyAmount
+                  ? `${verifyType === 'product' ? 'Retail Price' : 'Total Amount'}: TZS ${Number(verifyAmount).toLocaleString()}\n`
+                  : '') +
+                (verifyExtra.wholesale ? `Wholesale Price: TZS ${Number(verifyExtra.wholesale).toLocaleString()}\n` : '') +
+                (verifyExtra.stock ? `Stock: ${verifyExtra.stock}\n` : '') +
+                (verifyExtra.status ? `Payment Status: ${verifyExtra.status}${verifyExtra.method ? ` (${verifyExtra.method})` : ''}\n` : '') +
+                (verifyExtra.tier ? `Pricing Tier: ${verifyExtra.tier}\n` : '') +
+                (verifyExtra.cashier ? `Served By: ${verifyExtra.cashier}\n` : '') +
+                (verifyExtra.itemsList ? `Items: ${verifyExtra.itemsList}\n` : '') +
+                (verifyDate
+                  ? `${verifyType === 'product' ? 'Category' : 'Date'}: ${decodeURIComponent(verifyDate)}\n`
+                  : '') +
+                `Status: VERIFIED & AUTHENTIC\n` +
+                `==================================\n` +
+                `     DUKA OS ENTERPRISE SUITE     `}
+            </pre>
+            <p className="text-[11px] text-slate-400 text-center">
+              Select the text block above to copy the plain-text verification summary.
+            </p>
+          </div>
+        )}
 
-          <div className="flex justify-center gap-2">
+        <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-slate-400 text-[11px] leading-relaxed">
+          <strong className="text-slate-200 block mb-0.5">Digital Verification Record</strong>
+          This record confirms the document or product label was generated by Duka OS Enterprise Suite — Powered by DEV TEK INNOVATION.
+        </div>
+
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              onClick={() => setUniversalVerifierOpen(true)}
+              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs cursor-pointer transition-colors flex items-center gap-1.5"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>Verify Another QR / Receipt</span>
+            </button>
             <button
               onClick={() => {
                 window.location.href = window.location.origin;
               }}
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold uppercase rounded-xl text-[10px] tracking-wider cursor-pointer"
+              className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs cursor-pointer transition-colors"
             >
-              {language === 'SW' ? 'Funga & Nenda Kwenye ERP' : 'Close & Return to Workspaces'}
+              Return to Duka OS Workspace
             </button>
           </div>
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+            Powered by DEV TEK INNOVATION
+          </span>
         </div>
       </div>
-    ) : (
-      <div className="min-h-screen bg-slate-50">
-      
-      {/* Upper Navigation Row with dynamic triggers */}
-      <Sidebar 
-        activeTab={activeTab} 
-        setActiveTab={setActiveTab} 
-        language={language} 
+
+      <UniversalQRVerifierModal
+        isOpen={universalVerifierOpen}
+        onClose={() => setUniversalVerifierOpen(false)}
+        allProducts={products}
+        allInvoices={db.getInvoices()}
+      />
+    </div>
+  ) : (
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col md:flex-row">
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={handleSelectTab}
+        language="EN"
         setLanguage={setLanguage}
         theme={theme}
         setTheme={setTheme}
@@ -1494,62 +1922,232 @@ export default function App() {
         branches={branches}
         isCollapsed={sidebarCollapsed}
         setIsCollapsed={setSidebarCollapsed}
+        activeLicense={activeLicense}
+        onOpenSubscription={() => {
+          setLockedFeaturePrompt(null);
+          setSubscriptionModalOpen(true);
+        }}
+        onLockedFeatureClick={(featureName, reqTier) => {
+          setLockedFeaturePrompt({ name: featureName, tier: reqTier });
+          setSubscriptionModalOpen(true);
+        }}
       />
 
-      {/* Main Core Router container - Sidebar offset layout */}
-      <main className={`transition-all duration-300 pt-16 md:pt-6 p-4 md:p-6 lg:p-8 animate-fade-in ${
-        sidebarCollapsed ? 'md:pl-16' : 'md:pl-64'
-      }`}>
-        <div className="w-full max-w-7xl mx-auto space-y-6">
-          {/* Lightweight Modern Breadcrumb Navigation */}
-          <nav className="flex items-center justify-between text-xs font-medium text-slate-500 pb-1 border-b border-slate-200/80">
-            <div className="flex items-center gap-1.5 overflow-hidden">
-              <button 
-                onClick={() => setActiveTab('dashboard')} 
-                className="flex items-center gap-1 hover:text-blue-600 transition-colors cursor-pointer text-slate-700 font-bold shrink-0"
-                title={language === 'SW' ? 'Rudi Kwenye Mwanzo' : 'Return to Dashboard'}
+      {/* Main Workspace Container */}
+      <main className="flex-1 min-w-0 transition-all duration-200 pt-16 md:pt-6 px-4 md:px-6 lg:px-8 pb-10 animate-fade-in">
+        <div className="w-full max-w-7xl mx-auto space-y-5">
+          {/* Top Workspace Header & Breadcrumb Navigation */}
+          <header className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5">
+            <div className="flex items-center gap-2 overflow-hidden text-xs">
+              <button
+                onClick={() => setActiveTab('dashboard')}
+                className="flex items-center gap-1.5 hover:text-blue-600 transition-colors cursor-pointer text-slate-700 font-bold shrink-0"
+                title="Return to Dashboard"
               >
-                <Home className="h-3.5 w-3.5 text-blue-600" />
-                <span>DUKA OS</span>
+                <Home className="h-3.5 w-3.5 text-slate-600" />
+                <span>{profile?.name || 'Duka OS'}</span>
               </button>
-              <ChevronRight className="h-3.5 w-3.5 text-slate-350 shrink-0" />
-              <span className="text-slate-400 truncate">{currentBreadcrumb.category}</span>
-              <ChevronRight className="h-3.5 w-3.5 text-slate-350 shrink-0" />
-              <span className="font-extrabold text-slate-900 bg-white px-2.5 py-0.5 rounded-md border border-slate-200 text-[11px] shadow-2xs shrink-0">
+              <ChevronRight className="h-3.5 w-3.5 text-slate-300 shrink-0" />
+              <span className="text-slate-500 truncate hidden sm:inline">{currentBreadcrumb.category}</span>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-300 shrink-0 hidden sm:inline" />
+              <span className="font-semibold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200/80 text-xs shrink-0">
                 {currentBreadcrumb.label}
               </span>
             </div>
 
-            {/* Quick QR Studio Tool Trigger */}
+            {/* Right Workspace Context & Quick Tools */}
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => openQRGenerator()}
-                className="px-2.5 py-1 rounded-md bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-700 hover:text-blue-700 text-[11px] font-bold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
-                title={language === 'SW' ? 'Kizalisha QR Code: Tengeneza na chapa lebo za bidhaa na ankara' : 'QR Code Studio: Generate and print labels for products & invoices'}
+                onClick={() => {
+                  setLockedFeaturePrompt(null);
+                  setSubscriptionModalOpen(true);
+                }}
+                className={`px-2.5 py-1 rounded-md border text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  TIER_CONFIGS[activeLicense.tier].badgeColor
+                }`}
+                title="Manage Subscription Package, Enter Activation Code, or Generate Client Keys"
               >
-                <QrCode className="h-3.5 w-3.5 text-blue-600" />
-                <span className="hidden sm:inline">{language === 'SW' ? 'Kizalisha QR' : 'QR Studio'}</span>
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>{activeLicense.tier} Plan</span>
+                {activeLicense.expiresAt !== 'LIFETIME' && (
+                  <span className="hidden xl:inline text-[10px] opacity-80 font-mono">
+                    ({Math.max(0, getLicenseDaysRemaining(activeLicense))}d)
+                  </span>
+                )}
+              </button>
+
+              <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
+                <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                <span>{activeBranchName}</span>
+              </div>
+
+              <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
+                <ShieldCheck className="h-3.5 w-3.5 text-slate-400" />
+                <span>{currentUser.role}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCommandPaletteOpen(true)}
+                className="px-2.5 py-1 rounded-md bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 hover:text-slate-900 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Open Command Search (Ctrl+K)"
+              >
+                <Search className="h-3.5 w-3.5 text-slate-500" />
+                <span className="hidden sm:inline">Search</span>
+                <kbd className="hidden md:inline text-[10px] font-mono bg-white px-1.5 py-0.2 rounded border border-slate-200 text-slate-500">
+                  ⌘K
+                </kbd>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setUniversalVerifierOpen(true)}
+                className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                title="Verify any POS Receipt, Invoice, Quotation, or Product QR Code"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-white" />
+                <span>Verify QR</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!TIER_CONFIGS[activeLicense.tier].allowQRStudio) {
+                    openSubscriptionUpgrade('QR Code & Shelf Label Studio', 'Professional');
+                    return;
+                  }
+                  openQRGenerator();
+                }}
+                className="px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                title="QR Code Studio: Generate and print labels for products & invoices"
+              >
+                <QrCode className="h-3.5 w-3.5 text-slate-700" />
+                <span className="hidden sm:inline">QR Studio</span>
+                {!TIER_CONFIGS[activeLicense.tier].allowQRStudio && (
+                  <span className="px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">PRO</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowTour(true)}
+                className="px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                title="Open Interactive Workspace Tour"
+              >
+                <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
+                <span className="hidden sm:inline">Tour</span>
               </button>
             </div>
-          </nav>
+          </header>
+
+          {/* Subscription Expiry Reminder & 1-Click WhatsApp Auto-Renew Banner */}
+          {(() => {
+            const daysLeft = getLicenseDaysRemaining(activeLicense);
+            const shouldWarn =
+              !expiryBannerDismissed &&
+              activeLicense.expiresAt !== 'LIFETIME' &&
+              (daysLeft <= 7 || Boolean(activeLicense.isTrial));
+            if (!shouldWarn) return null;
+            const isUrgent = daysLeft <= 5;
+            return (
+              <div
+                className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-fade-in ${
+                  isUrgent
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : 'bg-blue-50/80 border-blue-200 text-slate-800'
+                }`}
+              >
+                <div className="flex items-start sm:items-center gap-2.5">
+                  <AlertTriangle
+                    className={`h-4 w-4 shrink-0 mt-0.5 sm:mt-0 ${
+                      isUrgent ? 'text-amber-600' : 'text-blue-600'
+                    }`}
+                  />
+                  <div>
+                    <span className="font-bold">
+                      {daysLeft <= 0
+                        ? `Subscription Expired (${activeLicense.expiresAt}): `
+                        : activeLicense.isTrial
+                        ? `Trial Package Notice (${daysLeft} day${daysLeft === 1 ? '' : 's'} remaining): `
+                        : `Subscription Renewal Reminder (${daysLeft} day${daysLeft === 1 ? '' : 's'} left): `}
+                    </span>
+                    <span>
+                      Your <strong>{activeLicense.tier} Plan</strong> expires on{' '}
+                      <strong>{activeLicense.expiresAt}</strong>. Request your renewal or upgrade activation key from{' '}
+                      <strong>DEV TEK INNOVATION</strong> to ensure uninterrupted operations.
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <a
+                    href={buildDevTekRenewalWhatsAppUrl(activeLicense, profile?.name, activeLicense.tier)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap"
+                  >
+                    <span>Renew on WhatsApp (+255620617098)</span>
+                  </a>
+                  <a
+                    href={buildDevTekRenewalMailtoUrl(activeLicense, profile?.name, activeLicense.tier)}
+                    className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold text-[11px] transition-colors whitespace-nowrap"
+                  >
+                    Email Request
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLockedFeaturePrompt(null);
+                      setSubscriptionModalOpen(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    Enter Key
+                  </button>
+                  {daysLeft > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setExpiryBannerDismissed(true)}
+                      className="px-2 py-1 text-slate-400 hover:text-slate-700 font-bold text-xs cursor-pointer"
+                      title="Dismiss reminder for this session"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {renderTabContent()}
+
+          {/* Persistent Enterprise Workspace Footer */}
+          <footer className="pt-6 pb-2 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-slate-700">{profile?.name || 'Duka OS Enterprise Suite'}</span>
+              <span className="text-slate-300">•</span>
+              <span>All business operations & audit trails active</span>
+            </div>
+            <div className="text-[11px] font-semibold tracking-wider uppercase text-slate-500">
+              Powered by <span className="text-slate-900 font-bold">DEV TEK INNOVATION</span>
+            </div>
+          </footer>
         </div>
       </main>
 
-      {/* Global interactive Print Preview and Diagnostics Console Modal */}
-      <PrintPreviewModal language={language} theme={theme} />
+      {/* Global Print Preview Modal */}
+      <PrintPreviewModal language="EN" theme={theme} />
 
-      {/* Guided Tour Modal overlay for first login or user replay on demand */}
-      <GuidedTour 
-        show={showTour} 
-        onClose={() => setShowTour(false)} 
-        setActiveTab={setActiveTab} 
-        language={language} 
+      {/* Guided Tour Modal (Opened on user request) */}
+      <GuidedTour
+        show={showTour}
+        onClose={() => setShowTour(false)}
+        setActiveTab={handleSelectTab}
+        language="EN"
       />
 
-      {/* Toast Alert System for low stock items below reorder warning limits */}
+      {/* Low Stock Reorder Alert Toast */}
       <ReorderToast
         show={showReorderToast}
         onClose={() => {
@@ -1559,17 +2157,17 @@ export default function App() {
         }}
         lowStockProducts={lowStockProducts}
         currentBranch={currentBranch}
-        language={language}
-        onNavigateToInventory={() => setActiveTab('inventory')}
+        language="EN"
+        onNavigateToInventory={() => handleSelectTab('inventory')}
       />
 
-      {/* Global Hidden Keyboard Command Palette Triggered via Cmd/Ctrl + K */}
-      <CommandPalette 
+      {/* Keyboard Command Palette (Cmd/Ctrl + K) */}
+      <CommandPalette
         isOpen={commandPaletteOpen}
         setIsOpen={setCommandPaletteOpen}
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        language={language}
+        setActiveTab={handleSelectTab}
+        language="EN"
         setLanguage={setLanguage}
         theme={theme}
         setTheme={setTheme}
@@ -1578,17 +2176,40 @@ export default function App() {
         currentUser={currentUser}
       />
 
-      {/* PWA Floating Install Prompt for Mobile (Android / iOS) and Desktop */}
-      <PWAInstallPrompt language={language} />
+      {/* Non-intrusive PWA Install Helper */}
+      <PWAInstallPrompt language="EN" />
 
-      {/* Global Interactive QR Code & Label Studio Modal */}
+      {/* Global QR Code & Label Studio Modal */}
       <QRCodeGeneratorModal
-        language={language}
+        language="EN"
         allProducts={products}
         allInvoices={db.getInvoices()}
         currentBranch={currentBranch}
       />
 
-    </div>)
+      {/* Universal Public & Workspace QR Receipt, Invoice & Product Verifier */}
+      <UniversalQRVerifierModal
+        isOpen={universalVerifierOpen}
+        onClose={() => setUniversalVerifierOpen(false)}
+        allProducts={products}
+        allInvoices={db.getInvoices()}
+      />
+
+      {/* Subscription Packages, Offline Activation Code Gate & DEV TEK Master Generator */}
+      <SubscriptionModal
+        isOpen={subscriptionModalOpen}
+        onClose={() => {
+          setSubscriptionModalOpen(false);
+          setLockedFeaturePrompt(null);
+        }}
+        activeLicense={activeLicense}
+        onLicenseChange={newLic => {
+          setActiveLicense(newLic);
+          setLockedFeaturePrompt(null);
+        }}
+        lockedFeatureName={lockedFeaturePrompt?.name || null}
+        requiredTier={lockedFeaturePrompt?.tier || null}
+      />
+    </div>
   );
 }

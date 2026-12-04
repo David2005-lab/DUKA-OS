@@ -4,24 +4,20 @@
  */
 
 import React, { useState, useRef } from 'react';
-import { 
-  UploadCloud, 
-  FileSpreadsheet, 
-  Image as ImageIcon, 
-  CheckCircle2, 
-  AlertCircle, 
-  Plus, 
-  Trash2, 
-  FileCode, 
-  RefreshCw,
-  Terminal,
-  FileCheck
+import {
+  UploadCloud,
+  FileSpreadsheet,
+  Image as ImageIcon,
+  Trash2,
+  FileCode,
+  FileCheck,
+  CheckCircle2
 } from 'lucide-react';
 import { db } from '../db';
 import { Product, LanguageCode } from '../types';
 
 interface QuickUploadHubProps {
-  language: LanguageCode;
+  language?: LanguageCode;
   userEmail: string;
   currentBranch: string;
   onRefreshData: () => void;
@@ -29,11 +25,10 @@ interface QuickUploadHubProps {
 
 type Mode = 'logo' | 'excel' | 'product_pic';
 
-export default function QuickUploadHub({ 
-  language, 
-  userEmail, 
-  currentBranch, 
-  onRefreshData 
+export default function QuickUploadHub({
+  userEmail,
+  currentBranch,
+  onRefreshData
 }: QuickUploadHubProps) {
   const [activeMode, setActiveMode] = useState<Mode>('logo');
   const [isDragging, setIsDragging] = useState(false);
@@ -44,24 +39,23 @@ export default function QuickUploadHub({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const addLog = (msg: string) => {
-    const timestamp = new Date().toLocaleTimeString();
-    setLogs((prev) => [`[${timestamp}] ${msg}`, ...prev.slice(0, 7)]);
+    const timestamp = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setLogs(prev => [`[${timestamp}] ${msg}`, ...prev.slice(0, 6)]);
   };
 
-  // Process File upload action (reusable for drag & drop or manual file selection)
   const processUploadedFile = (file: File) => {
     if (!file) return;
     setFileName(file.name);
-    addLog(`FAIL_LOADED: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
+    addLog(`Selected file: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
 
-    // MODE 1: company active branding logo
+    // MODE 1: Business Logo
     if (activeMode === 'logo') {
       if (!file.type.startsWith('image/')) {
-        addLog(`ERROR: Invalid file type! Logo must be an image.`);
+        addLog('Error: Logo must be a valid image file (PNG, JPG, or SVG).');
         return;
       }
       if (file.size > 1.5 * 1024 * 1024) {
-        addLog(`ERROR: Image too large! Max file size: 1.5MB`);
+        addLog('Error: Image exceeds the 1.5 MB maximum file size.');
         return;
       }
 
@@ -69,32 +63,30 @@ export default function QuickUploadHub({
       reader.onloadend = () => {
         const base64 = reader.result as string;
         setFilePreview(base64);
-        
+
         try {
-          // Retrieve current client profile structure and save
           const profile = db.getProfile();
           profile.logoUrl = base64;
           db.saveProfile(profile, userEmail);
-          
-          addLog(`LEDGER_COMMIT: Logo Base64 stored in company schema successfully.`);
-          addLog(`SYSTEM_REFRESH: Global logo headers updated in all nodes.`);
+
+          addLog('Success: Business logo updated across workspace headers and documents.');
           onRefreshData();
         } catch (err) {
-          addLog(`ERROR: Database sync failed during write cycle.`);
+          addLog('Error: Unable to save logo to local storage.');
         }
       };
       reader.readAsDataURL(file);
-    } 
+    }
 
-    // MODE 2: inventory Excel / CSV / JSON spreadsheets
+    // MODE 2: Inventory CSV / JSON Spreadsheet
     else if (activeMode === 'excel') {
       if (!file.name.endsWith('.csv') && !file.name.endsWith('.json') && !file.name.endsWith('.txt')) {
-        addLog(`ERROR: Invalid spreadsheet format! Drag .csv, .json or text sheets.`);
+        addLog('Error: Please upload a .csv or .json inventory file.');
         return;
       }
 
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = e => {
         const text = e.target?.result as string;
         try {
           if (file.name.endsWith('.json')) {
@@ -105,13 +97,13 @@ export default function QuickUploadHub({
                 if (item.name) {
                   const newProd: Product = {
                     id: `import-${Date.now()}-${idx}`,
-                    name: item.name || 'Imported SKU product',
-                    description: item.description || 'Auto-imported SKU via file uploader',
+                    name: item.name || 'Imported Product',
+                    description: item.description || 'Imported via Quick Data Import',
                     sku: item.sku || `SKU-${Math.floor(1000 + Math.random() * 9000)}`,
                     barcode: item.barcode || `${Math.floor(100000000000 + Math.random() * 900000000000)}`,
                     qrCode: '',
                     category: item.category || 'General',
-                    brand: item.brand || 'Unspecified',
+                    brand: item.brand || 'General',
                     supplierId: item.supplierId || '',
                     manufacturer: item.manufacturer || '',
                     serialNumber: item.serialNumber || '',
@@ -125,7 +117,7 @@ export default function QuickUploadHub({
                     quantity: Number(item.quantity) || 20,
                     branchStock: { [currentBranch]: Number(item.quantity) || 20 },
                     variants: [],
-                    unit: item.unit || 'Units',
+                    unit: item.unit || 'pcs',
                     images: [],
                     videos: []
                   };
@@ -134,24 +126,23 @@ export default function QuickUploadHub({
                 }
               });
               setImportCount(loaded);
-              addLog(`DB_SUCCESS: Parsed & committed ${loaded} active products from JSON.`);
+              addLog(`Success: Imported ${loaded} products from JSON file.`);
             } else {
-              addLog(`ERROR: JSON file must contain an array of inventory items!`);
+              addLog('Error: JSON file must contain an array of product records.');
             }
-          } 
-          // Standard CSV parser channel
-          else {
+          } else {
             const lines = text.split('\n');
             let loaded = 0;
-            // Skip the header
             for (let i = 1; i < lines.length; i++) {
               const line = lines[i].trim();
               if (line) {
                 const cols = line.split(',');
                 if (cols[0]) {
                   const cleanedName = cols[0].replace(/"/g, '').trim();
-                  const cleanedSku = (cols[1] || '').replace(/"/g, '').trim() || `SKU-${Math.floor(1000 + Math.random() * 9000)}`;
-                  const cleanedBarcode = (cols[2] || '').replace(/"/g, '').trim() || `BC-${Math.floor(10000 + Math.random() * 90000)}`;
+                  const cleanedSku =
+                    (cols[1] || '').replace(/"/g, '').trim() || `SKU-${Math.floor(1000 + Math.random() * 9000)}`;
+                  const cleanedBarcode =
+                    (cols[2] || '').replace(/"/g, '').trim() || `BC-${Math.floor(10000 + Math.random() * 90000)}`;
                   const cleanedCategory = (cols[3] || '').replace(/"/g, '').trim() || 'General';
                   const costPrice = Number(cols[4]) || 4000;
                   const sellingPrice = Number(cols[5]) || 6500;
@@ -160,12 +151,12 @@ export default function QuickUploadHub({
                   const newProd: Product = {
                     id: `csv-${Date.now()}-${i}`,
                     name: cleanedName,
-                    description: 'Semi-structured SKU parsed from CSV',
+                    description: 'Imported from CSV spreadsheet',
                     sku: cleanedSku,
                     barcode: cleanedBarcode,
                     qrCode: '',
                     category: cleanedCategory,
-                    brand: 'Local CSV Brand',
+                    brand: 'Standard',
                     supplierId: '',
                     manufacturer: '',
                     serialNumber: '',
@@ -179,7 +170,7 @@ export default function QuickUploadHub({
                     quantity,
                     branchStock: { [currentBranch]: quantity },
                     variants: [],
-                    unit: 'Pcs',
+                    unit: 'pcs',
                     images: [],
                     videos: []
                   };
@@ -189,45 +180,43 @@ export default function QuickUploadHub({
               }
             }
             setImportCount(loaded);
-            addLog(`DB_SUCCESS: Extracted ${loaded} dynamic SKU records cleanly from CSV.`);
+            addLog(`Success: Imported ${loaded} product records from CSV.`);
           }
-          db.logAudit('CREATE', 'DatabaseImport', `Imported ${file.name} inventory data through dashboard Drag-and-Drop`, userEmail);
+          db.logAudit('CREATE', 'DatabaseImport', `Imported ${file.name} inventory data`, userEmail);
           onRefreshData();
         } catch (err) {
-          addLog(`ERROR: Failed parsing structured records. Check tabular format.`);
+          addLog('Error: Could not parse file. Please verify the CSV/JSON column format.');
         }
       };
       reader.readAsText(file);
     }
 
-    // MODE 3: Product catalog photos
+    // MODE 3: Product Photo
     else if (activeMode === 'product_pic') {
       if (!file.type.startsWith('image/')) {
-        addLog(`ERROR: Invalid file type! Product preview must be an image.`);
+        addLog('Error: Product photo must be an image file.');
         return;
       }
       const reader = new FileReader();
       reader.onloadend = () => {
         const base64 = reader.result as string;
         setFilePreview(base64);
-        
-        // Find a random raw product to apply this mockup image for preview
+
         const products = db.getProducts();
         if (products.length > 0) {
           const target = products[0];
           target.images = [base64];
           db.saveProducts(products);
-          addLog(`DB_UPDATE: Set active showcase image for item [${target.name}]`);
+          addLog(`Success: Attached product photo to "${target.name}".`);
           onRefreshData();
         } else {
-          addLog(`LEDGER_SIM: Saved base64 product asset. Register items first.`);
+          addLog('Saved image preview. Add a product in Inventory first to attach photos.');
         }
       };
       reader.readAsDataURL(file);
     }
   };
 
-  // Drag handles
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(true);
@@ -240,7 +229,7 @@ export default function QuickUploadHub({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    
+
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const file = e.dataTransfer.files[0];
       processUploadedFile(file);
@@ -258,210 +247,208 @@ export default function QuickUploadHub({
     setFilePreview(null);
     setFileName(null);
     setImportCount(0);
-    addLog(`STATE_CLEARED: Cleared file buffers.`);
   };
 
-  // Demo file generator download for quick evaluation
   const downloadSampleCSV = () => {
     let csvContent = 'data:text/csv;charset=utf-8,';
     csvContent += 'Product Name,SKU,Barcode,Category,Cost Price,Selling Price,InStock\n';
-    csvContent += '"Dar es Salaam Pembe Flour 10kg","DF-10KG","600980001","Flours",14000,18500,22\n';
-    csvContent += '"Kili Pure Spring Water 1.5L","KL-WATER-1.5","600980002","Beverages",800,1200,150\n';
-    csvContent += '"Super Mo Safi Soap 200g","SM-SOAP-200","600980003","Hygiene",1200,1800,45\n';
-    
+    csvContent += '"Premium Wheat Flour 10kg","WF-10KG","600980001","Groceries",14000,18500,22\n';
+    csvContent += '"Pure Mineral Water 1.5L","MW-15L","600980002","Beverages",800,1200,150\n';
+    csvContent += '"All-Purpose Bar Soap 200g","BS-200G","600980003","Household",1200,1800,45\n';
+
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', 'DukaOS_Inventory_Sample.csv');
+    link.setAttribute('download', 'DukaOS_Inventory_Template.csv');
     document.body.appendChild(link);
     link.click();
-    addLog(`GENERATOR: Sent DukaOS_Inventory_Sample.csv to operator.`);
+    document.body.removeChild(link);
+    addLog('Downloaded sample CSV template (DukaOS_Inventory_Template.csv).');
   };
 
   return (
-    <div className="bg-white dark:bg-slate-950 p-5 rounded-xl border border-slate-205 dark:border-slate-800 space-y-4 shadow-sm text-xs">
-      
-      {/* Title block */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-2.5 gap-2 border-slate-100 dark:border-slate-850">
-        <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest flex items-center gap-1.5 matches-font">
-          <UploadCloud className="h-4 w-4 text-indigo-600" />
-          <span>
-            {language === 'SW' ? 'Eneo la Kupakia Faili na Risiti' : 'Interactive Document & Resource Upload Hub'}
-          </span>
-        </span>
-        <span className="text-[9px] font-mono text-emerald-600 dark:text-emerald-450 bg-emerald-50 dark:bg-emerald-950/20 px-2 py-0.5 rounded border border-emerald-100/30">
-          {language === 'SW' ? 'Vipakiaji vya Base64 Imara' : 'High Speed Binary Nodes'}
-        </span>
+    <div className="widget-card p-6 space-y-4 text-xs">
+      {/* Header */}
+      <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+        <div>
+          <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+            <UploadCloud className="h-4 w-4 text-blue-600" />
+            <span>Quick Data & Asset Import</span>
+          </h2>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Upload your business logo, bulk inventory CSV, or product images
+          </p>
+        </div>
       </div>
 
-      {/* Mode selectors */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-50 dark:bg-slate-900 rounded-lg">
+      {/* Mode Selector Tabs */}
+      <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg">
         <button
           type="button"
-          onClick={() => { setActiveMode('logo'); clearCurrentFileState(); }}
-          className={`py-2 rounded-md font-bold px-1 transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer text-[10px] ${
+          onClick={() => {
+            setActiveMode('logo');
+            clearCurrentFileState();
+          }}
+          className={`py-1.5 rounded-md font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
             activeMode === 'logo'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
-          }`}
-        >
-          <svg className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-          <span className="truncate">{language === 'SW' ? 'Nembo yetu' : 'Brand Logo'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setActiveMode('excel'); clearCurrentFileState(); }}
-          className={`py-2 rounded-md font-bold px-1 transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer text-[10px] ${
-            activeMode === 'excel'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
-          }`}
-        >
-          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{language === 'SW' ? 'Stoki/Excel' : 'CSV Spreadsheet'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setActiveMode('product_pic'); clearCurrentFileState(); }}
-          className={`py-2 rounded-md font-bold px-1 transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer text-[10px] ${
-            activeMode === 'product_pic'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
+              ? 'bg-white text-slate-900 shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{language === 'SW' ? 'Bidhaa/Picha' : 'Product Photo'}</span>
+          <span className="truncate">Brand Logo</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveMode('excel');
+            clearCurrentFileState();
+          }}
+          className={`py-1.5 rounded-md font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
+            activeMode === 'excel'
+              ? 'bg-white text-slate-900 shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Inventory CSV</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveMode('product_pic');
+            clearCurrentFileState();
+          }}
+          className={`py-1.5 rounded-md font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
+            activeMode === 'product_pic'
+              ? 'bg-white text-slate-900 shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Product Photo</span>
         </button>
       </div>
 
-      {/* Main Drag-and-Drop Area Box */}
+      {/* Drag-and-Drop Zone */}
       <div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
         className={`h-36 rounded-xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center cursor-pointer transition-all ${
-          isDragging 
-            ? 'border-indigo-600 bg-indigo-50/10 scale-[1.01]' 
-            : 'border-slate-250 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 hover:border-indigo-400 hover:bg-slate-100/30'
+          isDragging
+            ? 'border-blue-600 bg-blue-50/60 scale-[1.01]'
+            : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 hover:bg-slate-100/50'
         }`}
       >
-        <input 
+        <input
           type="file"
           ref={fileInputRef}
           onChange={handleFileChange}
-          accept={
-            activeMode === 'logo' || activeMode === 'product_pic' 
-              ? "image/*" 
-              : ".csv,.json,.txt"
-          }
+          accept={activeMode === 'logo' || activeMode === 'product_pic' ? 'image/*' : '.csv,.json,.txt'}
           className="hidden"
         />
 
         {filePreview && (activeMode === 'logo' || activeMode === 'product_pic') ? (
-          <div className="relative h-20 w-20 rounded-lg border bg-white dark:bg-slate-950 p-1 group flex items-center justify-center">
-            <img src={filePreview} className="h-full w-full object-contain rounded" alt="Preview File" referrerPolicy="no-referrer" />
-            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded">
-              <Trash2 
-                className="h-5 w-5 text-red-400 hover:text-red-500" 
-                onClick={(e) => { e.stopPropagation(); clearCurrentFileState(); }}
+          <div className="relative h-20 w-20 rounded-lg border border-slate-200 bg-white p-1 group flex items-center justify-center">
+            <img
+              src={filePreview}
+              className="h-full w-full object-contain rounded"
+              alt="Uploaded File Preview"
+              referrerPolicy="no-referrer"
+            />
+            <div className="absolute inset-0 bg-slate-900/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded">
+              <Trash2
+                className="h-5 w-5 text-white hover:text-rose-300"
+                onClick={e => {
+                  e.stopPropagation();
+                  clearCurrentFileState();
+                }}
               />
             </div>
           </div>
         ) : fileName && activeMode === 'excel' ? (
           <div className="space-y-1.5 flex flex-col items-center">
-            <div className="h-10 w-10 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center">
-              <FileCheck className="h-5 w-5 animate-bounce" />
+            <div className="h-10 w-10 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center border border-emerald-200">
+              <FileCheck className="h-5 w-5" />
             </div>
             <div>
-              <strong className="text-[11px] text-slate-850 dark:text-slate-100 block max-w-[250px] truncate">{fileName}</strong>
+              <strong className="text-xs text-slate-900 block max-w-[250px] truncate">{fileName}</strong>
               {importCount > 0 && (
-                <span className="text-[9px] text-emerald-600 font-extrabold block">
-                  {language === 'SW' ? `Imepokelewa na kusajili bidhaa ${importCount}!` : `Parsed & registered ${importCount} items successfully!`}
+                <span className="text-[11px] text-emerald-700 font-semibold block">
+                  Imported {importCount} products into inventory
                 </span>
               )}
             </div>
           </div>
         ) : (
           <div className="space-y-2">
-            <div className="mx-auto h-9 w-9 text-slate-400 bg-white dark:bg-slate-950 rounded-lg border flex items-center justify-center shadow-xs">
+            <div className="mx-auto h-9 w-9 text-slate-500 bg-white rounded-lg border border-slate-200 flex items-center justify-center">
               <UploadCloud className="h-5 w-5" />
             </div>
             <div>
-              <strong className="text-[11px] block text-slate-700 dark:text-slate-200">
-                {language === 'SW' 
-                  ? 'Kokota na uondoshe faili hapa au bofya kuchagua' 
-                  : 'Drag & Drop your file here, or click to browse'}
+              <strong className="text-xs font-semibold block text-slate-800">
+                Drag and drop a file here, or click to browse
               </strong>
-              <span className="text-[9px] text-slate-400 block mt-0.5">
-                {activeMode === 'logo' 
-                  ? (language === 'SW' ? 'JPG, PNG au SVG - Nembo ya kampuni' : 'JPG, PNG, JPEG, SVG for company brand (Max 1.5MB)')
+              <span className="text-[11px] text-slate-500 block mt-0.5">
+                {activeMode === 'logo'
+                  ? 'PNG, JPG, or SVG for your business logo (max 1.5 MB)'
                   : activeMode === 'excel'
-                    ? (language === 'SW' ? 'Mtumia faili la .csv au .json kupakia stoki' : 'Upload tabular .csv or structured .json inventory records')
-                    : (language === 'SW' ? 'Picha ya bidhaa ili kusasisha maonyesho' : 'Showcase photos for current inventory items')
-                }
+                    ? 'Upload a .csv or .json inventory spreadsheet'
+                    : 'Upload a product showcase image (PNG or JPG)'}
               </span>
             </div>
           </div>
         )}
       </div>
 
-      {/* Auxiliary actions/guides */}
+      {/* Template helper when CSV mode is active */}
       {activeMode === 'excel' && (
-        <div className="flex justify-between items-center bg-indigo-50/50 dark:bg-indigo-950/20 p-2.5 rounded-lg border border-indigo-100/30">
-          <div className="flex items-center gap-1.5 text-[9px] text-indigo-700 dark:text-indigo-400 font-bold">
-            <FileCode className="h-4 w-4 shrink-0" />
-            <span>
-              {language === 'SW' ? 'Je, huna faili la mfano wa CSV/Excel?' : 'Want a pre-formatted template sheet?'}
-            </span>
+        <div className="flex justify-between items-center bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-700 font-medium">
+            <FileCode className="h-4 w-4 text-blue-600 shrink-0" />
+            <span>Need a pre-formatted inventory CSV template?</span>
           </div>
           <button
             type="button"
             onClick={downloadSampleCSV}
-            className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-extrabold text-[8.5px] uppercase tracking-wide cursor-pointer"
+            className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-md font-semibold text-[11px] cursor-pointer transition-colors whitespace-nowrap"
           >
-            {language === 'SW' ? 'Pakua Mfano' : 'Get CSV sample'}
+            Download Template
           </button>
         </div>
       )}
 
-      {/* Live terminal scroll feed for interactive system feedback */}
-      <div className="bg-slate-950 text-slate-400 p-2.5 rounded-lg font-mono text-[8.5px] border border-slate-850 space-y-1.5 focus-within:ring-1 focus-within:ring-indigo-500/50">
-        <div className="flex justify-between items-center text-slate-500 border-b border-slate-900 pb-1">
-          <span className="flex items-center gap-1">
-            <Terminal className="h-3 w-3 text-emerald-500" />
-            <span>DUKA_OS_UPLOAD_DEBUGLOGS</span>
-          </span>
-          <span className="text-[7.5px] uppercase tracking-widest font-black text-emerald-700">online</span>
-        </div>
-        <div className="space-y-0.5 max-h-[80px] overflow-y-auto scrollbar-thin">
-          {logs.length === 0 ? (
-            <span className="text-slate-550 block italic py-0.5">
-              {language === 'SW' ? 'Logi za barubaru zitaonekana hapa ukivuta faili...' : 'Ready for binary streams... Drag files to trigger ledger commits'}
+      {/* Clean Import Activity Status */}
+      {logs.length > 0 && (
+        <div className="bg-slate-50 text-slate-600 p-3 rounded-lg text-[11px] border border-slate-200 space-y-1">
+          <div className="flex justify-between items-center text-slate-500 font-semibold border-b border-slate-200/70 pb-1">
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Import Activity</span>
             </span>
-          ) : (
-            logs.map((log, idx) => (
-              <div 
-                key={idx} 
-                className={`truncate block leading-tight ${
-                  log.includes('SUCCESS') || log.includes('COMMIT') 
-                    ? 'text-emerald-400' 
-                    : log.includes('ERROR') 
-                      ? 'text-rose-450 text-red-400 font-bold' 
-                      : 'text-slate-400'
+          </div>
+          <div className="space-y-0.5 max-h-[64px] overflow-y-auto custom-scrollbar font-mono">
+            {logs.map((log, idx) => (
+              <div
+                key={idx}
+                className={`truncate block leading-snug ${
+                  log.includes('Success')
+                    ? 'text-emerald-700 font-medium'
+                    : log.includes('Error')
+                      ? 'text-rose-600 font-medium'
+                      : 'text-slate-600'
                 }`}
               >
                 {log}
               </div>
-            ))
-          )}
+            ))}
+          </div>
         </div>
-      </div>
-
+      )}
     </div>
   );
 }

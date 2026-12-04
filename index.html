@@ -1,52 +1,73 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-    <title>DUKA OS | Smart Business ERP & POS System (Dev Tek Innovation)</title>
-
-    <!-- Primary SEO Meta Tags -->
-    <meta name="title" content="DUKA OS | Smart Business ERP & POS System (Dev Tek Innovation)" />
-    <meta name="description" content="DUKA OS is a high-density, enterprise-grade ERP & POS management suite powered by Dev Tek Innovation. Streamline Point of Sale, Inventory control, General Ledger Accounting, and CRM in real time." />
-    <meta name="keywords" content="DUKA OS, Dev Tek Innovation, POS system, ERP Tanzania, Retail POS, Ledger Accounting, Stock Management, Business Management, Smart ERP, Inventory Control, CRM" />
-    <meta name="author" content="Dev Tek Innovation" />
-    <meta name="robots" content="index, follow" />
-
-    <!-- Canonical URL -->
-    <link rel="canonical" id="canonical-url" href="https://dukaos.devtek.co.tz/" />
     <script>
       (function() {
-        try {
-          var canonicalLink = document.getElementById('canonical-url');
-          if (canonicalLink && window.location.href) {
-            canonicalLink.setAttribute('href', window.location.origin + window.location.pathname);
-          }
-        } catch (e) {}
-
         // Helper to check if an error, event, or log message is related to WebSocket / HMR connections
         function isWebSocketError(val) {
-          if (!val) return false;
-          if (typeof val === 'string') {
-            var lower = val.toLowerCase();
-            return lower.indexOf('websocket') !== -1 ||
-                   lower.indexOf('failed to connect to websocket') !== -1 ||
-                   lower.indexOf('closed without opened') !== -1 ||
-                   lower.indexOf('vite:ws') !== -1;
-          }
-          if (typeof val === 'object') {
-            if (val.target && (
-              (typeof WebSocket !== 'undefined' && val.target instanceof WebSocket) ||
-              val.target.constructor?.name === 'WebSocket' ||
-              Object.prototype.toString.call(val.target) === '[object WebSocket]'
-            )) {
-              return true;
+          try {
+            if (!val) return false;
+            if (typeof val === 'string') {
+              var lower = val.toLowerCase();
+              return lower.indexOf('websocket') !== -1 ||
+                     lower.indexOf('failed to connect to websocket') !== -1 ||
+                     lower.indexOf('closed without opened') !== -1 ||
+                     lower.indexOf('[vite]') !== -1 ||
+                     lower.indexOf('vite:ws') !== -1;
             }
-            return isWebSocketError(val.message) ||
-                   isWebSocketError(val.reason) ||
-                   isWebSocketError(val.detail) ||
-                   isWebSocketError(val.error);
-          }
+            if (typeof val === 'object') {
+              if (val.target && (
+                (typeof WebSocket !== 'undefined' && val.target instanceof WebSocket) ||
+                (val.target.constructor && val.target.constructor.name === 'WebSocket') ||
+                Object.prototype.toString.call(val.target) === '[object WebSocket]'
+              )) {
+                return true;
+              }
+              return isWebSocketError(val.message) ||
+                     isWebSocketError(val.stack) ||
+                     isWebSocketError(val.reason) ||
+                     isWebSocketError(val.detail) ||
+                     isWebSocketError(val.error) ||
+                     isWebSocketError(String(val));
+            }
+          } catch (e) {}
           return false;
+        }
+
+        // 0. Intercept Vite HMR WebSocket creation so it never opens a failing socket in proxy/iframe environments
+        if (typeof window !== 'undefined' && typeof window.WebSocket === 'function') {
+          var OrigWebSocket = window.WebSocket;
+          var PatchedWebSocket = function(url, protocols) {
+            var isViteHmr =
+              (typeof protocols === 'string' && protocols.indexOf('vite') !== -1) ||
+              (Array.isArray(protocols) && protocols.join(',').indexOf('vite') !== -1);
+            if (isViteHmr) {
+              return {
+                url: url || '',
+                protocol: 'vite-hmr',
+                readyState: 1,
+                 bufferedAmount: 0,
+                extensions: '',
+                binaryType: 'blob',
+                onopen: null,
+                onerror: null,
+                onclose: null,
+                onmessage: null,
+                addEventListener: function() {},
+                removeEventListener: function() {},
+                dispatchEvent: function() { return true; },
+                send: function() {},
+                close: function() {}
+              };
+            }
+            return protocols !== undefined ? new OrigWebSocket(url, protocols) : new OrigWebSocket(url);
+          };
+          PatchedWebSocket.prototype = OrigWebSocket.prototype;
+          PatchedWebSocket.CONNECTING = OrigWebSocket.CONNECTING;
+          PatchedWebSocket.OPEN = OrigWebSocket.OPEN;
+          PatchedWebSocket.CLOSING = OrigWebSocket.CLOSING;
+          PatchedWebSocket.CLOSED = OrigWebSocket.CLOSED;
+          window.WebSocket = PatchedWebSocket;
         }
 
         // 1. Intercept unhandled promise rejections in capturing phase before they bubble up
@@ -87,26 +108,43 @@
           return false;
         };
 
-        // 4. Wrap console.error and console.warn to keep the console completely clean of HMR disconnect logs
-        var origConsoleError = console.error;
-        console.error = function() {
-          for (var i = 0; i < arguments.length; i++) {
-            if (isWebSocketError(arguments[i])) {
-              return;
-            }
+        // 4. Wrap console methods to keep the console completely clean of HMR disconnect logs
+        ['error', 'warn', 'log', 'info', 'debug'].forEach(function(method) {
+          var orig = console[method];
+          if (typeof orig === 'function') {
+            console[method] = function() {
+              for (var i = 0; i < arguments.length; i++) {
+                if (isWebSocketError(arguments[i])) {
+                  return;
+                }
+              }
+              return orig.apply(console, arguments);
+            };
           }
-          origConsoleError.apply(console, arguments);
-        };
+        });
+      })();
+    </script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+    <title>DUKA OS | Smart Business ERP & POS System (Dev Tek Innovation)</title>
 
-        var origConsoleWarn = console.warn;
-        console.warn = function() {
-          for (var i = 0; i < arguments.length; i++) {
-            if (isWebSocketError(arguments[i])) {
-              return;
-            }
+    <!-- Primary SEO Meta Tags -->
+    <meta name="title" content="DUKA OS | Smart Business ERP & POS System (Dev Tek Innovation)" />
+    <meta name="description" content="DUKA OS is a high-density, enterprise-grade ERP & POS management suite powered by Dev Tek Innovation. Streamline Point of Sale, Inventory control, General Ledger Accounting, and CRM in real time." />
+    <meta name="keywords" content="DUKA OS, Dev Tek Innovation, POS system, ERP Tanzania, Retail POS, Ledger Accounting, Stock Management, Business Management, Smart ERP, Inventory Control, CRM" />
+    <meta name="author" content="Dev Tek Innovation" />
+    <meta name="robots" content="index, follow" />
+
+    <!-- Canonical URL -->
+    <link rel="canonical" id="canonical-url" href="https://dukaos.devtek.co.tz/" />
+    <script>
+      (function() {
+        try {
+          var canonicalLink = document.getElementById('canonical-url');
+          if (canonicalLink && window.location.href) {
+            canonicalLink.setAttribute('href', window.location.origin + window.location.pathname);
           }
-          origConsoleWarn.apply(console, arguments);
-        };
+        } catch (e) {}
       })();
     </script>
 

@@ -348,7 +348,7 @@ export default function EcommerceStore({ language, currentBranch }: EcommerceSto
                       {language === 'SW' ? 'MAHALI NA MAWASILIANO YA DELIVERY' : 'Checkout Delivery Coordinates'}
                     </span>
                     <div>
-                      <label className="font-bold text-slate-400 block mb-1">Full Name (Jina Kamili) *</label>
+                      <label className="font-bold text-slate-400 block mb-1">Full Name *</label>
                       <div className="relative">
                         <User className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
                         <input

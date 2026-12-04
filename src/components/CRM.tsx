@@ -10,10 +10,11 @@ import {
   Trash2, 
   Award, 
   Coins, 
-  History, 
-  TrendingUp, 
   PhoneCall, 
-  UserSquare2 
+  MessageCircle,
+  CheckCircle2,
+  AlertCircle,
+  Wallet
 } from 'lucide-react';
 import { Customer, Invoice } from '../types';
 import { db } from '../db';
@@ -33,6 +34,10 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [crmSearch, setCrmSearch] = useState('');
+  const [debtFilter, setDebtFilter] = useState<'all' | 'debtors'>('all');
+  const [creditInputCustomerId, setCreditInputCustomerId] = useState<string | null>(null);
+  const [creditInputAmount, setCreditInputAmount] = useState('');
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   // Form states
   const [fullName, setFullName] = useState('');
@@ -46,6 +51,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [notes, setNotes] = useState('');
+  const [initialCredit, setInitialCredit] = useState('');
 
   const loadCRMData = () => {
     const custs = db.getCustomers();
@@ -69,7 +75,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
   const handleSubmitCustomer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName || !phone) {
-      alert('Full Name and Phone Number are required parameters!');
+      setStatusNotice('Full Name and Phone Number are required.');
       return;
     }
 
@@ -85,9 +91,9 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
       country,
       phone,
       email,
-      photoUrl: '', // simulated default avatar
-      loyaltyPoints: 100, // start with 100 registration loyalty points
-      creditBalance: 0,
+      photoUrl: '',
+      loyaltyPoints: 100,
+      creditBalance: Math.max(0, Number(initialCredit) || 0),
       notes
     };
 
@@ -104,41 +110,169 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
     setPhone('');
     setEmail('');
     setNotes('');
+    setInitialCredit('');
     setShowAddForm(false);
     
     loadCRMData();
-    alert(language === 'SW' ? 'Wasifu wa Mteja Umesajiliwa!' : 'Customer registered successfully with 100 registration royalty points!');
+    setStatusNotice(`Customer "${newCust.fullName}" registered with 100 loyalty points.`);
+    setTimeout(() => setStatusNotice(null), 4000);
   };
 
-  const getCustomerMetrics = (custId: string) => {
-    const custInvoices = invoices.filter((i) => i.customerId === custId && i.status === 'Paid');
-    const totalSpent = custInvoices.reduce((sum, i) => sum + i.grandTotal, 0);
-    const totalContracts = custInvoices.length;
-    return { totalSpent, totalContracts };
+  const getCustomerMetrics = (cust: Customer) => {
+    const matchingInvoices = invoices.filter(
+      (i) =>
+        i.customerId === cust.id ||
+        (i.customerDetails?.fullName &&
+          i.customerDetails.fullName.toLowerCase() === cust.fullName.toLowerCase())
+    );
+    const paidInvoices = matchingInvoices.filter((i) => i.status === 'Paid');
+    const unpaidInvoices = matchingInvoices.filter(
+      (i) =>
+        i.status !== 'Paid' &&
+        i.status !== 'Cancelled' &&
+        Math.max(0, (i.grandTotal || 0) - (i.amountPaid || 0)) > 0
+    );
+
+    const totalSpent = paidInvoices.reduce((sum, i) => sum + i.grandTotal, 0);
+    const totalContracts = paidInvoices.length;
+    const invoiceDebt = unpaidInvoices.reduce(
+      (sum, i) => sum + Math.max(0, (i.grandTotal || 0) - (i.amountPaid || 0)),
+      0
+    );
+    const directCredit = Math.max(0, Number(cust.creditBalance) || 0);
+    const outstandingDebt = invoiceDebt + directCredit;
+
+    return {
+      totalSpent,
+      totalContracts,
+      unpaidInvoices,
+      invoiceDebt,
+      directCredit,
+      outstandingDebt
+    };
   };
+
+  const formatWhatsAppPhone = (rawPhone: string) => {
+    const digits = rawPhone.replace(/\D/g, '');
+    if (digits.startsWith('0') && digits.length === 10) {
+      return `255${digits.slice(1)}`;
+    }
+    if (digits.length === 9) {
+      return `255${digits}`;
+    }
+    return digits || '255620617098';
+  };
+
+  const buildDebtReminderUrl = (cust: Customer) => {
+    const metrics = getCustomerMetrics(cust);
+    const profile = db.getProfile();
+    const shopName = profile?.name || 'DUKA OS Enterprise';
+    const invNumbers =
+      metrics.unpaidInvoices.length > 0
+        ? metrics.unpaidInvoices.map((i) => i.invoiceNumber).join(', ')
+        : 'Store Credit Account';
+
+    const message = [
+      `Hello *${cust.fullName}*,`,
+      `This is a friendly payment reminder from *${shopName}*.`,
+      ``,
+      `*Outstanding Balance:* TZS ${metrics.outstandingDebt.toLocaleString()}`,
+      `*Reference:* ${invNumbers}`,
+      `*Contact / Payment Phone:* ${profile?.whatsapp || profile?.phone || '+255 620 617 098'}`,
+      profile?.tinNumber ? `*Company TIN:* ${profile.tinNumber}` : '',
+      ``,
+      `Please let us know once payment is completed. Thank you for your business!`
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return `https://api.whatsapp.com/send?phone=${formatWhatsAppPhone(cust.phone)}&text=${encodeURIComponent(message)}`;
+  };
+
+  const handleSettleCustomerDebt = (cust: Customer) => {
+    const metrics = getCustomerMetrics(cust);
+    if (metrics.outstandingDebt <= 0) return;
+
+    metrics.unpaidInvoices.forEach((inv) => {
+      db.updateInvoiceStatus(inv.id, 'Paid', inv.grandTotal, userEmail);
+    });
+
+    if (metrics.directCredit > 0) {
+      db.updateCustomer({ ...cust, creditBalance: 0 }, userEmail);
+      db.addTransaction(
+        {
+          id: `txn-debt-${cust.id}-${Date.now()}`,
+          type: 'Sale',
+          date: new Date().toISOString().split('T')[0],
+          categoryId: 'Customer Debt Settlement',
+          description: `Collected store credit balance from ${cust.fullName}`,
+          amount: metrics.directCredit,
+          paymentMethod: 'Cash',
+          referenceId: cust.id,
+          branchId: currentBranch || 'branch-main',
+          performedBy: userEmail
+        },
+        userEmail
+      );
+    }
+
+    loadCRMData();
+    setStatusNotice(
+      `Settled TZS ${metrics.outstandingDebt.toLocaleString()} outstanding balance for ${cust.fullName}.`
+    );
+    setTimeout(() => setStatusNotice(null), 4000);
+  };
+
+  const handleAddCreditDebt = (cust: Customer) => {
+    const addAmt = Math.max(0, Number(creditInputAmount) || 0);
+    if (addAmt <= 0) return;
+
+    const updatedCredit = (Number(cust.creditBalance) || 0) + addAmt;
+    db.updateCustomer({ ...cust, creditBalance: updatedCredit }, userEmail);
+    setCreditInputCustomerId(null);
+    setCreditInputAmount('');
+    loadCRMData();
+    setStatusNotice(
+      `Added TZS ${addAmt.toLocaleString()} store credit debt to ${cust.fullName}'s ledger.`
+    );
+    setTimeout(() => setStatusNotice(null), 4000);
+  };
+
+  const allMetrics = customers.map((c) => ({
+    customer: c,
+    metrics: getCustomerMetrics(c)
+  }));
+  const totalReceivables = allMetrics.reduce((sum, item) => sum + item.metrics.outstandingDebt, 0);
+  const totalDebtorsCount = allMetrics.filter((item) => item.metrics.outstandingDebt > 0).length;
+  const totalLifetimeCollected = allMetrics.reduce((sum, item) => sum + item.metrics.totalSpent, 0);
 
   return (
     <div className="space-y-6">
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-50 dark:bg-slate-900/40 p-4 rounded-xl border gap-4">
-        <div className="flex items-center gap-2">
-          <Users className="h-5 w-5 text-indigo-650" />
-          <h2 className="font-extrabold text-sm uppercase text-slate-900 dark:text-white leading-none">Enterprise CRM & Sales Contacts</h2>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-5 rounded-xl border border-slate-200 shadow-xs gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <Users className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">Customers, Credit Ledger & WhatsApp Debt Reminders</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Manage corporate buyer accounts, outstanding debt balances, 1-click WhatsApp payment reminders, and loyalty points.</p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2.5 w-full sm:w-auto">
-          <div className="relative w-full sm:w-48">
+          <div className="relative w-full sm:w-56">
             <input
               type="text"
-              placeholder="Filter customer..."
-              className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-white pl-2 pr-6"
+              placeholder="Search customers..."
+              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 pr-7"
               value={crmSearch}
               onChange={(e) => setCrmSearch(e.target.value)}
             />
             {crmSearch && (
               <button 
                 onClick={() => setCrmSearch('')}
-                className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 text-[10px]"
+                className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-xs"
               >
                 ✕
               </button>
@@ -147,13 +281,91 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
 
           <button
             onClick={() => setShowAddForm(!showAddForm)}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black px-4 py-2 rounded-lg flex items-center gap-1.5 shadow shrink-0"
+            className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-xs shrink-0 transition-colors cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            <span>Add New Account Profile</span>
+            <span>Add Customer</span>
           </button>
         </div>
       </div>
+
+      {/* Customer Debt & Receivables Summary Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Total Customer Debt</span>
+            <p className="text-lg font-black text-rose-600 font-mono mt-0.5">
+              TZS {totalReceivables.toLocaleString()}
+            </p>
+            <span className="text-[11px] text-slate-500">{totalDebtorsCount} customer(s) with unpaid balance</span>
+          </div>
+          <div className="h-10 w-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+            <AlertCircle className="h-5 w-5" />
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Lifetime Paid Revenue</span>
+            <p className="text-lg font-black text-emerald-700 font-mono mt-0.5">
+              TZS {totalLifetimeCollected.toLocaleString()}
+            </p>
+            <span className="text-[11px] text-slate-500">Settled customer invoices</span>
+          </div>
+          <div className="h-10 w-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+            <Wallet className="h-5 w-5" />
+          </div>
+        </div>
+
+        <div className="md:col-span-2 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Credit & Debt Ledger Filter</span>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Filter debtors to send 1-click WhatsApp reminders or record debt payments.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setDebtFilter('all')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                debtFilter === 'all'
+                  ? 'bg-slate-900 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              All Customers ({customers.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDebtFilter('debtors')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                debtFilter === 'debtors'
+                  ? 'bg-rose-600 text-white shadow-2xs'
+                  : 'text-rose-700 hover:bg-rose-50'
+              }`}
+            >
+              With Debt ({totalDebtorsCount})
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {statusNotice && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span>{statusNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            className="text-emerald-700 hover:text-emerald-950 font-bold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {showAddForm && (
         <form onSubmit={handleSubmitCustomer} className="bg-white dark:bg-slate-950 p-6 rounded-xl border shadow-lg grid grid-cols-1 md:grid-cols-3 gap-4 text-xs animate-fade-in">
@@ -205,12 +417,14 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">License Registration ID (REG)</label>
+            <label className="font-bold text-slate-650">Opening Debt / Credit Balance (TZS)</label>
             <input
-              type="text"
-              value={reg}
-              onChange={(e) => setReg(e.target.value)}
+              type="number"
+              min="0"
+              value={initialCredit}
+              onChange={(e) => setInitialCredit(e.target.value)}
               className="w-full bg-slate-50 border p-2 mt-1 rounded-lg font-mono"
+              placeholder="0"
             />
           </div>
 
@@ -235,13 +449,14 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">Phone Number *</label>
+            <label className="font-bold text-slate-650">Phone Number (WhatsApp) *</label>
             <input
               type="text"
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               className="w-full bg-slate-50 border p-2 mt-1 rounded-lg font-semibold"
+              placeholder="e.g. +255 754 000 000"
             />
           </div>
 
@@ -268,7 +483,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           <div className="md:col-span-3 flex justify-end">
             <button
               type="submit"
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-lg leading-none shadow"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-lg leading-none shadow cursor-pointer"
             >
               Verify & Register Client Profile
             </button>
@@ -287,6 +502,8 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {customers
             .filter((c) => {
+              const metrics = getCustomerMetrics(c);
+              if (debtFilter === 'debtors' && metrics.outstandingDebt <= 0) return false;
               if (!crmSearch) return true;
               const term = crmSearch.toLowerCase().trim();
               return c.fullName.toLowerCase().includes(term) || 
@@ -294,9 +511,12 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                 c.phone.includes(term);
             })
             .map((c) => {
-            const metrics = getCustomerMetrics(c.id);
+            const metrics = getCustomerMetrics(c);
+            const hasDebt = metrics.outstandingDebt > 0;
             return (
-              <div key={c.id} className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between hover:shadow transition-all relative">
+              <div key={c.id} className={`bg-white dark:bg-slate-950 border rounded-xl p-4 flex flex-col justify-between hover:shadow transition-all relative ${
+                hasDebt ? 'border-rose-300 dark:border-rose-900/60' : 'border-slate-200 dark:border-slate-800'
+              }`}>
                 
                 {/* Account card header */}
                 <div>
@@ -325,6 +545,87 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                     {c.tinNumber && <div className="text-[10px] font-mono"><span className="text-slate-400 font-sans">TIN:</span> {c.tinNumber}</div>}
                   </div>
 
+                  {/* Customer Debt / Credit Ledger Box */}
+                  <div className={`mt-3.5 p-3 rounded-lg border text-xs ${
+                    hasDebt
+                      ? 'bg-rose-50/70 border-rose-200 text-rose-950'
+                      : 'bg-emerald-50/50 border-emerald-200/80 text-emerald-900'
+                  }`}>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider">
+                        {hasDebt ? 'Outstanding Debt Balance' : 'Credit Status'}
+                      </span>
+                      <span className={`font-mono font-black text-xs ${hasDebt ? 'text-rose-700' : 'text-emerald-700'}`}>
+                        {hasDebt ? `TZS ${metrics.outstandingDebt.toLocaleString()}` : 'CLEAR (0 TZS)'}
+                      </span>
+                    </div>
+
+                    {metrics.unpaidInvoices.length > 0 && (
+                      <div className="mt-1.5 text-[10px] text-rose-800 font-mono">
+                        Unpaid Invoices ({metrics.unpaidInvoices.length}):{' '}
+                        {metrics.unpaidInvoices.map((i) => i.invoiceNumber).join(', ')}
+                      </div>
+                    )}
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      {hasDebt && (
+                        <>
+                          <a
+                            href={buildDebtReminderUrl(c)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors shadow-2xs"
+                            title="Send 1-Click WhatsApp Debt Payment Reminder"
+                          >
+                            <MessageCircle className="h-3 w-3" />
+                            <span>WhatsApp Reminder</span>
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleSettleCustomerDebt(c)}
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                            title="Mark customer debt and unpaid invoices as Paid"
+                          >
+                            <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                            <span>Settle Debt</span>
+                          </button>
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCreditInputCustomerId(creditInputCustomerId === c.id ? null : c.id);
+                          setCreditInputAmount('');
+                        }}
+                        className="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-[10px] font-semibold transition-colors cursor-pointer"
+                      >
+                        <Coins className="h-3 w-3 text-amber-600" />
+                        <span>+ Record Credit</span>
+                      </button>
+                    </div>
+
+                    {creditInputCustomerId === c.id && (
+                      <div className="mt-2 pt-2 border-t border-slate-200/80 flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="Amount in TZS..."
+                          value={creditInputAmount}
+                          onChange={(e) => setCreditInputAmount(e.target.value)}
+                          className="flex-1 bg-white border border-slate-300 rounded px-2 py-1 text-[11px] font-mono text-slate-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleAddCreditDebt(c)}
+                          className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer"
+                        >
+                          Save Debt
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
                   {c.notes && (
                     <div className="mt-3 bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded text-[11px] italic border text-slate-500">
                       <strong>Notes:</strong> {c.notes}
@@ -336,20 +637,15 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                  {/* Lifetime metrics logs and admin delete */}
                 <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-850 flex justify-between items-center text-[11px] font-mono">
                   <div>
-                    <span className="text-slate-400 block font-sans text-[10px] uppercase">Spendings</span>
+                    <span className="text-slate-400 block font-sans text-[10px] uppercase">Paid Spendings</span>
                     <strong className="text-slate-900 dark:text-white text-xs">TZS {metrics.totalSpent.toLocaleString()}</strong>
                   </div>
                   
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => {
-                        const msg = language === 'SW' 
-                          ? `Je, uko tayari kumfuta kabisa mteja huyu "${c.fullName}"? Hii itafuta kila kumbukumbu zake!`
-                          : `Are you sure you want to permanently delete customer "${c.fullName}"? This will prune their references!`;
-                        if (window.confirm(msg)) {
-                          db.deleteCustomer(c.id, userEmail);
-                          setCustomers(db.getCustomers());
-                        }
+                        db.deleteCustomer(c.id, userEmail);
+                        setCustomers(db.getCustomers());
                       }}
                       className="p-1 hover:bg-rose-100 rounded text-slate-450 hover:text-rose-600 transition cursor-pointer"
                       title={language === 'SW' ? 'Futa mteja huyu' : 'Delete this customer'}
@@ -358,7 +654,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                     </button>
 
                     <div className="text-right">
-                      <span className="text-slate-400 block font-sans text-[10px] uppercase">Purchased invoices</span>
+                      <span className="text-slate-400 block font-sans text-[10px] uppercase">Paid Invoices</span>
                       <strong className="text-slate-900 dark:text-white text-xs">{metrics.totalContracts} invoices</strong>
                     </div>
                   </div>

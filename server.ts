@@ -5,6 +5,7 @@
 
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
@@ -217,7 +218,7 @@ ${JSON.stringify((invoices || []).map((iv: any) => ({
 
     try {
       const gResponse = await ai.models.generateContent({
-        model: 'gemini-3.5-flash',
+        model: 'gemini-3.8-flash',
         contents: userPrompt,
         config: {
           systemInstruction: systemPrompt,
@@ -237,19 +238,24 @@ ${JSON.stringify((invoices || []).map((iv: any) => ({
     }
   });
 
+  const distPath = path.join(process.cwd(), 'dist');
+  const distIndexExists = fs.existsSync(path.join(distPath, 'index.html'));
+  const isProduction = process.env.NODE_ENV === 'production' || 
+                       (distIndexExists && process.env.npm_lifecycle_event !== 'dev');
+
   // Integrate Vite for development mode, otherwise serve dist files in production
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProduction) {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
+        hmr: false,
+        watch: null,
       },
       appType: 'spa',
     });
     app.use(vite.middlewares);
     console.log('Dev: Mounted Vite middleware.');
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

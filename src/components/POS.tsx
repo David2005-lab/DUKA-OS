@@ -25,7 +25,8 @@ import {
   FileText,
   QrCode,
   Camera,
-  ShieldCheck
+  ShieldCheck,
+  Calculator
 } from 'lucide-react';
 import { Product, POSOrder, Transaction, Invoice } from '../types';
 import { db } from '../db';
@@ -33,7 +34,8 @@ import { translations } from '../translations';
 import { printElement } from '../utils/print';
 import CameraBarcodeScannerModal from './CameraBarcodeScannerModal';
 import InvoiceVerificationModal from './InvoiceVerificationModal';
-import { openQRGenerator } from '../utils/qrUtils';
+import ZReportModal from './ZReportModal';
+import { openQRGenerator, buildReceiptQrPayload, parseScannedQrPayload } from '../utils/qrUtils';
 
 interface POSProps {
   language: 'EN' | 'SW';
@@ -76,9 +78,9 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   } | null>(null);
 
   const [activeCashier, setActiveCashier] = useState(() => localStorage.getItem('SmartERP_ActiveOperator') || 'Sada Salim');
-  const [activeShift, setActiveShift] = useState(() => localStorage.getItem('SmartERP_ActiveShift') || 'Shift ya Asubuhi');
+  const [activeShift, setActiveShift] = useState(() => localStorage.getItem('SmartERP_ActiveShift') || 'Morning Shift');
   const [receiptFooter, setReceiptFooter] = useState(() => {
-    return localStorage.getItem('SmartERP_POSReceiptFooter') || (language === 'SW' ? 'Mrejesho utakaokubaliwa ni wa siku 3 tu ukiwa na risiti halisi. Ahsante!' : 'No refunds or returns accepted without original printed purchase receipt. Thank you!');
+    return localStorage.getItem('SmartERP_POSReceiptFooter') || 'No refunds or returns accepted without original printed purchase receipt. Thank you!';
   });
 
   // Camera Barcode/QR Scanner and Invoice Verification States
@@ -88,6 +90,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   const [verifiedInvoice, setVerifiedInvoice] = useState<Invoice | null>(null);
   const [verifiedCode, setVerifiedCode] = useState('');
   const [scanToast, setScanToast] = useState<{ message: string; type: 'success' | 'info' | 'warning' } | null>(null);
+  const [isZReportOpen, setIsZReportOpen] = useState(false);
 
   useEffect(() => {
     localStorage.setItem('SmartERP_POSReceiptFooter', receiptFooter);
@@ -100,7 +103,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   useEffect(() => {
     const handleStorageChange = () => {
       setActiveCashier(localStorage.getItem('SmartERP_ActiveOperator') || 'Sada Salim');
-      setActiveShift(localStorage.getItem('SmartERP_ActiveShift') || 'Shift ya Asubuhi');
+      setActiveShift(localStorage.getItem('SmartERP_ActiveShift') || 'Morning Shift');
     };
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
@@ -332,7 +335,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       branchId: currentBranch,
       customerId: 'walk-in',
       customerDetails: {
-        fullName: 'Walk-In Customer / Mteja wa Kawaida',
+        fullName: 'Walk-In Customer',
         companyName: '',
         tinNumber: '',
         vatNumber: '',
@@ -414,16 +417,9 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     const code = rawCode.trim();
     if (!code) return;
 
-    // Check if code is an Invoice / Receipt verification URL or ID
-    let lookupTerm = code;
-    if (code.includes('/verify') || code.includes('?')) {
-      try {
-        const urlObj = new URL(code.startsWith('http') ? code : `https://example.com/${code}`);
-        lookupTerm = urlObj.searchParams.get('invoice') || urlObj.searchParams.get('id') || urlObj.searchParams.get('ref') || code;
-      } catch {
-        // url parse fallback
-      }
-    }
+    const parsedQr = parseScannedQrPayload(code);
+    const lookupTerm = parsedQr.invoiceNumber || parsedQr.refId || parsedQr.primaryCode || code;
+    const productLookupCode = parsedQr.barcode || parsedQr.sku || parsedQr.primaryCode || code;
 
     const allInvoices = db.getInvoices();
     const matchedInvoice = allInvoices.find(inv => 
@@ -431,18 +427,24 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       inv.id?.toLowerCase() === lookupTerm.toLowerCase() ||
       inv.refNumber?.toLowerCase() === lookupTerm.toLowerCase() ||
       inv.verificationId?.toLowerCase() === lookupTerm.toLowerCase() ||
+      (parsedQr.refId && inv.id?.toLowerCase() === parsedQr.refId.toLowerCase()) ||
       (inv.qrCodeUrl && inv.qrCodeUrl.toLowerCase().includes(lookupTerm.toLowerCase()))
     );
 
     // If scanner was in dedicated invoice mode OR matched an invoice OR has invoice code syntax
     if (
       scannerMode === 'invoice' || 
+      parsedQr.kind === 'invoice' ||
+      parsedQr.kind === 'receipt' ||
+      parsedQr.kind === 'quotation' ||
       matchedInvoice || 
       code.toUpperCase().startsWith('POS-') || 
       code.toUpperCase().startsWith('INV-') || 
+      code.toUpperCase().startsWith('QT-') || 
       code.toUpperCase().startsWith('VER-') || 
       code.includes('type=receipt') || 
-      code.includes('type=invoice')
+      code.includes('type=invoice') ||
+      code.includes('type=quotation')
     ) {
       setVerifiedCode(code);
       setVerifiedInvoice(matchedInvoice || null);
@@ -453,9 +455,11 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
     // Otherwise, check for product match
     const matchProd = products.find(p => 
-      p.barcode === code || 
-      p.sku.toLowerCase() === code.toLowerCase() ||
-      p.name.toLowerCase() === code.toLowerCase()
+      p.barcode === productLookupCode || 
+      p.sku.toLowerCase() === productLookupCode.toLowerCase() ||
+      (parsedQr.sku && p.sku.toLowerCase() === parsedQr.sku.toLowerCase()) ||
+      (parsedQr.barcode && p.barcode === parsedQr.barcode) ||
+      p.name.toLowerCase() === productLookupCode.toLowerCase()
     );
 
     if (matchProd) {
@@ -524,17 +528,17 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     <div className="flex flex-col sm:h-[calc(100vh-140px)] lg:h-[calc(100vh-140px)] w-full gap-3 p-1 sm:overflow-hidden overflow-y-auto pb-16 sm:pb-0">
       
       {/* Top Controller Desk */}
-      <div className="flex flex-col sm:flex-row gap-3 items-center justify-between bg-white dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm shrink-0">
+      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between bg-white p-4 rounded-xl border border-slate-200 shadow-xs shrink-0">
         <div className="flex items-center gap-3">
-          <div className="bg-indigo-600 text-white p-2 rounded-lg">
+          <div className="bg-slate-900 text-white p-2.5 rounded-lg shrink-0">
             <ShoppingCart className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-sans font-black text-xs text-slate-900 dark:text-white uppercase tracking-wider leading-none">
-              {language === 'SW' ? 'Kituo cha Mauzo cha Duka OS' : 'Duka OS Cashier Hub'}
+            <h2 className="font-bold text-sm text-slate-900 tracking-tight leading-snug">
+              Point of Sale (POS) Terminal
             </h2>
-            <div className="flex flex-wrap items-center gap-2 mt-1 font-mono text-[10px] text-slate-500 dark:text-slate-400">
-              <span>{language === 'SW' ? 'Zamu:' : 'Session:'}</span>
+            <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-500">
+              <span className="font-medium">Active Session:</span>
               <input 
                 type="text"
                 placeholder="Cashier Name"
@@ -545,7 +549,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   localStorage.setItem('SmartERP_ActiveOperator', val);
                   window.dispatchEvent(new Event('storage'));
                 }}
-                className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1.5 py-0.5 rounded font-extrabold text-blue-600 dark:text-blue-400 text-[10px] w-28 uppercase"
+                className="bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md font-semibold text-slate-800 text-xs w-32"
               />
               <select
                 value={activeShift}
@@ -555,42 +559,50 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   localStorage.setItem('SmartERP_ActiveShift', val);
                   window.dispatchEvent(new Event('storage'));
                 }}
-                className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-0.5 rounded font-extrabold text-slate-700 dark:text-slate-300 text-[10px] focus:outline-none"
+                className="bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md font-medium text-slate-700 text-xs focus:outline-none"
               >
-                <option value="Shift ya Asubuhi">{language === 'SW' ? 'Zamu ya Asubuhi' : 'Morning Shift'}</option>
-                <option value="Shift ya Mchana">{language === 'SW' ? 'Zamu ya Mchana' : 'Afternoon Shift'}</option>
-                <option value="Shift ya Jioni">{language === 'SW' ? 'Zamu ya Jioni' : 'Evening Shift'}</option>
-                <option value="Zamu ya Usiku">{language === 'SW' ? 'Zamu ya Usiku' : 'Night Shift'}</option>
+                <option value="Morning Shift">Morning Shift</option>
+                <option value="Afternoon Shift">Afternoon Shift</option>
+                <option value="Evening Shift">Evening Shift</option>
+                <option value="Night Shift">Night Shift</option>
               </select>
             </div>
           </div>
         </div>
 
         {/* Dynamic Section Switcher, Pricing Mode, and QR Verifier */}
-        <div className="flex flex-wrap items-center bg-slate-105 dark:bg-slate-905 p-1 rounded-xl gap-1 border border-slate-200/50 dark:border-slate-800/50 shrink-0">
+        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-lg gap-1 border border-slate-200/80 shrink-0">
           <button
             type="button"
             onClick={() => setPosSection('terminal')}
-            className={`px-3.5 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1.5 ${
+            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               posSection === 'terminal'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span>🛒</span>
-            <span>{language === 'SW' ? 'Dawati la Mauzo' : 'Sales Counter'}</span>
+            <span>Sales Counter</span>
           </button>
           <button
             type="button"
             onClick={() => setPosSection('history')}
-            className={`px-3.5 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1.5 ${
+            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               posSection === 'history'
-                ? 'bg-amber-600 text-white shadow-sm'
-                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span>📊</span>
-            <span>{language === 'SW' ? 'Historia' : 'Analytics History'}</span>
+            <span>Sales History</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsZReportOpen(true)}
+            className="px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-2xs cursor-pointer ml-auto"
+            title="Open End-of-Day Z-Report & Cashier Shift Reconciliation"
+          >
+            <Calculator className="h-3.5 w-3.5 text-slate-950" />
+            <span>Close Shift / Z-Report</span>
           </button>
 
           <button
@@ -599,22 +611,22 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
               setScannerMode('invoice');
               setIsScannerOpen(true);
             }}
-            className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-500 shadow-xs cursor-pointer ml-auto"
-            title={language === 'SW' ? 'Kagua na kuthibitisha uhalisi wa risiti au ankara kwa kamera' : 'Verify invoice or receipt QR authenticity with camera'}
+            className="px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:text-emerald-700 hover:border-emerald-300 shadow-2xs cursor-pointer"
+            title="Verify invoice or receipt QR authenticity with camera"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-            <span className="hidden sm:inline">{language === 'SW' ? 'Kagua Risiti / QR' : 'Verify Invoice QR'}</span>
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+            <span className="hidden sm:inline">Verify Invoice QR</span>
             <span className="sm:hidden">Verify QR</span>
           </button>
 
           <button
             type="button"
             onClick={() => openQRGenerator()}
-            className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-500 shadow-xs cursor-pointer"
-            title={language === 'SW' ? 'Tengeneza msimbo wa QR kwa bidhaa au risiti' : 'Generate QR Code for products or invoices'}
+            className="px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:text-blue-700 hover:border-blue-300 shadow-2xs cursor-pointer"
+            title="Generate QR Code for products or invoices"
           >
-            <QrCode className="h-3.5 w-3.5 text-blue-500" />
-            <span className="hidden sm:inline">{language === 'SW' ? 'Kizalisha QR' : 'QR Studio'}</span>
+            <QrCode className="h-3.5 w-3.5 text-blue-600" />
+            <span className="hidden sm:inline">QR Studio</span>
             <span className="sm:hidden">QR</span>
           </button>
         </div>
@@ -637,7 +649,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     : 'text-slate-500 hover:text-slate-805 dark:hover:text-slate-200'
                 }`}
               >
-                <span>🛒 BEI YA KAWAIDA (REJA REJA)</span>
+                <span>🛒 Retail Pricing</span>
               </button>
               <button
                 type="button"
@@ -648,7 +660,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     : 'text-slate-500 hover:text-slate-805 dark:hover:text-slate-200'
                 }`}
               >
-                <span>📦 BEI YA PIPELINE (JUMLA)</span>
+                <span>📦 Wholesale Pricing</span>
               </button>
             </div>
 
@@ -794,7 +806,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                       <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-50 dark:border-slate-900 w-full">
                         <span className="text-xs font-bold font-mono text-indigo-700 dark:text-indigo-400">
                           TZS {(pricingMode === 'Wholesale' ? (p.wholesalePrice || p.sellingPrice) : p.sellingPrice).toLocaleString()}
-                          {pricingMode === 'Wholesale' && <span className="text-[8px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1 py-0.5 rounded font-black ml-1 uppercase">Jumla</span>}
+                          {pricingMode === 'Wholesale' && <span className="text-[8px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1 py-0.5 rounded font-black ml-1 uppercase">Wholesale</span>}
                         </span>
                         <span className="text-[9px] font-mono text-slate-400">SKU: {p.sku}</span>
                       </div>
@@ -856,18 +868,43 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     <span>Total Received:</span> <span>TZS {completedOrder.grandTotal.toLocaleString()}</span>
                   </div>
                   
-                  {/* Dynamic QR Code Generator block */}
-                  <div className="flex flex-col items-center justify-center py-2.5 border-t border-dashed mt-2.5 bg-slate-50 dark:bg-slate-900/60 rounded">
-                    <div className="bg-white p-1 rounded border shadow-xs">
+                  {/* Dynamic QR Code Generator block with full receipt details */}
+                  <div className="flex flex-col items-center justify-center py-2.5 px-2 border-t border-dashed mt-2.5 bg-slate-50 dark:bg-slate-900/60 rounded space-y-1.5">
+                    <div className="bg-white p-1.5 rounded border shadow-xs">
                       <QRCodeSVG 
-                        value={`${window.location.origin}/verify?type=receipt&id=${completedOrder.orderId}&invoice=${completedOrder.invoiceNumber}&amount=${completedOrder.grandTotal}&date=${encodeURIComponent(completedOrder.timestamp)}`}
-                        size={64}
-                        level="M"
+                        value={buildReceiptQrPayload(
+                          {
+                            orderId: completedOrder.orderId,
+                            invoiceNumber: completedOrder.invoiceNumber,
+                            timestamp: completedOrder.timestamp,
+                            grandTotal: completedOrder.grandTotal,
+                            cashierName: completedOrder.cashierName || activeCashier,
+                            shiftName: completedOrder.shiftName || activeShift,
+                            paymentMethod: completedOrder.paymentMethod,
+                            items: (completedOrder.items || []).map(it => ({
+                              name: it.product?.name || 'Item',
+                              quantity: it.quantity,
+                              price: it.product?.sellingPrice || 0
+                            }))
+                          },
+                          db.getProfile(),
+                          'details'
+                        )}
+                        size={104}
+                        level="L"
                         fgColor="#000000"
                         bgColor="#ffffff"
+                        includeMargin={true}
                       />
                     </div>
-                    <span className="text-[7.5px] uppercase text-slate-400 dark:text-slate-500 mt-1 font-black block tracking-wider">SCAN TO VERIFY TRANS LOG</span>
+                    <div className="text-[8px] font-mono text-center text-slate-600 dark:text-slate-400 leading-tight space-y-0.5">
+                      <span className="text-[7.5px] uppercase text-slate-900 dark:text-slate-200 font-black block tracking-wider">
+                        VERIFIED POS RECEIPT QR
+                      </span>
+                      <div>Receipt: <strong>{completedOrder.invoiceNumber}</strong> • Ref: <strong>{completedOrder.orderId}</strong></div>
+                      <div>Amount: <strong>TZS {completedOrder.grandTotal.toLocaleString()}</strong> ({completedOrder.paymentMethod || 'Cash'})</div>
+                      <div>Cashier: {completedOrder.cashierName || activeCashier} • {completedOrder.timestamp}</div>
+                    </div>
                   </div>
 
                   <div className="text-[9px] text-center text-slate-400 mt-2 border-t pt-2 max-w-[200px] mx-auto leading-relaxed whitespace-pre-wrap break-words">
@@ -987,9 +1024,9 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                       <h4 className="font-bold text-slate-900 dark:text-white line-clamp-1">{item.product.name}</h4>
                       <span className="text-[10px] text-slate-400 font-mono">
                         TZS {(pricingMode === 'Wholesale' ? (item.product.wholesalePrice || item.product.sellingPrice) : item.product.sellingPrice).toLocaleString()} {item.product.unit ? '/'+item.product.unit : ''}
-                        {pricingMode === 'Wholesale' && <span className="text-[8px] text-amber-600 dark:text-amber-400 font-black ml-1 uppercase">(Jumla)</span>}
+                        {pricingMode === 'Wholesale' && <span className="text-[8px] text-amber-600 dark:text-amber-400 font-black ml-1 uppercase">(Wholesale)</span>}
                       </span>
-                      {item.discount > 0 && <span className="text-[10px] text-rose-500 font-bold ml-1.5">(- TZ {item.discount.toLocaleString()})</span>}
+                      {item.discount > 0 && <span className="text-[10px] text-rose-500 font-bold ml-1.5">(- TZS {item.discount.toLocaleString()})</span>}
                     </div>
 
                     {/* Adjust Quantities Control */}
@@ -1202,13 +1239,13 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             
             {/* Daily card */}
             <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden flex flex-col justify-between">
-              <div className="absolute top-0 right-0 h-16 w-16 bg-indigo-500/5 rounded-bl-full flex items-center justify-center font-black text-xl text-indigo-505 select-none">S</div>
+              <div className="absolute top-0 right-0 h-16 w-16 bg-indigo-500/5 rounded-bl-full flex items-center justify-center font-black text-xl text-indigo-505 select-none">D</div>
               <div>
-                <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-widest block">Mauzo ya Leo (Daily)</span>
+                <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-widest block">Today's Sales (Daily)</span>
                 <strong className="text-2xl font-mono text-slate-800 dark:text-white block mt-2">TZS {sellingStats.dailySum.toLocaleString()}</strong>
               </div>
               <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center text-[10.5px]">
-                <span className="text-slate-400 font-medium">Idadi ya Risiti:</span>
+                <span className="text-slate-400 font-medium">Receipts Count:</span>
                 <span className="font-extrabold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded font-mono">{sellingStats.dailyCount} sales</span>
               </div>
             </div>
@@ -1217,11 +1254,11 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden flex flex-col justify-between">
               <div className="absolute top-0 right-0 h-16 w-16 bg-blue-500/5 rounded-bl-full flex items-center justify-center font-black text-xl text-blue-505 select-none">W</div>
               <div>
-                <span className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest block">Mauzo ya Wiki Hii (Weekly)</span>
+                <span className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest block">This Week's Sales (Weekly)</span>
                 <strong className="text-2xl font-mono text-slate-800 dark:text-white block mt-2">TZS {sellingStats.weeklySum.toLocaleString()}</strong>
               </div>
               <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center text-[10.5px]">
-                <span className="text-slate-400 font-medium">Idadi ya Risiti:</span>
+                <span className="text-slate-400 font-medium">Receipts Count:</span>
                 <span className="font-extrabold bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded font-mono">{sellingStats.weeklyCount} sales</span>
               </div>
             </div>
@@ -1230,11 +1267,11 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden flex flex-col justify-between">
               <div className="absolute top-0 right-0 h-16 w-16 bg-amber-500/5 rounded-bl-full flex items-center justify-center font-black text-xl text-amber-505 select-none">M</div>
               <div>
-                <span className="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-widest block">Mauzo ya Mwezi Huu (Monthly)</span>
+                <span className="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-widest block">This Month's Sales (Monthly)</span>
                 <strong className="text-2xl font-mono text-slate-800 dark:text-white block mt-2">TZS {sellingStats.monthlySum.toLocaleString()}</strong>
               </div>
               <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center text-[10.5px]">
-                <span className="text-slate-400 font-medium">Idadi ya Risiti:</span>
+                <span className="text-slate-400 font-medium">Receipts Count:</span>
                 <span className="font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded font-mono">{sellingStats.monthlyCount} sales</span>
               </div>
             </div>
@@ -1245,15 +1282,15 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
           <div className="bg-white dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="text-xs font-black uppercase text-slate-800 dark:text-slate-100 tracking-wider">Orodha ya Mauzo Halisi (Sales Transaction Ledger)</h3>
-                <p className="text-[10px] text-slate-400 mt-0.5">Inajumuisha miamala yote iliyokamilika kwenye daftari la tawi hili hivi karibuni.</p>
+                <h3 className="text-xs font-black uppercase text-slate-800 dark:text-slate-100 tracking-wider">Sales Transaction Ledger</h3>
+                <p className="text-[10px] text-slate-400 mt-0.5">All completed point-of-sale transactions recorded for this branch.</p>
               </div>
-              <span className="text-[10px] uppercase font-bold text-slate-400">Tawi: {currentBranch}</span>
+              <span className="text-[10px] uppercase font-bold text-slate-400">Branch: {currentBranch}</span>
             </div>
 
             {sellingStats.rawList.length === 0 ? (
               <div className="py-12 text-center text-slate-400 text-xs">
-                {language === 'SW' ? 'Hakuna miamala ya mauzo inayopatikana bado katika tawi hili!' : 'No sales ledger entries created for this branch yet!'}
+                No sales ledger entries recorded for this branch yet.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1261,11 +1298,11 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   <thead>
                     <tr className="border-b text-slate-400 uppercase text-[9px] tracking-wider font-extrabold">
                       <th className="py-2.5">Ref ID</th>
-                      <th className="py-2.5">Tarehe</th>
-                      <th className="py-2.5">Maelezo (Description)</th>
-                      <th className="py-2.5">Keshia & Shift</th>
-                      <th className="py-2.5 text-right">Kiasi Kilicholipwa (Amount)</th>
-                      <th className="py-2.5 text-right">QR / Lebo</th>
+                      <th className="py-2.5">Date</th>
+                      <th className="py-2.5">Description</th>
+                      <th className="py-2.5">Cashier & Shift</th>
+                      <th className="py-2.5 text-right">Amount Paid</th>
+                      <th className="py-2.5 text-right">QR / Label</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-905 leading-relaxed font-medium">
@@ -1275,7 +1312,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                         <td className="py-2.5 font-mono text-[10.5px] font-bold whitespace-nowrap">{tx.date}</td>
                         <td className="py-2.5 font-sans">
                           <span className="block font-semibold line-clamp-1 max-w-sm">{tx.description}</span>
-                          <span className="text-[9px] text-slate-450 block font-mono">Njia ya Malipo: <strong>{tx.paymentMethod}</strong></span>
+                          <span className="text-[9px] text-slate-450 block font-mono">Payment Method: <strong>{tx.paymentMethod}</strong></span>
                         </td>
                         <td className="py-2.5 font-sans text-[10.5px] whitespace-nowrap">{tx.performedBy || 'Default Agent'}</td>
                         <td className="py-2.5 text-right font-mono font-bold text-slate-900 dark:text-white text-[12px]">
@@ -1292,7 +1329,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                               });
                             }}
                             className="p-1 px-2 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-600 hover:bg-blue-600 hover:text-white text-[10px] font-bold border border-blue-200/40 inline-flex items-center gap-1 cursor-pointer transition-all"
-                            title={language === 'SW' ? 'Tengeneza QR Code kwa muamala huu' : 'Generate QR Code for this transaction'}
+                            title="Generate QR Code for this transaction"
                           >
                             <QrCode className="h-3 w-3" />
                             <span>QR</span>
@@ -1515,6 +1552,16 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
           setScannerMode('invoice');
           setIsScannerOpen(true);
         }}
+      />
+
+      {/* End-of-Day Z-Report & Shift Reconciliation Modal */}
+      <ZReportModal
+        isOpen={isZReportOpen}
+        onClose={() => setIsZReportOpen(false)}
+        currentBranch={currentBranch}
+        activeCashier={activeCashier}
+        activeShift={activeShift}
+        userEmail={userEmail}
       />
     </div>
   );
