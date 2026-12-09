@@ -799,9 +799,16 @@ export async function inspectCloudBackup(user: User): Promise<CloudUserAccountSu
   try {
     const snap = await getDoc(doc(firestoreDb, 'userAccounts', user.uid));
     if (!snap.exists()) return null;
-    const rawData = snap.data() as CloudUserAccountSummary & { createdAt?: { toMillis?: () => number } };
+    const rawData = snap.data() as CloudUserAccountSummary & {
+      createdAt?: { toMillis?: () => number };
+      updatedAt?: { toMillis?: () => number };
+    };
     if (rawData.createdAt && typeof rawData.createdAt.toMillis === 'function') {
-      enforceCloudTrialAge(rawData.createdAt.toMillis());
+      const updatedMs =
+        rawData.updatedAt && typeof rawData.updatedAt.toMillis === 'function'
+          ? rawData.updatedAt.toMillis()
+          : undefined;
+      enforceCloudTrialAge(rawData.createdAt.toMillis(), updatedMs);
     }
     return rawData;
   } catch (error) {
@@ -902,9 +909,16 @@ export async function syncWorkspaceToCloud(
       handleFirestoreError(error, OperationType.CREATE, accountPath);
     }
   } else {
-    const existingRaw = existingAccountSnap.data() as { createdAt?: { toMillis?: () => number } };
+    const existingRaw = existingAccountSnap.data() as {
+      createdAt?: { toMillis?: () => number };
+      updatedAt?: { toMillis?: () => number };
+    };
     if (existingRaw?.createdAt && typeof existingRaw.createdAt.toMillis === 'function') {
-      enforceCloudTrialAge(existingRaw.createdAt.toMillis());
+      const updatedMs =
+        existingRaw.updatedAt && typeof existingRaw.updatedAt.toMillis === 'function'
+          ? existingRaw.updatedAt.toMillis()
+          : undefined;
+      enforceCloudTrialAge(existingRaw.createdAt.toMillis(), updatedMs);
     }
     try {
       await updateDoc(accountDocRef, mutableFields);

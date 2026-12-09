@@ -33,6 +33,7 @@ import { OnboardingChecklistCard } from './components/OnboardingChecklistCard';
 import ZReportModal from './components/ZReportModal';
 import QRCodeGeneratorModal from './components/QRCodeGeneratorModal';
 import SubscriptionModal from './components/SubscriptionModal';
+import LiveLicenseCountdown from './components/LiveLicenseCountdown';
 import UniversalQRVerifierModal from './components/UniversalQRVerifierModal';
 import { openQRGenerator } from './utils/qrUtils';
 import { ExportButton } from './components/ExportButton';
@@ -42,7 +43,7 @@ import {
   LicenseTier,
   TIER_CONFIGS,
   getActiveLicense,
-  getLicenseDaysRemaining,
+  getLicenseTimeRemaining,
   getEffectiveMaxBranches,
   syncTrustedServerTime,
   isClockTampered,
@@ -1460,6 +1461,17 @@ export default function App() {
                 </button>
               </div>
             </div>
+
+            {/* Real-Time Current Clock, Date & License Countdown on Dashboard */}
+            <LiveLicenseCountdown
+              license={activeLicense}
+              language={language}
+              variant="dashboard"
+              onManageLicense={() => {
+                setLockedFeaturePrompt(null);
+                setSubscriptionModalOpen(true);
+              }}
+            />
 
             {/* Collapsible Card Visibility & Layout Panel */}
             {showUserSettingsMenu && (
@@ -2949,9 +2961,7 @@ export default function App() {
                     : `${activeLicense.tier} Plan`}
                 </span>
                 {activeLicense.expiresAt !== 'LIFETIME' && (
-                  <span className="text-[10px] opacity-80 font-mono">
-                    ({Math.max(0, getLicenseDaysRemaining(activeLicense))}{sw ? 's' : 'd'})
-                  </span>
+                  <LiveLicenseCountdown license={activeLicense} language={language} variant="badge" />
                 )}
               </button>
 
@@ -3369,13 +3379,14 @@ export default function App() {
             </div>
           )}
           {(() => {
-            const daysLeft = getLicenseDaysRemaining(activeLicense);
+            const timeLeft = getLicenseTimeRemaining(activeLicense);
+            const daysLeft = timeLeft.isLifetime ? 99999 : timeLeft.expired ? -1 : timeLeft.days;
             const shouldWarn =
               !expiryBannerDismissed &&
               activeLicense.expiresAt !== 'LIFETIME' &&
-              (daysLeft <= 7 || Boolean(activeLicense.isTrial));
+              (timeLeft.expired || daysLeft <= 7 || Boolean(activeLicense.isTrial));
             if (!shouldWarn) return null;
-            const isUrgent = daysLeft <= 5;
+            const isUrgent = timeLeft.expired || daysLeft <= 5;
             return (
               <div
                 className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-fade-in ${
@@ -3392,18 +3403,28 @@ export default function App() {
                   />
                   <div>
                     <span className="font-bold">
-                      {daysLeft <= 0
+                      {timeLeft.clockTampered
+                        ? sw
+                          ? 'Saa/Tarehe ya Kifaa Imepishana: '
+                          : 'Device Clock Mismatch: '
+                        : timeLeft.expired
                         ? sw
                           ? `Kifurushi Kimeisha Muda (${activeLicense.expiresAt}): `
                           : `Subscription Expired (${activeLicense.expiresAt}): `
                         : activeLicense.isTrial
                         ? sw
-                          ? `Majaribio ya Bure (Siku ${daysLeft} zimebaki): `
-                          : `Trial Package Notice (${daysLeft} day${daysLeft === 1 ? '' : 's'} remaining): `
+                          ? 'Majaribio ya Bure ('
+                          : 'Trial Package Notice ('
                         : sw
-                        ? `Kikumbusho cha Kufufua Leseni (Siku ${daysLeft} zimebaki): `
-                        : `Subscription Renewal Reminder (${daysLeft} day${daysLeft === 1 ? '' : 's'} left): `}
+                        ? 'Kikumbusho cha Leseni ('
+                        : 'Subscription Renewal Reminder ('}
                     </span>
+                    {!timeLeft.expired && !timeLeft.clockTampered && (
+                      <>
+                        <LiveLicenseCountdown license={activeLicense} language={language} variant="banner" />
+                        <span className="font-bold">): </span>
+                      </>
+                    )}
                     <span>
                       {sw ? (
                         <>
@@ -3449,7 +3470,7 @@ export default function App() {
                   >
                     {sw ? 'Weka Kifunguo' : 'Enter Key'}
                   </button>
-                  {daysLeft > 0 && (
+                  {!timeLeft.expired && (
                     <button
                       type="button"
                       onClick={() => setExpiryBannerDismissed(true)}

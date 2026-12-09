@@ -60,7 +60,6 @@ import {
   verifyActivationCode,
   generateActivationCode,
   saveActiveLicense,
-  getLicenseDaysRemaining,
   isLicenseExpired,
   getLicenseEffectiveStatus,
   getGeneratedLicensesHistory,
@@ -80,6 +79,7 @@ import {
   GeneratedLicenseRecord,
   LicenseAuditEntry
 } from '../utils/licenseManager';
+import LiveLicenseCountdown from './LiveLicenseCountdown';
 import { db } from '../db';
 import {
   firebaseAuth,
@@ -207,7 +207,6 @@ export default function SubscriptionModal({
   const auditColCtrl = useColumnVisibility('admin_license_audit', auditCols);
 
   const expired = isLicenseExpired(activeLicense);
-  const daysRemaining = getLicenseDaysRemaining(activeLicense);
   const currentEffectiveStatus = getLicenseEffectiveStatus(activeLicense);
 
   const refreshCloudDirectory = async () => {
@@ -960,18 +959,7 @@ export default function SubscriptionModal({
             <span className="text-slate-400">•</span>
             <span className="text-slate-600 font-medium flex items-center gap-1">
               <Calendar className="h-3.5 w-3.5 text-slate-400" />
-              {currentEffectiveStatus === 'Revoked' ? (
-                <strong className="text-rose-600">{isSw ? 'Leseni Imefutwa' : 'License Revoked'}</strong>
-              ) : expired ? (
-                <strong className="text-rose-600">{isSw ? `Imeisha Muda (${activeLicense.expiresAt})` : `Expired (${activeLicense.expiresAt})`}</strong>
-              ) : activeLicense.expiresAt === 'LIFETIME' ? (
-                <strong className="text-emerald-700">{isSw ? 'Leseni ya Maisha' : 'Lifetime License'}</strong>
-              ) : (
-                <span>
-                  {isSw ? 'Mwisho' : 'Expires'} <strong className="text-slate-900">{activeLicense.expiresAt}</strong>{' '}
-                  ({isSw ? `Siku ${daysRemaining} zimebaki` : `${daysRemaining} days left`})
-                </span>
-              )}
+              <LiveLicenseCountdown license={activeLicense} language={language} variant="status" />
             </span>
           </div>
 

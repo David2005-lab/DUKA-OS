@@ -16,6 +16,8 @@ export interface LicenseInfo {
   clientName: string;
   issuedAt: string; // ISO date YYYY-MM-DD
   expiresAt: string; // ISO date YYYY-MM-DD or 'LIFETIME'
+  issuedAtMs?: number; // Exact creation epoch ms for realistic live countdown
+  expiresAtMs?: number; // Exact expiry epoch ms for realistic live countdown
   maxBranches: number; // 1 for Starter, 3 for Professional, 999 for Enterprise
   durationLabel?: string;
   isTrial?: boolean;
@@ -131,7 +133,12 @@ const ADMIN_AUDIT_STORAGE = 'SmartERP_AdminLicenseAudit_v1';
 const DEVICE_ID_STORAGE = 'SmartERP_DeviceInstallId_v1';
 const TRUSTED_CLOCK_STORAGE = 'SmartERP_TrustedClockMs_v1';
 const TRUSTED_CLOCK_SEAL_STORAGE = 'SmartERP_TrustedClockSeal_v1';
+const LOCAL_CLOCK_MAX_STORAGE = 'SmartERP_LocalClockMaxMs_v2';
+const LOCAL_CLOCK_MAX_SEAL_STORAGE = 'SmartERP_LocalClockMaxSeal_v2';
+const SERVER_OFFSET_STORAGE = 'SmartERP_ServerClockOffsetMs_v2';
+const SERVER_OFFSET_SEAL_STORAGE = 'SmartERP_ServerClockOffsetSeal_v2';
 const CLOCK_TAMPER_STORAGE = 'SmartERP_ClockTamperFlag_v1';
+const CLOCK_POLICY_VERSION_KEY = 'SmartERP_ClockPolicy_v2';
 
 export const TRIAL_MAX_PRODUCTS = 25;
 export const TRIAL_MAX_BRANCHES = 1;
@@ -140,6 +147,15 @@ const CLOCK_ROLLBACK_TOLERANCE_MS = 6 * 60 * 60 * 1000; // 6h tolerance for legi
 // In-memory server clock offset (never relies solely on device local clock when online)
 let serverClockOffsetMs: number | null = null;
 let lastVerifiedServerMs: number | null = null;
+let lastMonotonicCheckMs = 0;
+
+function toLocalDateString(ms: number): string {
+  const d = new Date(ms);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 // Precomputed SHA-256 digest of the administrator entry key (never stored in plain text)
 const ADMIN_ENTRY_KEY_SHA256 = '25a92b69e2cfeec4ed5e4d870be0c4f2ea56627af1b52306fe4377552f15da87';
@@ -317,14 +333,14 @@ export function generateActivationCode(
   clientName: string
 ): LicenseInfo {
   const cleanClient = (clientName || 'Valued Client').trim().substring(0, 48);
-  const now = new Date(getEffectiveNowMs());
-  const issuedAt = now.toISOString().split('T')[0];
+  const issuedAtMs = getEffectiveNowMs();
+  const issuedAt = toLocalDateString(issuedAtMs);
 
   let expiresAt = 'LIFETIME';
+  let expiresAtMs: number | undefined;
   if (durationDays !== 'LIFETIME') {
-    const expDate = new Date(now);
-    expDate.setDate(expDate.getDate() + durationDays);
-    expiresAt = expDate.toISOString().split('T')[0];
+    expiresAtMs = issuedAtMs + durationDays * 24 * 60 * 60 * 1000;
+    expiresAt = toLocalDateString(expiresAtMs);
   }
 
   const rand = getCryptoRandomBytes(9);
@@ -362,6 +378,8 @@ export function generateActivationCode(
     clientName: cleanClient,
     issuedAt,
     expiresAt,
+    issuedAtMs,
+    expiresAtMs,
     maxBranches: TIER_CONFIGS[tier].maxBranches,
     durationLabel: getDurationLabelFromDays(durationDays),
     isTrial: durationDays === 7,
@@ -560,6 +578,8 @@ export function verifyActivationCode(rawKey: string): {
           clientName: matchedRecord.clientName,
           issuedAt: matchedRecord.issuedAt,
           expiresAt: matchedRecord.expiresAt,
+          issuedAtMs: matchedRecord.issuedAtMs,
+          expiresAtMs: matchedRecord.expiresAtMs,
           maxBranches: TIER_CONFIGS[matchedRecord.tier].maxBranches,
           durationLabel: matchedRecord.durationLabel,
           isTrial: matchedRecord.isTrial,
@@ -585,13 +605,13 @@ export function verifyActivationCode(rawKey: string): {
     const durBucket = c1Idx % 6;
     const durationDays = DURATION_BUCKETS[durBucket];
 
-    const now = new Date(getEffectiveNowMs());
-    const issuedAt = now.toISOString().split('T')[0];
+    const issuedAtMs = getEffectiveNowMs();
+    const issuedAt = toLocalDateString(issuedAtMs);
     let expiresAt = 'LIFETIME';
+    let expiresAtMs: number | undefined;
     if (durationDays !== 'LIFETIME') {
-      const expDate = new Date(now);
-      expDate.setDate(expDate.getDate() + durationDays);
-      expiresAt = expDate.toISOString().split('T')[0];
+      expiresAtMs = issuedAtMs + durationDays * 24 * 60 * 60 * 1000;
+      expiresAt = toLocalDateString(expiresAtMs);
     }
 
     return {
@@ -602,6 +622,8 @@ export function verifyActivationCode(rawKey: string): {
         clientName: 'Licensed Business Account',
         issuedAt,
         expiresAt,
+        issuedAtMs,
+        expiresAtMs,
         maxBranches: TIER_CONFIGS[tier].maxBranches,
         durationLabel: getDurationLabelFromDays(durationDays),
         isTrial: durationDays === 7,
@@ -663,14 +685,32 @@ export function verifyActivationCode(rawKey: string): {
   };
 }
 
-function computeClockSeal(ms: number): string {
-  return sha256Hex(`DUKAOS-TRUSTED-CLOCK-V1::${Math.floor(ms)}`);
+function ensureClockPolicyV2(): void {
+  try {
+    if (localStorage.getItem(CLOCK_POLICY_VERSION_KEY) !== '1') {
+      localStorage.removeItem(CLOCK_TAMPER_STORAGE);
+      localStorage.removeItem(TRUSTED_CLOCK_STORAGE);
+      localStorage.removeItem(TRUSTED_CLOCK_SEAL_STORAGE);
+      localStorage.setItem(CLOCK_POLICY_VERSION_KEY, '1');
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
-function readTrustedClockMs(): { maxMs: number; sealInvalid: boolean } {
+function computeClockSeal(ms: number): string {
+  return sha256Hex(`DUKAOS-TRUSTED-CLOCK-V2::${Math.floor(ms)}`);
+}
+
+function computeOffsetSeal(offsetMs: number): string {
+  return sha256Hex(`DUKAOS-SERVER-OFFSET-V2::${Math.round(offsetMs)}`);
+}
+
+function readMonotonicLocalClockMs(): { maxMs: number; sealInvalid: boolean } {
+  ensureClockPolicyV2();
   try {
-    const raw = localStorage.getItem(TRUSTED_CLOCK_STORAGE);
-    const seal = localStorage.getItem(TRUSTED_CLOCK_SEAL_STORAGE);
+    const raw = localStorage.getItem(LOCAL_CLOCK_MAX_STORAGE);
+    const seal = localStorage.getItem(LOCAL_CLOCK_MAX_SEAL_STORAGE);
     if (!raw) return { maxMs: 0, sealInvalid: false };
     const parsed = Number(raw);
     if (!Number.isFinite(parsed) || parsed <= 0) {
@@ -685,55 +725,88 @@ function readTrustedClockMs(): { maxMs: number; sealInvalid: boolean } {
   }
 }
 
-function persistTrustedClockMs(ms: number): void {
+function persistMonotonicLocalClockMs(ms: number): void {
   try {
     const floored = Math.floor(ms);
-    localStorage.setItem(TRUSTED_CLOCK_STORAGE, String(floored));
-    localStorage.setItem(TRUSTED_CLOCK_SEAL_STORAGE, computeClockSeal(floored));
+    localStorage.setItem(LOCAL_CLOCK_MAX_STORAGE, String(floored));
+    localStorage.setItem(LOCAL_CLOCK_MAX_SEAL_STORAGE, computeClockSeal(floored));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readPersistedServerOffsetMs(): { offsetMs: number | null; sealInvalid: boolean } {
+  ensureClockPolicyV2();
+  try {
+    const raw = localStorage.getItem(SERVER_OFFSET_STORAGE);
+    const seal = localStorage.getItem(SERVER_OFFSET_SEAL_STORAGE);
+    if (!raw) return { offsetMs: null, sealInvalid: false };
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) {
+      return { offsetMs: null, sealInvalid: true };
+    }
+    if (seal !== computeOffsetSeal(parsed)) {
+      return { offsetMs: null, sealInvalid: true };
+    }
+    return { offsetMs: parsed, sealInvalid: false };
+  } catch {
+    return { offsetMs: null, sealInvalid: false };
+  }
+}
+
+function persistServerOffsetMs(offsetMs: number): void {
+  try {
+    const rounded = Math.round(offsetMs);
+    localStorage.setItem(SERVER_OFFSET_STORAGE, String(rounded));
+    localStorage.setItem(SERVER_OFFSET_SEAL_STORAGE, computeOffsetSeal(rounded));
   } catch {
     // ignore storage errors
   }
 }
 
 /**
- * Records a trusted timestamp (from server or monotonic device check) and flags rollback tampering.
+ * Records a trusted timestamp (from server or monotonic device check).
+ * Authoritative server sync calibrates serverClockOffsetMs without falsely locking
+ * devices whose local wall clock differs from the server/sandbox clock.
  */
 export function recordTrustedTimestamp(candidateMs: number, fromServer = false): void {
   if (!Number.isFinite(candidateMs) || candidateMs <= 0) return;
   const localNow = Date.now();
-  const { maxMs, sealInvalid } = readTrustedClockMs();
 
   if (fromServer) {
     lastVerifiedServerMs = candidateMs;
-    serverClockOffsetMs = candidateMs - localNow;
-    const nextMax = Math.max(maxMs, candidateMs);
-    persistTrustedClockMs(nextMax);
+    const offset = candidateMs - localNow;
+    serverClockOffsetMs = offset;
+    persistServerOffsetMs(offset);
+    persistMonotonicLocalClockMs(localNow);
 
-    if (localNow < candidateMs - CLOCK_ROLLBACK_TOLERANCE_MS) {
-      localStorage.setItem(CLOCK_TAMPER_STORAGE, '1');
-      window.dispatchEvent(new Event('license-updated'));
-    } else if (localStorage.getItem(CLOCK_TAMPER_STORAGE) === '1') {
+    const hadTamper = localStorage.getItem(CLOCK_TAMPER_STORAGE) === '1';
+    if (hadTamper) {
       localStorage.removeItem(CLOCK_TAMPER_STORAGE);
       window.dispatchEvent(new Event('license-updated'));
     }
     return;
   }
 
-  if (sealInvalid) {
+  const { maxMs, sealInvalid } = readMonotonicLocalClockMs();
+  const { sealInvalid: offsetSealInvalid } = readPersistedServerOffsetMs();
+
+  if (sealInvalid || offsetSealInvalid) {
     localStorage.setItem(CLOCK_TAMPER_STORAGE, '1');
     return;
   }
 
+  // Flag offline rollback only when the device's own clock jumps backward significantly
   if (maxMs > 0 && localNow < maxMs - CLOCK_ROLLBACK_TOLERANCE_MS) {
     localStorage.setItem(CLOCK_TAMPER_STORAGE, '1');
     return;
   }
 
-  if (localNow >= maxMs) {
-    persistTrustedClockMs(localNow);
-    if (localStorage.getItem(CLOCK_TAMPER_STORAGE) === '1') {
-      localStorage.removeItem(CLOCK_TAMPER_STORAGE);
-    }
+  if (localNow > maxMs && (maxMs === 0 || localNow - maxMs >= 60_000)) {
+    persistMonotonicLocalClockMs(localNow);
+  }
+  if (localStorage.getItem(CLOCK_TAMPER_STORAGE) === '1' && localNow >= maxMs - CLOCK_ROLLBACK_TOLERANCE_MS) {
+    localStorage.removeItem(CLOCK_TAMPER_STORAGE);
   }
 }
 
@@ -765,14 +838,9 @@ export async function syncTrustedServerTime(): Promise<number | null> {
 
 export function isClockTampered(): boolean {
   const localNow = Date.now();
-  const { maxMs, sealInvalid } = readTrustedClockMs();
-  if (sealInvalid) return true;
-  if (lastVerifiedServerMs !== null && serverClockOffsetMs !== null) {
-    const expectedNow = localNow + serverClockOffsetMs;
-    if (localNow < expectedNow - CLOCK_ROLLBACK_TOLERANCE_MS) {
-      return true;
-    }
-  }
+  const { maxMs, sealInvalid } = readMonotonicLocalClockMs();
+  const { sealInvalid: offsetSealInvalid } = readPersistedServerOffsetMs();
+  if (sealInvalid || offsetSealInvalid) return true;
   if (maxMs > 0 && localNow < maxMs - CLOCK_ROLLBACK_TOLERANCE_MS) {
     return true;
   }
@@ -781,12 +849,19 @@ export function isClockTampered(): boolean {
 
 export function getEffectiveNowMs(): number {
   const localNow = Date.now();
-  recordTrustedTimestamp(localNow, false);
-  const { maxMs } = readTrustedClockMs();
-  if (lastVerifiedServerMs !== null && serverClockOffsetMs !== null) {
-    return Math.max(localNow + serverClockOffsetMs, maxMs);
+  if (localNow - lastMonotonicCheckMs >= 15_000 || lastMonotonicCheckMs === 0) {
+    lastMonotonicCheckMs = localNow;
+    recordTrustedTimestamp(localNow, false);
   }
-  return Math.max(localNow, maxMs);
+  if (serverClockOffsetMs !== null) {
+    return localNow + serverClockOffsetMs;
+  }
+  const persisted = readPersistedServerOffsetMs();
+  if (persisted.offsetMs !== null && !persisted.sealInvalid) {
+    serverClockOffsetMs = persisted.offsetMs;
+    return localNow + persisted.offsetMs;
+  }
+  return localNow;
 }
 
 /**
@@ -824,49 +899,180 @@ export function getEffectiveMaxBranches(license: LicenseInfo): number {
   return license.maxBranches || TIER_CONFIGS[license.tier].maxBranches;
 }
 
+export function getLicenseExpiryTimestampMs(license: LicenseInfo): number | null {
+  if (!license || license.expiresAt === 'LIFETIME') return null;
+  if (typeof license.expiresAtMs === 'number' && Number.isFinite(license.expiresAtMs) && license.expiresAtMs > 0) {
+    return license.expiresAtMs;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((license.expiresAt || '').trim());
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    return new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
+  }
+  const parsed = Date.parse(license.expiresAt);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 /**
  * Enforces 1 Free Trial per Google Cloud account using the immutable server-side account createdAt timestamp.
  */
-export function enforceCloudTrialAge(accountCreatedAtMs: number): boolean {
+export function enforceCloudTrialAge(accountCreatedAtMs: number, cloudNowMs?: number): boolean {
   if (!Number.isFinite(accountCreatedAtMs) || accountCreatedAtMs <= 0) return false;
   const active = getActiveLicense();
   if (!active.isTrial) return false;
 
-  const trialEndMs = accountCreatedAtMs + 7 * 24 * 60 * 60 * 1000;
-  const cloudTrialExpDate = new Date(trialEndMs).toISOString().split('T')[0];
+  const TRIAL_MS = 7 * 24 * 60 * 60 * 1000;
+  const effectiveNow = getEffectiveNowMs();
+
+  let trialEndMs = accountCreatedAtMs + TRIAL_MS;
+  // Guard against container/sandbox host clock shifts when comparing Firestore serverTimestamp vs local/health server
+  if (Math.abs(effectiveNow - accountCreatedAtMs) > 30 * 24 * 60 * 60 * 1000) {
+    const referenceCloudNow =
+      cloudNowMs && Number.isFinite(cloudNowMs) && cloudNowMs >= accountCreatedAtMs
+        ? cloudNowMs
+        : accountCreatedAtMs;
+    const elapsedCloudMs = Math.max(0, referenceCloudNow - accountCreatedAtMs);
+    const remainingCloudMs = Math.max(0, TRIAL_MS - elapsedCloudMs);
+    trialEndMs = effectiveNow + remainingCloudMs;
+  }
+
+  const cloudTrialExpDate = toLocalDateString(trialEndMs);
+  const currentExpMs = getLicenseExpiryTimestampMs(active);
+  if (
+    currentExpMs === null ||
+    trialEndMs < currentExpMs - 60_000 ||
+    active.expiresAtMs === undefined
+  ) {
+    const nextExpMs = currentExpMs !== null ? Math.min(currentExpMs, trialEndMs) : trialEndMs;
+    const nextExpDate = toLocalDateString(nextExpMs);
+    saveActiveLicense({
+      ...active,
+      issuedAtMs: active.issuedAtMs || effectiveNow,
+      expiresAt: nextExpDate,
+      expiresAtMs: nextExpMs
+    });
+    return true;
+  }
   if (active.expiresAt !== cloudTrialExpDate && cloudTrialExpDate < active.expiresAt) {
     saveActiveLicense({
       ...active,
-      expiresAt: cloudTrialExpDate
+      expiresAt: cloudTrialExpDate,
+      expiresAtMs: trialEndMs
     });
     return true;
   }
   return false;
 }
 
+export interface LicenseTimeRemaining {
+  expired: boolean;
+  revoked: boolean;
+  clockTampered: boolean;
+  isLifetime: boolean;
+  totalMs: number;
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
+export function getLicenseTimeRemaining(license: LicenseInfo): LicenseTimeRemaining {
+  if (license.revoked || isLicenseKeyRevoked(license.key)) {
+    return {
+      expired: true,
+      revoked: true,
+      clockTampered: false,
+      isLifetime: false,
+      totalMs: 0,
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0
+    };
+  }
+  if (isClockTampered()) {
+    return {
+      expired: true,
+      revoked: false,
+      clockTampered: true,
+      isLifetime: false,
+      totalMs: 0,
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0
+    };
+  }
+  if (license.expiresAt === 'LIFETIME') {
+    return {
+      expired: false,
+      revoked: false,
+      clockTampered: false,
+      isLifetime: true,
+      totalMs: Number.MAX_SAFE_INTEGER,
+      days: 99999,
+      hours: 0,
+      minutes: 0,
+      seconds: 0
+    };
+  }
+
+  const expiryMs = getLicenseExpiryTimestampMs(license) || 0;
+  const diffMs = expiryMs - getEffectiveNowMs();
+  if (diffMs <= 0) {
+    return {
+      expired: true,
+      revoked: false,
+      clockTampered: false,
+      isLifetime: false,
+      totalMs: 0,
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0
+    };
+  }
+
+  const totalSeconds = Math.floor(diffMs / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return {
+    expired: false,
+    revoked: false,
+    clockTampered: false,
+    isLifetime: false,
+    totalMs: diffMs,
+    days,
+    hours,
+    minutes,
+    seconds
+  };
+}
+
 /**
- * Calculates remaining days for a license using monotonic/server-verified time.
- * Returns -1 if revoked or clock-tampered, 99999 for LIFETIME, or negative if expired.
+ * Calculates remaining full days for a license using monotonic/server-verified time.
+ * Returns -1 if revoked, clock-tampered, or expired, 99999 for LIFETIME, or >= 0 full days while active.
  */
 export function getLicenseDaysRemaining(license: LicenseInfo): number {
-  if (license.revoked || isLicenseKeyRevoked(license.key)) return -1;
-  if (isClockTampered()) return -1;
-  if (license.expiresAt === 'LIFETIME') return 99999;
-  const today = new Date(getEffectiveNowMs());
-  today.setHours(0, 0, 0, 0);
-  const exp = new Date(license.expiresAt + 'T23:59:59');
-  const diffMs = exp.getTime() - today.getTime();
-  return Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const rem = getLicenseTimeRemaining(license);
+  if (rem.revoked || rem.clockTampered || rem.expired) return -1;
+  if (rem.isLifetime) return 99999;
+  return rem.days;
 }
 
 export function isLicenseExpired(license: LicenseInfo): boolean {
-  if (license.revoked || isLicenseKeyRevoked(license.key) || isClockTampered()) return true;
-  return getLicenseDaysRemaining(license) < 0;
+  return getLicenseTimeRemaining(license).expired;
 }
 
 export function getLicenseEffectiveStatus(license: LicenseInfo): LicenseStatus {
-  if (license.revoked || isLicenseKeyRevoked(license.key)) return 'Revoked';
-  if (isClockTampered() || getLicenseDaysRemaining(license) < 0) return 'Expired';
+  const rem = getLicenseTimeRemaining(license);
+  if (rem.revoked) return 'Revoked';
+  if (rem.expired) return 'Expired';
   return 'Active';
 }
 
