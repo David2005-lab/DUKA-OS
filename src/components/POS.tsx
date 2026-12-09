@@ -26,7 +26,8 @@ import {
   QrCode,
   Camera,
   ShieldCheck,
-  Calculator
+  Calculator,
+  Bluetooth
 } from 'lucide-react';
 import { Product, POSOrder, Transaction, Invoice } from '../types';
 import { db } from '../db';
@@ -36,6 +37,16 @@ import CameraBarcodeScannerModal from './CameraBarcodeScannerModal';
 import InvoiceVerificationModal from './InvoiceVerificationModal';
 import ZReportModal from './ZReportModal';
 import { openQRGenerator, buildReceiptQrPayload, parseScannedQrPayload } from '../utils/qrUtils';
+import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
+import {
+  ThermalPaperWidth,
+  isBluetoothSupported,
+  getPairedPrinterName,
+  getPrinterPaperWidth,
+  setPrinterPaperWidth,
+  connectBluetoothPrinter,
+  printPosReceiptThermal
+} from '../utils/bluetoothPrinter';
 
 interface POSProps {
   language: 'EN' | 'SW';
@@ -67,15 +78,32 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     return (localStorage.getItem('SmartERP_POSPricingMode') as 'Retail' | 'Wholesale') || 'Retail';
   });
   const [posSection, setPosSection] = useState<'terminal' | 'history'>('terminal');
+  const posHistoryCols: TableColumnDef[] = [
+    { id: 'ref', label: 'Ref ID', pinned: true },
+    { id: 'date', label: 'Date', defaultVisibleMobile: true },
+    { id: 'desc', label: 'Description', defaultVisibleMobile: false },
+    { id: 'cashier', label: 'Cashier & Shift', defaultVisibleMobile: false },
+    { id: 'amount', label: 'Amount Paid', defaultVisibleMobile: true },
+    { id: 'qr', label: 'QR / Label', defaultVisibleMobile: false }
+  ];
+  const posColCtrl = useColumnVisibility('pos_sales_history', posHistoryCols);
   const [completedOrder, setCompletedOrder] = useState<{ 
     orderId: string; 
     subTotal: number; 
+    taxAmount?: number;
+    totalDiscount?: number;
     grandTotal: number; 
     timestamp: string; 
     invoiceNumber: string; 
     cashierName?: string; 
-    shiftName?: string 
+    shiftName?: string;
+    paymentMethod?: string;
+    items?: { product: Product; quantity: number; discount: number }[];
   } | null>(null);
+
+  const [btPrinterName, setBtPrinterName] = useState<string | null>(() => getPairedPrinterName());
+  const [paperWidth, setPaperWidthState] = useState<ThermalPaperWidth>(() => getPrinterPaperWidth());
+  const [btBusy, setBtBusy] = useState(false);
 
   const [activeCashier, setActiveCashier] = useState(() => localStorage.getItem('SmartERP_ActiveOperator') || 'Sada Salim');
   const [activeShift, setActiveShift] = useState(() => localStorage.getItem('SmartERP_ActiveShift') || 'Morning Shift');
@@ -91,6 +119,15 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   const [verifiedCode, setVerifiedCode] = useState('');
   const [scanToast, setScanToast] = useState<{ message: string; type: 'success' | 'info' | 'warning' } | null>(null);
   const [isZReportOpen, setIsZReportOpen] = useState(false);
+
+  useEffect(() => {
+    const syncPrinter = () => {
+      setBtPrinterName(getPairedPrinterName());
+      setPaperWidthState(getPrinterPaperWidth());
+    };
+    window.addEventListener('bluetooth-printer-status', syncPrinter);
+    return () => window.removeEventListener('bluetooth-printer-status', syncPrinter);
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('SmartERP_POSReceiptFooter', receiptFooter);
@@ -378,11 +415,15 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     setCompletedOrder({
       orderId,
       subTotal,
+      taxAmount,
+      totalDiscount,
       grandTotal,
       timestamp: new Date().toLocaleString(),
       invoiceNumber,
       cashierName: activeCashier,
-      shiftName: activeShift
+      shiftName: activeShift,
+      paymentMethod: finalMethod,
+      items: cart.map(c => ({ ...c }))
     });
 
     // Auto-trigger Print Preview Modal on Checkout complete for fast physical printing
@@ -629,6 +670,52 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             <span className="hidden sm:inline">QR Studio</span>
             <span className="sm:hidden">QR</span>
           </button>
+
+          {isBluetoothSupported() && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={btBusy}
+                onClick={async () => {
+                  setBtBusy(true);
+                  try {
+                    const name = await connectBluetoothPrinter();
+                    setBtPrinterName(name);
+                    setScanToast({
+                      message: `Bluetooth Thermal Printer paired: ${name} (${paperWidth})`,
+                      type: 'success'
+                    });
+                    setTimeout(() => setScanToast(null), 4000);
+                  } catch (err) {
+                    setScanToast({
+                      message: err instanceof Error ? err.message : 'Bluetooth printer pairing cancelled.',
+                      type: 'info'
+                    });
+                    setTimeout(() => setScanToast(null), 4000);
+                  } finally {
+                    setBtBusy(false);
+                  }
+                }}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 border shadow-2xs cursor-pointer ${
+                  btPrinterName
+                    ? 'bg-blue-50 border-blue-200 text-blue-800'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-blue-300'
+                }`}
+                title="Pair 58mm or 80mm Bluetooth Thermal Printer"
+              >
+                <Bluetooth className="h-3.5 w-3.5 text-blue-600" />
+                <span className="hidden md:inline">{btPrinterName ? btPrinterName : 'BT Printer'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrinterPaperWidth(paperWidth === '58mm' ? '80mm' : '58mm')}
+                className="px-2 py-1.5 rounded-md text-[10px] font-mono font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                title="Toggle thermal receipt roll width (58mm / 80mm)"
+              >
+                {paperWidth}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -964,9 +1051,68 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     Print / PDF
                   </button>
 
+                  {isBluetoothSupported() && (
+                    <button
+                      type="button"
+                      disabled={btBusy}
+                      onClick={async () => {
+                        if (!completedOrder) return;
+                        setBtBusy(true);
+                        try {
+                          const profile = db.getProfile();
+                          await printPosReceiptThermal({
+                            shopName: profile?.name || 'DUKA OS SHOP',
+                            tin: profile?.tinNumber,
+                            phone: profile?.phone || profile?.whatsapp,
+                            address: profile?.address || profile?.region,
+                            invoiceNumber: completedOrder.invoiceNumber,
+                            timestamp: completedOrder.timestamp,
+                            cashier: `${completedOrder.cashierName || activeCashier} (${completedOrder.shiftName || activeShift})`,
+                            paymentMethod: completedOrder.paymentMethod || paymentMethod,
+                            items: (completedOrder.items || []).map(it => {
+                              const price =
+                                pricingMode === 'Wholesale'
+                                  ? it.product.wholesalePrice || it.product.sellingPrice
+                                  : it.product.sellingPrice;
+                              return {
+                                name: it.product.name,
+                                quantity: it.quantity,
+                                unitPrice: price,
+                                total: Math.max(0, (price - it.discount) * it.quantity)
+                              };
+                            }),
+                            subTotal: completedOrder.subTotal,
+                            taxTotal: completedOrder.taxAmount,
+                            discountTotal: completedOrder.totalDiscount,
+                            grandTotal: completedOrder.grandTotal,
+                            footer: receiptFooter
+                          });
+                          setScanToast({
+                            message: `Printed receipt ${completedOrder.invoiceNumber} via Bluetooth Thermal (${paperWidth}).`,
+                            type: 'success'
+                          });
+                          setTimeout(() => setScanToast(null), 4000);
+                        } catch (err) {
+                          setScanToast({
+                            message: err instanceof Error ? err.message : 'Bluetooth thermal print failed.',
+                            type: 'warning'
+                          });
+                          setTimeout(() => setScanToast(null), 5000);
+                        } finally {
+                          setBtBusy(false);
+                        }
+                      }}
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-1.5 px-3 rounded flex items-center gap-1.5 leading-none text-[11px] cursor-pointer disabled:opacity-50"
+                      title={`Print directly to Bluetooth Thermal Printer (${paperWidth})`}
+                    >
+                      <Bluetooth className="h-3 w-3" />
+                      <span>{btBusy ? 'Printing...' : `BT ${paperWidth}`}</span>
+                    </button>
+                  )}
+
                   <button 
                     onClick={() => {
-                      setWhatsappPhone(completedOrder?.customerName === 'Quick Cash Customer' ? '' : '');
+                      setWhatsappPhone('');
                       setIsWhatsAppPosOpen(true);
                     }} 
                     className="bg-teal-600 hover:bg-teal-700 text-white font-bold py-1.5 px-3 rounded flex items-center gap-1.5 leading-none text-[11px] cursor-pointer"
@@ -1280,12 +1426,20 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
           {/* Detailed Receipts Ledger List */}
           <div className="bg-white dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
                 <h3 className="text-xs font-black uppercase text-slate-800 dark:text-slate-100 tracking-wider">Sales Transaction Ledger</h3>
                 <p className="text-[10px] text-slate-400 mt-0.5">All completed point-of-sale transactions recorded for this branch.</p>
               </div>
-              <span className="text-[10px] uppercase font-bold text-slate-400">Branch: {currentBranch}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase font-bold text-slate-400">Branch: {currentBranch}</span>
+                <TableColumnToggle
+                  columns={posHistoryCols}
+                  visibleMap={posColCtrl.visibleMap}
+                  onToggle={posColCtrl.toggleColumn}
+                  onShowAll={posColCtrl.showAllColumns}
+                />
+              </div>
             </div>
 
             {sellingStats.rawList.length === 0 ? (
@@ -1297,44 +1451,56 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b text-slate-400 uppercase text-[9px] tracking-wider font-extrabold">
-                      <th className="py-2.5">Ref ID</th>
-                      <th className="py-2.5">Date</th>
-                      <th className="py-2.5">Description</th>
-                      <th className="py-2.5">Cashier & Shift</th>
-                      <th className="py-2.5 text-right">Amount Paid</th>
-                      <th className="py-2.5 text-right">QR / Label</th>
+                      {posColCtrl.isVisible('ref') && <th className="py-2.5">Ref ID</th>}
+                      {posColCtrl.isVisible('date') && <th className="py-2.5">Date</th>}
+                      {posColCtrl.isVisible('desc') && <th className="py-2.5">Description</th>}
+                      {posColCtrl.isVisible('cashier') && <th className="py-2.5">Cashier &amp; Shift</th>}
+                      {posColCtrl.isVisible('amount') && <th className="py-2.5 text-right">Amount Paid</th>}
+                      {posColCtrl.isVisible('qr') && <th className="py-2.5 text-right">QR / Label</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-905 leading-relaxed font-medium">
                     {sellingStats.rawList.slice(0, 50).map((tx) => (
                       <tr key={tx.id} className="text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/40">
-                        <td className="py-2.5 font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">{tx.id.replace('txn-pos-', '')}</td>
-                        <td className="py-2.5 font-mono text-[10.5px] font-bold whitespace-nowrap">{tx.date}</td>
-                        <td className="py-2.5 font-sans">
-                          <span className="block font-semibold line-clamp-1 max-w-sm">{tx.description}</span>
-                          <span className="text-[9px] text-slate-450 block font-mono">Payment Method: <strong>{tx.paymentMethod}</strong></span>
-                        </td>
-                        <td className="py-2.5 font-sans text-[10.5px] whitespace-nowrap">{tx.performedBy || 'Default Agent'}</td>
-                        <td className="py-2.5 text-right font-mono font-bold text-slate-900 dark:text-white text-[12px]">
-                          TZS {tx.amount.toLocaleString()}
-                        </td>
-                        <td className="py-2.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              openQRGenerator({
-                                type: 'custom',
-                                customCode: tx.id.replace('txn-pos-', ''),
-                                customTitle: `POS Transaction ${tx.id.replace('txn-pos-', '')}`
-                              });
-                            }}
-                            className="p-1 px-2 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-600 hover:bg-blue-600 hover:text-white text-[10px] font-bold border border-blue-200/40 inline-flex items-center gap-1 cursor-pointer transition-all"
-                            title="Generate QR Code for this transaction"
-                          >
-                            <QrCode className="h-3 w-3" />
-                            <span>QR</span>
-                          </button>
-                        </td>
+                        {posColCtrl.isVisible('ref') && (
+                          <td className="py-2.5 font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">{tx.id.replace('txn-pos-', '')}</td>
+                        )}
+                        {posColCtrl.isVisible('date') && (
+                          <td className="py-2.5 font-mono text-[10.5px] font-bold whitespace-nowrap">{tx.date}</td>
+                        )}
+                        {posColCtrl.isVisible('desc') && (
+                          <td className="py-2.5 font-sans">
+                            <span className="block font-semibold line-clamp-1 max-w-sm">{tx.description}</span>
+                            <span className="text-[9px] text-slate-450 block font-mono">Payment Method: <strong>{tx.paymentMethod}</strong></span>
+                          </td>
+                        )}
+                        {posColCtrl.isVisible('cashier') && (
+                          <td className="py-2.5 font-sans text-[10.5px] whitespace-nowrap">{tx.performedBy || 'Default Agent'}</td>
+                        )}
+                        {posColCtrl.isVisible('amount') && (
+                          <td className="py-2.5 text-right font-mono font-bold text-slate-900 dark:text-white text-[12px]">
+                            TZS {tx.amount.toLocaleString()}
+                          </td>
+                        )}
+                        {posColCtrl.isVisible('qr') && (
+                          <td className="py-2.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                openQRGenerator({
+                                  type: 'custom',
+                                  customCode: tx.id.replace('txn-pos-', ''),
+                                  customTitle: `POS Transaction ${tx.id.replace('txn-pos-', '')}`
+                                });
+                              }}
+                              className="p-1 px-2 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-600 hover:bg-blue-600 hover:text-white text-[10px] font-bold border border-blue-200/40 inline-flex items-center gap-1 cursor-pointer transition-all"
+                              title="Generate QR Code for this transaction"
+                            >
+                              <QrCode className="h-3 w-3" />
+                              <span>QR</span>
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -1465,42 +1631,42 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 {language === 'SW' ? 'Ghairi' : 'Cancel'}
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const cleanedPhone = whatsappPhone.replace(/\D/g, '');
-                  if (!cleanedPhone) {
-                    alert(language === 'SW' ? 'Tafadhali jaza namba sahihi!' : 'Please fill a valid phone line number!');
-                    return;
-                  }
-                  
-                  let fullTextStr = '';
-                  const webOrigin = window.location.origin;
-                  const targetQR = `${webOrigin}/verify?type=receipt&id=${completedOrder.orderId}&invoice=${completedOrder.invoiceNumber}&amount=${completedOrder.grandTotal}&date=${encodeURIComponent(completedOrder.timestamp)}`;
+              {(() => {
+                const rawDigits = whatsappPhone.replace(/\D/g, '');
+                const cleanedPhone = rawDigits.startsWith('0') && rawDigits.length >= 9 ? `255${rawDigits.slice(1)}` : rawDigits;
+                const webOrigin = window.location.origin;
+                const targetQR = `${webOrigin}/verify?type=receipt&id=${completedOrder.orderId}&invoice=${completedOrder.invoiceNumber}&amount=${completedOrder.grandTotal}&date=${encodeURIComponent(completedOrder.timestamp)}`;
 
-                  if (whatsappFormat === 'pdf') {
-                    fullTextStr = language === 'SW'
-                      ? `*RISITI YAKO YA MALIPO - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nHabari Mteja wetu upendo,\nHapa kuna risiti ya kielektroniki thabiti ya malipo yako kutoka kwa mfumo mkuu wa biashara yetu.\n\n*Kiasi Kilicholipwa:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Tarehe na Saa:* ${completedOrder.timestamp}\n\nPakua na uhakiki PDF ya risiti yako kielektroniki hapo chini:\n🔗 ${targetQR}\n\nAsante kwa kutupa nafasi ya kukuhudumia.`
-                      : `*OFFICIAL SALES RECEIPT - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nHello Valued Client,\nThank you for your business. Here is your checkout receipt transaction confirmation.\n\n*Grand Total:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Timestamp:* ${completedOrder.timestamp}\n\nVerify and download your PDF ticket here:\n🔗 ${targetQR}\n\nWe look forward to serving you again!`;
-                  } else {
-                    const completeItemsText = completedOrder.items?.map(it => {
-                      return `• ${it.name} x${it.quantity} = TZS ${(it.sellingPrice * it.quantity).toLocaleString()}`;
-                    }).join('\n') || '';
+                let fullTextStr = '';
+                if (whatsappFormat === 'pdf') {
+                  fullTextStr = language === 'SW'
+                    ? `*RISITI YAKO YA MALIPO - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nHabari Mteja wetu upendo,\nHapa kuna risiti ya kielektroniki thabiti ya malipo yako kutoka kwa mfumo mkuu wa biashara yetu.\n\n*Kiasi Kilicholipwa:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Tarehe na Saa:* ${completedOrder.timestamp}\n\nPakua na uhakiki PDF ya risiti yako kielektroniki hapo chini:\n${targetQR}\n\nAsante kwa kutupa nafasi ya kukuhudumia.`
+                    : `*OFFICIAL SALES RECEIPT - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nHello Valued Client,\nThank you for your business. Here is your checkout receipt transaction confirmation.\n\n*Grand Total:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Timestamp:* ${completedOrder.timestamp}\n\nVerify and download your PDF ticket here:\n${targetQR}\n\nWe look forward to serving you again!`;
+                } else {
+                  const completeItemsText = completedOrder.items?.map(it => {
+                    return `• ${it.name} x${it.quantity} = TZS ${(it.sellingPrice * it.quantity).toLocaleString()}`;
+                  }).join('\n') || '';
 
-                    fullTextStr = language === 'SW'
-                      ? `*MUHTASARI WA MAUZI - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nMteja: ${completedOrder.customerName}\n\n*MCHANGANUO WA BIDHAA:*\n${completeItemsText}\n\n*Kiasi Jumla:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Njia ya Malipo:* ${completedOrder.paymentMethod}\n*Saa na Tarehe:* ${completedOrder.timestamp}\n\nAngalia cheti kielektroniki rasmi hapa:\n🔗 ${targetQR}`
-                      : `*SALES RECEIPT SUMMARY - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nClient: ${completedOrder.customerName}\n\n*ITEMS PURHASED:*\n${completeItemsText}\n\n*Grand Total:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Method:* ${completedOrder.paymentMethod}\n*Timestamp:* ${completedOrder.timestamp}\n\nSecure PDF verification link:\n🔗 ${targetQR}`;
-                  }
+                  fullTextStr = language === 'SW'
+                    ? `*MUHTASARI WA MAUZI - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nMteja: ${completedOrder.customerName}\n\n*MCHANGANUO WA BIDHAA:*\n${completeItemsText}\n\n*Kiasi Jumla:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Njia ya Malipo:* ${completedOrder.paymentMethod}\n*Saa na Tarehe:* ${completedOrder.timestamp}\n\nAngalia cheti kielektroniki rasmi hapa:\n${targetQR}`
+                    : `*SALES RECEIPT SUMMARY - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nClient: ${completedOrder.customerName}\n\n*ITEMS PURCHASED:*\n${completeItemsText}\n\n*Grand Total:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Method:* ${completedOrder.paymentMethod}\n*Timestamp:* ${completedOrder.timestamp}\n\nSecure PDF verification link:\n${targetQR}`;
+                }
 
-                  const outboundUrl = `https://api.whatsapp.com/send?phone=${cleanedPhone}&text=${encodeURIComponent(fullTextStr)}`;
-                  window.open(outboundUrl, '_blank');
-                  setIsWhatsAppPosOpen(false);
-                }}
-                className="px-4.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold uppercase rounded-lg flex items-center gap-1.5 tracking-wider cursor-pointer"
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span>{language === 'SW' ? 'Tuma Sasa' : 'Send WhatsApp'}</span>
-              </button>
+                const phoneParam = cleanedPhone ? `phone=${cleanedPhone}&` : '';
+                const outboundUrl = `https://api.whatsapp.com/send?${phoneParam}text=${encodeURIComponent(fullTextStr)}`;
+                return (
+                  <a
+                    href={outboundUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setIsWhatsAppPosOpen(false)}
+                    className="px-4.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold uppercase rounded-lg flex items-center gap-1.5 tracking-wider cursor-pointer"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>{language === 'SW' ? 'Tuma Sasa' : 'Send WhatsApp'}</span>
+                  </a>
+                );
+              })()}
             </div>
 
           </div>

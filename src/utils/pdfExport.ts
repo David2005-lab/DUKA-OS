@@ -1,16 +1,30 @@
 import { jsPDF } from "jspdf";
 import { Invoice, Quotation, BusinessConfig } from "../types";
 
+const uint8ToBase64 = (bytes: Uint8Array): string => {
+  let binary = "";
+  const chunkSize = 0x4000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+};
+
+export interface GeneratedPdfAttachment {
+  filename: string;
+  mimeType: "application/pdf";
+  contentBase64: string;
+}
+
 /**
- * Compiles a clean, professional vector PDF for an individual Invoice or Quotation,
- * and triggers a client-side download in 100% English.
+ * Builds the jsPDF document for an individual Invoice or Quotation.
  */
-export const exportSingleDocumentToPDF = (
+export const buildSingleDocumentPDF = (
   invoice: Invoice | null,
   quotation: Quotation | null,
   profile: BusinessConfig | null,
   _language?: "SW" | "EN"
-) => {
+): { doc: jsPDF; docName: string } => {
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "mm",
@@ -225,7 +239,7 @@ export const exportSingleDocumentToPDF = (
     if (y > 255) {
       doc.setFontSize(7.5);
       doc.setTextColor(colTextMuted[0], colTextMuted[1], colTextMuted[2]);
-      doc.text("Page 1 of 2", rightMargin, pageHeight - 10, { align: "right" });
+      doc.text("Continued on next page...", rightMargin, pageHeight - 10, { align: "right" });
       doc.addPage();
       y = 20;
 
@@ -355,5 +369,218 @@ export const exportSingleDocumentToPDF = (
     y + 21
   );
 
+  return { doc, docName };
+};
+
+/**
+ * Compiles a clean, professional vector PDF for an individual Invoice or Quotation,
+ * and triggers a client-side download.
+ */
+export const exportSingleDocumentToPDF = (
+  invoice: Invoice | null,
+  quotation: Quotation | null,
+  profile: BusinessConfig | null,
+  language?: "SW" | "EN"
+) => {
+  const { doc, docName } = buildSingleDocumentPDF(invoice, quotation, profile, language);
   doc.save(`${docName}.pdf`);
+};
+
+/**
+ * Returns a base64-encoded PDF attachment for an Invoice or Quotation so it can be attached to emails.
+ */
+export const generateSingleDocumentPdfBase64 = (
+  invoice: Invoice | null,
+  quotation: Quotation | null,
+  profile: BusinessConfig | null
+): GeneratedPdfAttachment | null => {
+  if (!invoice && !quotation) return null;
+  const { doc, docName } = buildSingleDocumentPDF(invoice, quotation, profile);
+  const buffer = doc.output("arraybuffer");
+  return {
+    filename: `${docName}.pdf`,
+    mimeType: "application/pdf",
+    contentBase64: uint8ToBase64(new Uint8Array(buffer)),
+  };
+};
+
+/**
+ * Generates an official vector Price List / Quotation PDF for PriceCatalog email attachments.
+ */
+export const generatePriceListPdfBase64 = (params: {
+  quotationNumber: string;
+  clientName?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  pricingType: "both" | "retail" | "wholesale";
+  items: Array<{
+    name: string;
+    sku: string;
+    category: string;
+    sellingPrice: number;
+    wholesalePrice: number;
+    stockQty: number;
+  }>;
+  profile: BusinessConfig | null;
+  preparedBy?: string;
+}): GeneratedPdfAttachment => {
+  const doc = new jsPDF({
+    orientation: "portrait",
+    unit: "mm",
+    format: "a4",
+  });
+
+  const leftMargin = 14;
+  const rightMargin = 196;
+  let y = 18;
+  const companyName = params.profile?.name || "DUKA OS ENTERPRISE";
+
+  // Header
+  doc.setTextColor(15, 23, 42);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.text(companyName.toUpperCase(), leftMargin, y);
+
+  doc.setFontSize(14);
+  doc.setTextColor(79, 70, 229);
+  doc.text("OFFICIAL PRICE SHEET", rightMargin, y, { align: "right" });
+
+  y += 6;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(params.profile?.address || "Dar es Salaam, Tanzania", leftMargin, y);
+  doc.text(
+    `Email: ${params.profile?.email || "sales@dukaos.co.tz"}  |  Tel: ${params.profile?.phone || "+255 754 000 111"}`,
+    leftMargin,
+    y + 4.5
+  );
+
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(15, 23, 42);
+  doc.text(`Ref: ${params.quotationNumber}`, rightMargin, y, { align: "right" });
+  doc.setFont("helvetica", "normal");
+  doc.text(`Date: ${new Date().toLocaleDateString("en-US")}`, rightMargin, y + 4.5, { align: "right" });
+
+  y += 11;
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.4);
+  doc.line(leftMargin, y, rightMargin, y);
+
+  y += 7;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text("PREPARED FOR:", leftMargin, y);
+  doc.text("PRICING TIER:", rightMargin, y, { align: "right" });
+
+  y += 4.5;
+  doc.setFontSize(10.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(params.clientName?.trim() || "Valued Customer", leftMargin, y);
+  doc.text(params.pricingType.toUpperCase(), rightMargin, y, { align: "right" });
+
+  y += 4.5;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  const clientContacts = [
+    params.customerPhone?.trim() ? `Phone: ${params.customerPhone.trim()}` : "",
+    params.customerEmail?.trim() ? `Email: ${params.customerEmail.trim()}` : "",
+  ]
+    .filter(Boolean)
+    .join("  |  ");
+  if (clientContacts) {
+    doc.text(clientContacts, leftMargin, y);
+    y += 6;
+  } else {
+    y += 3;
+  }
+
+  const drawTableHeader = () => {
+    doc.setFillColor(241, 245, 249);
+    doc.rect(leftMargin, y, rightMargin - leftMargin, 8, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(15, 23, 42);
+    doc.text("#", leftMargin + 2, y + 5.3);
+    doc.text("Product / SKU", leftMargin + 10, y + 5.3);
+    if (params.pricingType !== "wholesale") {
+      doc.text("Retail (TZS)", params.pricingType === "both" ? 138 : 164, y + 5.3, { align: "right" });
+    }
+    if (params.pricingType !== "retail") {
+      doc.text("Wholesale (TZS)", 168, y + 5.3, { align: "right" });
+    }
+    doc.text("Stock", rightMargin - 2, y + 5.3, { align: "right" });
+    y += 12;
+  };
+
+  drawTableHeader();
+
+  doc.setFontSize(8.5);
+  params.items.forEach((item, index) => {
+    if (y > 265) {
+      doc.addPage();
+      y = 20;
+      drawTableHeader();
+    }
+
+    if (index % 2 === 1) {
+      doc.setFillColor(248, 250, 252);
+      doc.rect(leftMargin, y - 3.5, rightMargin - leftMargin, 7, "F");
+    }
+
+    doc.setTextColor(15, 23, 42);
+    doc.setFont("helvetica", "bold");
+    doc.text(String(index + 1), leftMargin + 2, y);
+    const label = `${item.name.substring(0, 38)} (${item.sku})`;
+    doc.text(label, leftMargin + 10, y);
+
+    doc.setFont("helvetica", "normal");
+    if (params.pricingType !== "wholesale") {
+      doc.text(
+        item.sellingPrice.toLocaleString(),
+        params.pricingType === "both" ? 138 : 164,
+        y,
+        { align: "right" }
+      );
+    }
+    if (params.pricingType !== "retail") {
+      doc.setTextColor(79, 70, 229);
+      doc.setFont("helvetica", "bold");
+      doc.text(item.wholesalePrice.toLocaleString(), 168, y, { align: "right" });
+    }
+
+    doc.setTextColor(item.stockQty > 0 ? 16 : 225, item.stockQty > 0 ? 185 : 29, item.stockQty > 0 ? 129 : 72);
+    doc.setFont("helvetica", "bold");
+    doc.text(item.stockQty > 0 ? `${item.stockQty} pcs` : "Out", rightMargin - 2, y, { align: "right" });
+
+    doc.setDrawColor(241, 245, 249);
+    doc.setLineWidth(0.3);
+    doc.line(leftMargin, y + 3, rightMargin, y + 3);
+    y += 7.5;
+  });
+
+  y += 6;
+  if (y > 265) {
+    doc.addPage();
+    y = 20;
+  }
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    `Prepared by: ${params.preparedBy || "Sales Desk"}  |  Prices subject to stock availability  |  ${companyName}`,
+    leftMargin,
+    y
+  );
+
+  const safeRef = (params.quotationNumber || "PriceSheet").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const buffer = doc.output("arraybuffer");
+  return {
+    filename: `Price_Sheet_${safeRef}.pdf`,
+    mimeType: "application/pdf",
+    contentBase64: uint8ToBase64(new Uint8Array(buffer)),
+  };
 };

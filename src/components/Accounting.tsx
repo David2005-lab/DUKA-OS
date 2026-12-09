@@ -25,6 +25,7 @@ import { translations } from '../translations';
 import { printElement } from '../utils/print';
 import { ExportButton } from './ExportButton';
 import { exportLedgerToCSV, exportLedgerToPDF } from '../utils/exportHelpers';
+import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 
 interface AccountingProps {
   language: 'EN' | 'SW';
@@ -37,6 +38,12 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [activeBook, setActiveBook] = useState<'p&l' | 'cashflow' | 'balance' | 'ledger'>('p&l');
+  const balanceCols: TableColumnDef[] = [
+    { id: 'account', label: 'Account Node Code', pinned: true },
+    { id: 'debit', label: 'Debit Balance (Dr)', defaultVisibleMobile: true },
+    { id: 'credit', label: 'Credit Balance (Cr)', defaultVisibleMobile: true }
+  ];
+  const balColCtrl = useColumnVisibility('accounting_balance', balanceCols);
 
   // Transaction editing temporary states
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
@@ -213,42 +220,52 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
 
             {activeBook === 'balance' && (
               <div className="space-y-4">
-                <div>
-                  <h3 className="font-serif text-lg text-slate-900 dark:text-white">Working Trial Balance Sheet</h3>
-                  <span className="text-[10px] text-slate-400 font-mono font-normal">Active accounts balance ledger logs</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-serif text-lg text-slate-900 dark:text-white">Working Trial Balance Sheet</h3>
+                    <span className="text-[10px] text-slate-400 font-mono font-normal">Active accounts balance ledger logs</span>
+                  </div>
+                  <TableColumnToggle
+                    columns={balanceCols}
+                    visibleMap={balColCtrl.visibleMap}
+                    onToggle={balColCtrl.toggleColumn}
+                    onShowAll={balColCtrl.showAllColumns}
+                  />
                 </div>
 
-                <table className="w-full text-left">
-                  <thead className="bg-slate-50 font-bold border-b text-slate-550">
-                    <tr>
-                      <th className="p-2">Account Node Code</th>
-                      <th className="p-2 text-right">Debit Balance (Dr)</th>
-                      <th className="p-2 text-right">Credit Balance (Cr)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-b">
-                      <td className="p-2 font-bold">1000 - Bank / Cash accounts</td>
-                      <td className="p-2 text-right font-mono text-emerald-600">TZS {netEarnings.toLocaleString()}</td>
-                      <td className="p-2 text-right font-mono text-slate-300">-</td>
-                    </tr>
-                    <tr className="border-b">
-                      <td className="p-2 font-bold">4000 - Sales revenue account</td>
-                      <td className="p-2 text-right font-mono text-slate-300">-</td>
-                      <td className="p-2 text-right font-mono text-indigo-700">TZS {totalSalesRevenue.toLocaleString()}</td>
-                    </tr>
-                    <tr className="border-b">
-                      <td className="p-2 font-bold">5000 - Cost of goods sold (COGS)</td>
-                      <td className="p-2 text-right font-mono text-rose-600">TZS {totalExpenses.toLocaleString()}</td>
-                      <td className="p-2 text-right font-mono text-slate-300">-</td>
-                    </tr>
-                    <tr className="border-b font-extrabold bg-slate-50">
-                      <td className="p-2 text-slate-900">Aggregate ledger trial checks</td>
-                      <td className="p-2 text-right font-mono text-emerald-600">TZS {totalSalesRevenue.toLocaleString()}</td>
-                      <td className="p-2 text-right font-mono text-indigo-650">TZS {totalSalesRevenue.toLocaleString()}</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left">
+                    <thead className="bg-slate-50 font-bold border-b text-slate-550">
+                      <tr>
+                        {balColCtrl.isVisible('account') && <th className="p-2">Account Node Code</th>}
+                        {balColCtrl.isVisible('debit') && <th className="p-2 text-right">Debit Balance (Dr)</th>}
+                        {balColCtrl.isVisible('credit') && <th className="p-2 text-right">Credit Balance (Cr)</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b">
+                        {balColCtrl.isVisible('account') && <td className="p-2 font-bold">1000 - Bank / Cash accounts</td>}
+                        {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-emerald-600">TZS {netEarnings.toLocaleString()}</td>}
+                        {balColCtrl.isVisible('credit') && <td className="p-2 text-right font-mono text-slate-300">-</td>}
+                      </tr>
+                      <tr className="border-b">
+                        {balColCtrl.isVisible('account') && <td className="p-2 font-bold">4000 - Sales revenue account</td>}
+                        {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-slate-300">-</td>}
+                        {balColCtrl.isVisible('credit') && <td className="p-2 text-right font-mono text-indigo-700">TZS {totalSalesRevenue.toLocaleString()}</td>}
+                      </tr>
+                      <tr className="border-b">
+                        {balColCtrl.isVisible('account') && <td className="p-2 font-bold">5000 - Cost of goods sold (COGS)</td>}
+                        {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-rose-600">TZS {totalExpenses.toLocaleString()}</td>}
+                        {balColCtrl.isVisible('credit') && <td className="p-2 text-right font-mono text-slate-300">-</td>}
+                      </tr>
+                      <tr className="border-b font-extrabold bg-slate-50">
+                        {balColCtrl.isVisible('account') && <td className="p-2 text-slate-900">Aggregate ledger trial checks</td>}
+                        {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-emerald-600">TZS {totalSalesRevenue.toLocaleString()}</td>}
+                        {balColCtrl.isVisible('credit') && <td className="p-2 text-right font-mono text-indigo-650">TZS {totalSalesRevenue.toLocaleString()}</td>}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 

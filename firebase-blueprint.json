@@ -1,0 +1,623 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private cloud backup profile and account summary for a signed-in Duka OS business user, tracked by email and phone number.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address used for cloud backup and cross-device recovery.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account or operator display name.",
+          "maxLength": 120
+        },
+        "shopName": {
+          "type": "string",
+          "description": "Registered shop or enterprise business name.",
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "description": "Business or owner phone/WhatsApp number.",
+          "maxLength": 40
+        },
+        "licenseTier": {
+          "type": "string",
+          "enum": ["Starter", "Professional", "Enterprise"],
+          "description": "Active Duka OS subscription tier.",
+          "maxLength": 32
+        },
+        "licenseKeyMasked": {
+          "type": "string",
+          "description": "Masked customer activation key.",
+          "maxLength": 64
+        },
+        "workspacesCount": {
+          "type": "integer",
+          "description": "Number of configured branches/workspaces under this account."
+        },
+        "productsCount": {
+          "type": "integer",
+          "description": "Number of products backed up."
+        },
+        "invoicesCount": {
+          "type": "integer",
+          "description": "Number of invoices backed up."
+        },
+        "customersCount": {
+          "type": "integer",
+          "description": "Number of customers backed up."
+        },
+        "transactionsCount": {
+          "type": "integer",
+          "description": "Number of ledger transactions backed up."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Identifier label of the last device that synced this account.",
+          "maxLength": 120
+        },
+        "syncedAtClient": {
+          "type": "string",
+          "description": "ISO timestamp label of last sync for UI display.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "shopName",
+        "phone",
+        "licenseTier",
+        "licenseKeyMasked",
+        "workspacesCount",
+        "productsCount",
+        "invoicesCount",
+        "customersCount",
+        "transactionsCount",
+        "deviceLabel",
+        "syncedAtClient",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BackupModule": {
+      "title": "BackupModule",
+      "description": "Individual ERP dataset module snapshot stored under a user's private cloud backup subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent userAccount.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "moduleName": {
+          "type": "string",
+          "enum": [
+            "profile",
+            "branches",
+            "employees",
+            "products",
+            "customers",
+            "suppliers",
+            "invoices",
+            "quotations",
+            "transactions",
+            "purchases",
+            "transfers",
+            "notifications",
+            "audit",
+            "license"
+          ],
+          "description": "Identifier of the ERP backup module.",
+          "maxLength": 32
+        },
+        "recordCount": {
+          "type": "integer",
+          "description": "Number of records inside this module snapshot."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded array of native Firestore objects for list-based ERP modules."
+        },
+        "config": {
+          "type": "object",
+          "description": "Structured object for singleton ERP modules such as business profile or license."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "moduleName",
+        "recordCount",
+        "items",
+        "config",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IssuedLicenseRecord": {
+      "title": "IssuedLicenseRecord",
+      "description": "Administrator-issued customer license record with associated client email and phone number for Master Key Generator tracking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique license record ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "adminUid": {
+          "type": "string",
+          "description": "UID of the administrator who issued the key.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientName": {
+          "type": "string",
+          "description": "Customer business or shop name.",
+          "maxLength": 120
+        },
+        "clientEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Customer email address tracked by admin.",
+          "maxLength": 254
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Customer WhatsApp/phone number.",
+          "maxLength": 40
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["Starter", "Professional", "Enterprise"],
+          "description": "Subscription tier granted.",
+          "maxLength": 32
+        },
+        "keyHash": {
+          "type": "string",
+          "description": "SHA-256 hash of the issued activation key.",
+          "maxLength": 128
+        },
+        "maskedKey": {
+          "type": "string",
+          "description": "Masked representation of the activation key.",
+          "maxLength": 64
+        },
+        "durationLabel": {
+          "type": "string",
+          "description": "Human-readable license duration label.",
+          "maxLength": 64
+        },
+        "issuedAt": {
+          "type": "string",
+          "description": "ISO date of issuance.",
+          "maxLength": 32
+        },
+        "expiresAt": {
+          "type": "string",
+          "description": "ISO expiration date or LIFETIME.",
+          "maxLength": 32
+        },
+        "maxBranches": {
+          "type": "integer",
+          "description": "Maximum allowed branches for this license."
+        },
+        "revoked": {
+          "type": "boolean",
+          "description": "Whether the license has been revoked."
+        },
+        "revokedAt": {
+          "type": "string",
+          "description": "ISO revocation date or empty string.",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "adminUid",
+        "clientName",
+        "clientEmail",
+        "customerPhone",
+        "tier",
+        "keyHash",
+        "maskedKey",
+        "durationLabel",
+        "issuedAt",
+        "expiresAt",
+        "maxBranches",
+        "revoked",
+        "revokedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LicenseStatusRecord": {
+      "title": "LicenseStatusRecord",
+      "description": "Zero-PII live cloud license status and revocation record keyed by SHA-256 hash of the activation key.",
+      "type": "object",
+      "properties": {
+        "keyHash": {
+          "type": "string",
+          "description": "64-character SHA-256 hex digest of the activation key.",
+          "maxLength": 64,
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "adminUid": {
+          "type": "string",
+          "description": "UID of the administrator managing this license.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["Starter", "Professional", "Enterprise"],
+          "maxLength": 32
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "maxBranches": {
+          "type": "integer"
+        },
+        "revoked": {
+          "type": "boolean"
+        },
+        "revokedAt": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "keyHash",
+        "adminUid",
+        "tier",
+        "expiresAt",
+        "maxBranches",
+        "revoked",
+        "revokedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShopWorkspace": {
+      "title": "ShopWorkspace",
+      "description": "Shared multi-device real-time workspace for a shop and its authorized staff devices.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAtClient": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["shopId", "ownerUid", "shopName", "updatedAtClient", "createdAt", "updatedAt"]
+    },
+    "ShopInvite": {
+      "title": "ShopInvite",
+      "description": "Owner-issued email authorization allowing a cashier or manager device to join a shared shop.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invitedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invitedEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Manager", "Cashier", "Inventory Clerk"],
+          "maxLength": 32
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "shopId",
+        "invitedByUid",
+        "invitedEmail",
+        "role",
+        "shopName",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShopMember": {
+      "title": "ShopMember",
+      "description": "Active member device participating in real-time multi-device shop synchronization.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Owner", "Manager", "Cashier", "Inventory Clerk"],
+          "maxLength": 32
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "lastSeenClient": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "shopId",
+        "email",
+        "displayName",
+        "role",
+        "inviteId",
+        "deviceLabel",
+        "lastSeenClient",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShopSyncModule": {
+      "title": "ShopSyncModule",
+      "description": "Real-time shared ERP module state synced across authorized staff devices in a shop.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "moduleName": {
+          "type": "string",
+          "enum": [
+            "profile",
+            "branches",
+            "employees",
+            "products",
+            "customers",
+            "suppliers",
+            "invoices",
+            "quotations",
+            "transactions",
+            "purchases",
+            "transfers"
+          ],
+          "maxLength": 32
+        },
+        "recordCount": {
+          "type": "integer"
+        },
+        "items": {
+          "type": "array"
+        },
+        "config": {
+          "type": "object"
+        },
+        "lastUpdatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastUpdatedByDevice": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "lastUpdatedByName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shopId",
+        "moduleName",
+        "recordCount",
+        "items",
+        "config",
+        "lastUpdatedByUid",
+        "lastUpdatedByDevice",
+        "lastUpdatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted administrator grant document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/userAccounts/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account metadata and PII summary for cloud backup & admin tracking."
+    },
+    "/userAccounts/{userId}/backupModules/{moduleId}": {
+      "schema": { "$ref": "#/entities/BackupModule" },
+      "description": "Encrypted/structured ERP backup module snapshots owned exclusively by userId."
+    },
+    "/issuedLicenses/{licenseId}": {
+      "schema": { "$ref": "#/entities/IssuedLicenseRecord" },
+      "description": "Administrator-only issued license registry linking client emails, phones, and tiers."
+    },
+    "/licenseStatuses/{keyHash}": {
+      "schema": { "$ref": "#/entities/LicenseStatusRecord" },
+      "description": "Zero-PII live license status and revocation check keyed by SHA-256 key hash."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/ShopWorkspace" },
+      "description": "Shared multi-device shop root document."
+    },
+    "/shops/{shopId}/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/ShopInvite" },
+      "description": "Owner-issued staff invites authorizing specific Google emails to join a shop."
+    },
+    "/shops/{shopId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ShopMember" },
+      "description": "Authorized staff devices synced to a shop (Master Gate)."
+    },
+    "/shops/{shopId}/modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/ShopSyncModule" },
+      "description": "Real-time shared ERP modules synced across connected shop staff devices."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted administrator directory."
+    }
+  }
+}

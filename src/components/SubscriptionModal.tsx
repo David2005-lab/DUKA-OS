@@ -34,7 +34,11 @@ import {
   Mail,
   BarChart3,
   TrendingUp,
-  Activity
+  Activity,
+  Users,
+  Cloud,
+  LogIn,
+  Pencil
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -62,6 +66,8 @@ import {
   getGeneratedLicensesHistory,
   saveGeneratedLicenseRecord,
   revokeGeneratedLicense,
+  unrevokeGeneratedLicense,
+  updateGeneratedLicenseRecord,
   verifyAdminMasterAccessKey,
   maskActivationKey,
   getAdminLicenseAuditHistory,
@@ -72,6 +78,20 @@ import {
   LicenseAuditEntry
 } from '../utils/licenseManager';
 import { db } from '../db';
+import {
+  firebaseAuth,
+  isBootstrappedAdminEmail,
+  signInWithGoogleEmail,
+  saveIssuedLicenseToCloud,
+  revokeIssuedLicenseInCloud,
+  reactivateIssuedLicenseInCloud,
+  updateIssuedLicenseInCloud,
+  verifyLicenseWithCloud,
+  fetchAdminCloudDirectory,
+  CloudUserAccountSummary,
+  CloudIssuedLicenseRecord
+} from '../utils/firebaseSync';
+import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 
 interface SubscriptionModalProps {
   isOpen: boolean;
@@ -94,6 +114,7 @@ export default function SubscriptionModal({
   const [activationInput, setActivationInput] = useState('');
   const [activationError, setActivationError] = useState('');
   const [activationSuccess, setActivationSuccess] = useState('');
+  const [isVerifyingCloud, setIsVerifyingCloud] = useState(false);
 
   // Pro Master Key Generator Administrator Access states (held strictly in memory)
   const [isDistributorUnlocked, setIsDistributorUnlocked] = useState(false);
@@ -103,6 +124,7 @@ export default function SubscriptionModal({
 
   // Customer Activation Key Generation Form states
   const [genClientName, setGenClientName] = useState('');
+  const [genClientEmail, setGenClientEmail] = useState('');
   const [genClientPhone, setGenClientPhone] = useState('+255 ');
   const [genTier, setGenTier] = useState<LicenseTier>('Professional');
   const [genDuration, setGenDuration] = useState<string>('30');
@@ -121,15 +143,86 @@ export default function SubscriptionModal({
   const [selectedLicenseForReview, setSelectedLicenseForReview] = useState<GeneratedLicenseRecord | null>(null);
   const [isReviewKeyRevealed, setIsReviewKeyRevealed] = useState(false);
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
-  const [adminSubSection, setAdminSubSection] = useState<'licenses' | 'audit'>('licenses');
+  const [adminSubSection, setAdminSubSection] = useState<'licenses' | 'emails' | 'audit'>('licenses');
+  const [editingLicense, setEditingLicense] = useState<{
+    id: string;
+    keyHash?: string;
+    rawKey?: string;
+    clientName: string;
+    clientEmail: string;
+    customerPhone: string;
+    tier: LicenseTier;
+    expiresAt: string;
+    maxBranches: number;
+    durationLabel: string;
+  } | null>(null);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  // Cloud Email Usage & Accounts Tracker state
+  const [cloudAccounts, setCloudAccounts] = useState<CloudUserAccountSummary[]>([]);
+  const [cloudIssuedLicenses, setCloudIssuedLicenses] = useState<CloudIssuedLicenseRecord[]>([]);
+  const [cloudDirLoading, setCloudDirLoading] = useState(false);
+  const [cloudDirError, setCloudDirError] = useState('');
+  const [emailSearchQuery, setEmailSearchQuery] = useState('');
+
+  // Column Toggling definitions for Admin tables
+  const licenseCols: TableColumnDef[] = [
+    { id: 'client', label: 'Customer Business', pinned: true },
+    { id: 'email', label: 'Email & Phone', defaultVisibleMobile: false },
+    { id: 'package', label: 'Package & Duration', defaultVisibleMobile: true },
+    { id: 'dates', label: 'Created / Expires', defaultVisibleMobile: false },
+    { id: 'status', label: 'Status', defaultVisibleMobile: true },
+    { id: 'key', label: 'Activation Key', defaultVisibleMobile: false },
+    { id: 'actions', label: 'Actions', pinned: true }
+  ];
+  const emailCols: TableColumnDef[] = [
+    { id: 'email', label: 'Email Address', pinned: true },
+    { id: 'accounts', label: 'Accounts & Branches', defaultVisibleMobile: true },
+    { id: 'shops', label: 'Businesses / Shops', defaultVisibleMobile: false },
+    { id: 'phones', label: 'Phone Numbers', defaultVisibleMobile: true },
+    { id: 'tiers', label: 'Packages', defaultVisibleMobile: false },
+    { id: 'lastSeen', label: 'Last Sync / Issued', defaultVisibleMobile: false }
+  ];
+  const auditCols: TableColumnDef[] = [
+    { id: 'timestamp', label: 'Timestamp', defaultVisibleMobile: false },
+    { id: 'event', label: 'Event', pinned: true },
+    { id: 'customer', label: 'Customer', defaultVisibleMobile: true },
+    { id: 'maskedKey', label: 'Masked Key', defaultVisibleMobile: false },
+    { id: 'details', label: 'Details', defaultVisibleMobile: true }
+  ];
+
+  const licenseColCtrl = useColumnVisibility('admin_licenses', licenseCols);
+  const emailColCtrl = useColumnVisibility('admin_email_usage', emailCols);
+  const auditColCtrl = useColumnVisibility('admin_license_audit', auditCols);
 
   const expired = isLicenseExpired(activeLicense);
   const daysRemaining = getLicenseDaysRemaining(activeLicense);
   const currentEffectiveStatus = getLicenseEffectiveStatus(activeLicense);
 
+  const refreshCloudDirectory = async () => {
+    const user = firebaseAuth.currentUser;
+    if (!user || !isBootstrappedAdminEmail(user.email)) {
+      return;
+    }
+    setCloudDirLoading(true);
+    setCloudDirError('');
+    try {
+      const { accounts, issuedLicenses } = await fetchAdminCloudDirectory();
+      setCloudAccounts(accounts);
+      setCloudIssuedLicenses(issuedLicenses);
+    } catch (err) {
+      setCloudDirError(
+        err instanceof Error ? 'Unable to load cloud directory right now.' : 'Cloud sync error.'
+      );
+    } finally {
+      setCloudDirLoading(false);
+    }
+  };
+
   const refreshAdminRecords = () => {
     setGeneratedHistory(getGeneratedLicensesHistory());
     setAdminAuditLogs(getAdminLicenseAuditHistory());
+    void refreshCloudDirectory();
   };
 
   useEffect(() => {
@@ -149,7 +242,7 @@ export default function SubscriptionModal({
 
   if (!isOpen && !expired) return null;
 
-  const handleActivateSubmit = (e: React.FormEvent) => {
+  const handleActivateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setActivationError('');
     setActivationSuccess('');
@@ -173,6 +266,24 @@ export default function SubscriptionModal({
       return;
     }
 
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      setIsVerifyingCloud(true);
+      try {
+        const cloudCheck = await verifyLicenseWithCloud(result.license.key);
+        if (cloudCheck.revoked) {
+          setActivationError(
+            'This activation key has been revoked online by the administrator and cannot be activated.'
+          );
+          setIsVerifyingCloud(false);
+          return;
+        }
+      } catch {
+        // Allow offline-first activation if cloud verification times out or is unreachable
+      } finally {
+        setIsVerifyingCloud(false);
+      }
+    }
+
     saveActiveLicense(result.license);
     onLicenseChange(result.license);
 
@@ -194,6 +305,37 @@ export default function SubscriptionModal({
       `Package Activated: ${TIER_CONFIGS[result.license.tier].name} is now active for ${result.license.clientName}.`
     );
     setActivationInput('');
+  };
+
+  const handleVerifyCurrentLicenseOnline = async () => {
+    setActivationError('');
+    setActivationSuccess('');
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setActivationError('Device is currently offline. Connect to the internet to verify license status online.');
+      return;
+    }
+    setIsVerifyingCloud(true);
+    try {
+      const res = await verifyLicenseWithCloud(activeLicense.key);
+      const updated = {
+        ...activeLicense,
+        revoked: res.revoked ? true : false,
+        revokedAt: res.revoked ? activeLicense.revokedAt || new Date().toISOString().split('T')[0] : undefined
+      };
+      if (res.changed || Boolean(activeLicense.revoked) !== res.revoked) {
+        saveActiveLicense(updated);
+        onLicenseChange(updated);
+      }
+      if (res.revoked) {
+        setActivationError('Cloud Verification: This license has been revoked by the administrator.');
+      } else {
+        setActivationSuccess('Cloud Verification Passed: Your active subscription license is valid and active.');
+      }
+    } catch {
+      setActivationError('Could not reach cloud licensing server right now. Offline verification remains active.');
+    } finally {
+      setIsVerifyingCloud(false);
+    }
   };
 
   const handleUnlockGenerator = (e: React.FormEvent) => {
@@ -271,44 +413,232 @@ export default function SubscriptionModal({
     const durValue = genDuration === 'LIFETIME' ? 'LIFETIME' : Number(genDuration);
     const info = generateActivationCode(genTier, durValue, client);
 
+    const cleanEmail = genClientEmail.trim().toLowerCase();
     const record: GeneratedLicenseRecord = {
       ...info,
       id: `lic-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       durationLabel: getDurationLabel(genDuration),
       customerPhone: genClientPhone.trim(),
+      clientEmail: cleanEmail,
       revoked: false
     };
 
     saveGeneratedLicenseRecord(record);
+    void saveIssuedLicenseToCloud(record, cleanEmail).catch(() => {
+      // Offline-safe: stored locally even if cloud is offline
+    });
     setLatestGenerated(record);
     setIsLatestKeyRevealed(true);
     setGenClientName('');
+    setGenClientEmail('');
     setGenSuccessMessage(
       `Generated unique ${TIER_CONFIGS[record.tier].name} activation key for "${record.clientName}".`
     );
     refreshAdminRecords();
   };
 
-  const handleRevokeLicense = (licenseId: string) => {
-    const revokedRecord = revokeGeneratedLicense(licenseId);
-    if (revokedRecord) {
-      refreshAdminRecords();
-      if (latestGenerated?.id === licenseId) {
-        setLatestGenerated(revokedRecord);
-      }
-      if (selectedLicenseForReview?.id === licenseId) {
-        setSelectedLicenseForReview(revokedRecord);
-      }
-      if (activeLicense.key.trim().toUpperCase() === revokedRecord.key.trim().toUpperCase()) {
-        onLicenseChange({
-          ...activeLicense,
-          revoked: true,
-          revokedAt: revokedRecord.revokedAt
+  type UnifiedLicenseRow = GeneratedLicenseRecord & {
+    keyHash?: string;
+    maskedKeyDisplay?: string;
+    cloudOnly?: boolean;
+  };
+
+  const mergedIssuedLicenses: UnifiedLicenseRow[] = (() => {
+    const map = new Map<string, UnifiedLicenseRow>();
+    generatedHistory.forEach(item => {
+      map.set(item.id, { ...item });
+    });
+    cloudIssuedLicenses.forEach(cl => {
+      const existing = map.get(cl.id);
+      if (existing) {
+        map.set(cl.id, {
+          ...existing,
+          clientName: cl.clientName || existing.clientName,
+          clientEmail: cl.clientEmail || existing.clientEmail,
+          customerPhone: cl.customerPhone || existing.customerPhone,
+          tier: cl.tier || existing.tier,
+          expiresAt: cl.expiresAt || existing.expiresAt,
+          maxBranches: Number(cl.maxBranches || existing.maxBranches || 1),
+          durationLabel: cl.durationLabel || existing.durationLabel,
+          revoked: Boolean(cl.revoked),
+          revokedAt: cl.revokedAt || existing.revokedAt,
+          keyHash: cl.keyHash,
+          maskedKeyDisplay: cl.maskedKey
+        });
+      } else {
+        map.set(cl.id, {
+          id: cl.id,
+          key: '',
+          keyHash: cl.keyHash,
+          maskedKeyDisplay: cl.maskedKey,
+          cloudOnly: true,
+          tier: cl.tier,
+          clientName: cl.clientName,
+          clientEmail: cl.clientEmail,
+          customerPhone: cl.customerPhone,
+          issuedAt: cl.issuedAt,
+          expiresAt: cl.expiresAt,
+          maxBranches: Number(cl.maxBranches || 1),
+          durationLabel: cl.durationLabel || 'Cloud Issued',
+          revoked: Boolean(cl.revoked),
+          revokedAt: cl.revokedAt || undefined
         });
       }
-      setGenSuccessMessage(`License for "${revokedRecord.clientName}" has been revoked.`);
+    });
+    return Array.from(map.values());
+  })();
+
+  const handleRevokeLicense = (licenseId: string) => {
+    const revokedRecord = revokeGeneratedLicense(licenseId);
+    const targetRow = mergedIssuedLicenses.find(r => r.id === licenseId);
+    const revDate = revokedRecord?.revokedAt || new Date().toISOString().split('T')[0];
+
+    if (revokedRecord || targetRow) {
+      const effectiveRow = revokedRecord || targetRow!;
+      void revokeIssuedLicenseInCloud(licenseId, revDate, {
+        rawKey: effectiveRow.key || undefined,
+        keyHash: targetRow?.keyHash,
+        tier: effectiveRow.tier,
+        expiresAt: effectiveRow.expiresAt,
+        maxBranches: effectiveRow.maxBranches
+      }).then(() => {
+        void refreshCloudDirectory();
+      }).catch(() => {
+        // Offline-safe
+      });
+      refreshAdminRecords();
+      if (revokedRecord) {
+        if (latestGenerated?.id === licenseId) {
+          setLatestGenerated(revokedRecord);
+        }
+        if (selectedLicenseForReview?.id === licenseId) {
+          setSelectedLicenseForReview(revokedRecord);
+        }
+        if (activeLicense.key.trim().toUpperCase() === revokedRecord.key.trim().toUpperCase()) {
+          onLicenseChange({
+            ...activeLicense,
+            revoked: true,
+            revokedAt: revokedRecord.revokedAt
+          });
+        }
+      }
+      setGenSuccessMessage(`License for "${effectiveRow.clientName}" has been revoked and locked in the cloud.`);
     }
     setConfirmRevokeId(null);
+  };
+
+  const handleReactivateLicense = (licenseId: string) => {
+    const restoredRecord = unrevokeGeneratedLicense(licenseId);
+    const targetRow = mergedIssuedLicenses.find(r => r.id === licenseId);
+
+    if (restoredRecord || targetRow) {
+      const effectiveRow = restoredRecord || targetRow!;
+      void (async () => {
+        if (effectiveRow.key) {
+          await reactivateIssuedLicenseInCloud(effectiveRow);
+        } else if (targetRow?.keyHash) {
+          await updateIssuedLicenseInCloud({
+            id: targetRow.id,
+            keyHash: targetRow.keyHash,
+            clientName: targetRow.clientName,
+            clientEmail: targetRow.clientEmail || '',
+            customerPhone: targetRow.customerPhone || '',
+            tier: targetRow.tier,
+            expiresAt: targetRow.expiresAt,
+            maxBranches: targetRow.maxBranches,
+            durationLabel: targetRow.durationLabel
+          });
+        }
+        void refreshCloudDirectory();
+      })().catch(() => {
+        // Offline-safe
+      });
+      refreshAdminRecords();
+      if (restoredRecord) {
+        if (latestGenerated?.id === licenseId) {
+          setLatestGenerated(restoredRecord);
+        }
+        if (selectedLicenseForReview?.id === licenseId) {
+          setSelectedLicenseForReview(restoredRecord);
+        }
+        if (activeLicense.key.trim().toUpperCase() === restoredRecord.key.trim().toUpperCase()) {
+          onLicenseChange({
+            ...activeLicense,
+            revoked: false,
+            revokedAt: undefined
+          });
+        }
+      }
+      setGenSuccessMessage(`License for "${effectiveRow.clientName}" has been re-activated in cloud and locally.`);
+    }
+  };
+
+  const handleOpenEditLicense = (item: UnifiedLicenseRow) => {
+    setEditingLicense({
+      id: item.id,
+      keyHash: item.keyHash,
+      rawKey: item.key || undefined,
+      clientName: item.clientName || '',
+      clientEmail: item.clientEmail || '',
+      customerPhone: item.customerPhone || '',
+      tier: item.tier,
+      expiresAt: item.expiresAt || 'LIFETIME',
+      maxBranches: Number(item.maxBranches || 1),
+      durationLabel: item.durationLabel || 'Custom'
+    });
+  };
+
+  const handleSaveEditedLicense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingLicense) return;
+    setIsSavingEdit(true);
+    try {
+      const updatedLocal = updateGeneratedLicenseRecord(editingLicense.id, {
+        clientName: editingLicense.clientName,
+        clientEmail: editingLicense.clientEmail,
+        customerPhone: editingLicense.customerPhone,
+        tier: editingLicense.tier,
+        expiresAt: editingLicense.expiresAt,
+        maxBranches: editingLicense.maxBranches,
+        durationLabel: editingLicense.durationLabel
+      });
+
+      await updateIssuedLicenseInCloud({
+        id: editingLicense.id,
+        keyHash: editingLicense.keyHash,
+        rawKey: editingLicense.rawKey,
+        clientName: editingLicense.clientName,
+        clientEmail: editingLicense.clientEmail,
+        customerPhone: editingLicense.customerPhone,
+        tier: editingLicense.tier,
+        expiresAt: editingLicense.expiresAt,
+        maxBranches: editingLicense.maxBranches,
+        durationLabel: editingLicense.durationLabel
+      }).catch(() => false);
+
+      refreshAdminRecords();
+      if (updatedLocal && selectedLicenseForReview?.id === editingLicense.id) {
+        setSelectedLicenseForReview(updatedLocal);
+      }
+      if (
+        updatedLocal &&
+        activeLicense.key.trim().toUpperCase() === updatedLocal.key.trim().toUpperCase()
+      ) {
+        onLicenseChange({
+          ...activeLicense,
+          clientName: updatedLocal.clientName,
+          tier: updatedLocal.tier,
+          expiresAt: updatedLocal.expiresAt,
+          maxBranches: updatedLocal.maxBranches
+        });
+      }
+      setGenSuccessMessage(
+        `Updated "${editingLicense.clientName}" (${editingLicense.tier}, expires ${editingLicense.expiresAt}).`
+      );
+      setEditingLicense(null);
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
   const handleCopyKey = (keyStr: string, id: string) => {
@@ -344,7 +674,13 @@ export default function SubscriptionModal({
     const url = cleanPhone
       ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(msg)}`
       : `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    const link = document.createElement('a');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const handleApplyLicenseDirectly = (tier: LicenseTier, durationDays: number | 'LIFETIME', clientName?: string) => {
@@ -809,12 +1145,22 @@ export default function SubscriptionModal({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-end gap-2 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={isVerifyingCloud}
+                      onClick={() => void handleVerifyCurrentLicenseOnline()}
+                      className="w-full sm:w-auto px-3.5 py-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${isVerifyingCloud ? 'animate-spin' : ''}`} />
+                      <span>{isVerifyingCloud ? 'Checking Cloud...' : 'Verify Current License Online'}</span>
+                    </button>
                     <button
                       type="submit"
-                      className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer transition-colors shadow-xs"
+                      disabled={isVerifyingCloud}
+                      className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer transition-colors shadow-xs disabled:opacity-60"
                     >
-                      Verify & Activate Package
+                      {isVerifyingCloud ? 'Verifying Online...' : 'Verify & Activate Package'}
                     </button>
                   </div>
                 </form>
@@ -1047,9 +1393,22 @@ export default function SubscriptionModal({
                           </select>
                         </div>
 
-                        <div className="sm:col-span-2">
+                        <div>
                           <label className="block font-semibold text-slate-700 mb-1">
-                            Customer WhatsApp Number (Optional — for instant key dispatch)
+                            Customer Email (Backup &amp; Tracking)
+                          </label>
+                          <input
+                            type="email"
+                            value={genClientEmail}
+                            onChange={e => setGenClientEmail(e.target.value)}
+                            placeholder="client@business.com"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            Customer WhatsApp Number (Optional)
                           </label>
                           <input
                             type="text"
@@ -1296,7 +1655,7 @@ export default function SubscriptionModal({
                             <span>{copiedKeyId === selectedLicenseForReview.id ? 'Copied' : 'Copy Key'}</span>
                           </button>
 
-                          {getLicenseEffectiveStatus(selectedLicenseForReview) !== 'Revoked' && (
+                          {getLicenseEffectiveStatus(selectedLicenseForReview) !== 'Revoked' ? (
                             <button
                               type="button"
                               onClick={() => handleRevokeLicense(selectedLicenseForReview.id)}
@@ -1304,6 +1663,15 @@ export default function SubscriptionModal({
                             >
                               <Ban className="h-3.5 w-3.5" />
                               <span>Revoke License</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleReactivateLicense(selectedLicenseForReview.id)}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1 cursor-pointer"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" />
+                              <span>Re-activate License</span>
                             </button>
                           )}
                         </div>
@@ -1559,198 +1927,536 @@ export default function SubscriptionModal({
                     </div>
                   </div>
 
-                  {/* Sub-Navigation: Issued Licenses Management vs. Administrator Audit History */}
-                  <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                    <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setAdminSubSection('licenses')}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                            adminSubSection === 'licenses'
-                              ? 'bg-slate-900 text-white'
-                              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          <KeyRound className="h-3.5 w-3.5" />
-                          <span>Issued Licenses ({generatedHistory.length})</span>
-                        </button>
+                  {/* Sub-Navigation: Issued Licenses, Email Usage Tracker, and Admin Audit History */}
+                  {(() => {
+                    // Aggregate Email Usage Directory from Cloud UserAccounts + Cloud IssuedLicenses + Local History
+                    type EmailAggregate = {
+                      email: string;
+                      accountUids: Set<string>;
+                      branchCount: number;
+                      shops: Set<string>;
+                      phones: Set<string>;
+                      tiers: Set<string>;
+                      licenseKeysCount: number;
+                      lastActivity: string;
+                      source: 'Cloud + License' | 'Cloud Backup' | 'Issued License';
+                    };
+                    const emailMap = new Map<string, EmailAggregate>();
 
-                        <button
-                          type="button"
-                          onClick={() => setAdminSubSection('audit')}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                            adminSubSection === 'audit'
-                              ? 'bg-slate-900 text-white'
-                              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          <History className="h-3.5 w-3.5" />
-                          <span>Admin License Audit Log ({adminAuditLogs.length})</span>
-                        </button>
-                      </div>
+                    const upsertEmail = (emailRaw: string, src: EmailAggregate['source']) => {
+                      const clean = (emailRaw || '').trim().toLowerCase();
+                      if (!clean) return null;
+                      let existing = emailMap.get(clean);
+                      if (!existing) {
+                        existing = {
+                          email: clean,
+                          accountUids: new Set<string>(),
+                          branchCount: 0,
+                          shops: new Set<string>(),
+                          phones: new Set<string>(),
+                          tiers: new Set<string>(),
+                          licenseKeysCount: 0,
+                          lastActivity: '',
+                          source: src
+                        };
+                        emailMap.set(clean, existing);
+                      } else if (existing.source !== src) {
+                        existing.source = 'Cloud + License';
+                      }
+                      return existing;
+                    };
 
-                      <span className="text-[11px] text-slate-500">
-                        Administrator-only registry • Keys masked by default
-                      </span>
-                    </div>
+                    cloudAccounts.forEach(acc => {
+                      const entry = upsertEmail(acc.email, 'Cloud Backup');
+                      if (!entry) return;
+                      if (acc.uid) entry.accountUids.add(acc.uid);
+                      entry.branchCount += Math.max(1, acc.workspacesCount || 1);
+                      if (acc.shopName) entry.shops.add(acc.shopName);
+                      if (acc.phone) entry.phones.add(acc.phone);
+                      if (acc.licenseTier) entry.tiers.add(acc.licenseTier);
+                      if (acc.syncedAtClient && acc.syncedAtClient > entry.lastActivity) {
+                        entry.lastActivity = acc.syncedAtClient.slice(0, 16).replace('T', ' ');
+                      }
+                    });
 
-                    {adminSubSection === 'licenses' ? (
-                      generatedHistory.length === 0 ? (
-                        <div className="p-8 text-center text-slate-500 text-xs">
-                          No customer licenses issued yet. Use the generator above to create a customer activation key.
+                    const combinedLicenses = [
+                      ...cloudIssuedLicenses.map(l => ({
+                        id: l.id,
+                        clientName: l.clientName,
+                        clientEmail: l.clientEmail,
+                        customerPhone: l.customerPhone,
+                        tier: l.tier,
+                        issuedAt: l.issuedAt
+                      })),
+                      ...generatedHistory.map(l => ({
+                        id: l.id,
+                        clientName: l.clientName,
+                        clientEmail: l.clientEmail || '',
+                        customerPhone: l.customerPhone || '',
+                        tier: l.tier,
+                        issuedAt: l.issuedAt
+                      }))
+                    ];
+
+                    const seenLicenseIds = new Set<string>();
+                    combinedLicenses.forEach(lic => {
+                      if (seenLicenseIds.has(lic.id)) return;
+                      seenLicenseIds.add(lic.id);
+                      const entry = upsertEmail(lic.clientEmail, 'Issued License');
+                      if (!entry) return;
+                      entry.licenseKeysCount += 1;
+                      if (lic.clientName) entry.shops.add(lic.clientName);
+                      if (lic.customerPhone && lic.customerPhone !== '+255') entry.phones.add(lic.customerPhone);
+                      if (lic.tier) entry.tiers.add(lic.tier);
+                      if (lic.issuedAt && lic.issuedAt > entry.lastActivity) {
+                        entry.lastActivity = lic.issuedAt;
+                      }
+                    });
+
+                    const emailRows = Array.from(emailMap.values()).filter(row => {
+                      const q = emailSearchQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        row.email.includes(q) ||
+                        Array.from(row.shops).some(s => s.toLowerCase().includes(q)) ||
+                        Array.from(row.phones).some(p => p.includes(q))
+                      );
+                    });
+
+                    const totalTrackedAccounts = emailRows.reduce(
+                      (sum, r) => sum + Math.max(r.accountUids.size, r.shops.size, 1),
+                      0
+                    );
+                    const totalPhoneNumbers = emailRows.reduce((sum, r) => sum + r.phones.size, 0);
+                    const currentAdminCloudSignedIn =
+                      firebaseAuth.currentUser && isBootstrappedAdminEmail(firebaseAuth.currentUser.email);
+
+                    return (
+                      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setAdminSubSection('licenses')}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                adminSubSection === 'licenses'
+                                  ? 'bg-slate-900 text-white'
+                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                              <span>Issued Licenses ({mergedIssuedLicenses.length})</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAdminSubSection('emails');
+                                void refreshCloudDirectory();
+                              }}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                adminSubSection === 'emails'
+                                  ? 'bg-slate-900 text-white'
+                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Mail className="h-3.5 w-3.5" />
+                              <span>Email Usage &amp; Accounts ({emailMap.size})</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setAdminSubSection('audit')}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                adminSubSection === 'audit'
+                                  ? 'bg-slate-900 text-white'
+                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              <History className="h-3.5 w-3.5" />
+                              <span>Admin License Audit Log ({adminAuditLogs.length})</span>
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {adminSubSection === 'licenses' && (
+                              <TableColumnToggle
+                                columns={licenseCols}
+                                visibleMap={licenseColCtrl.visibleMap}
+                                onToggle={licenseColCtrl.toggleColumn}
+                                onShowAll={licenseColCtrl.showAllColumns}
+                              />
+                            )}
+                            {adminSubSection === 'emails' && (
+                              <TableColumnToggle
+                                columns={emailCols}
+                                visibleMap={emailColCtrl.visibleMap}
+                                onToggle={emailColCtrl.toggleColumn}
+                                onShowAll={emailColCtrl.showAllColumns}
+                              />
+                            )}
+                            {adminSubSection === 'audit' && (
+                              <TableColumnToggle
+                                columns={auditCols}
+                                visibleMap={auditColCtrl.visibleMap}
+                                onToggle={auditColCtrl.toggleColumn}
+                                onShowAll={auditColCtrl.showAllColumns}
+                              />
+                            )}
+                          </div>
                         </div>
-                      ) : (
-                        <div className="overflow-x-auto max-h-64">
-                          <table className="w-full text-left border-collapse">
-                            <thead>
-                              <tr className="border-b border-slate-200 bg-slate-50/50 text-[10px] font-bold uppercase text-slate-500">
-                                <th className="py-2.5 px-3">Customer Business</th>
-                                <th className="py-2.5 px-3">Package & Duration</th>
-                                <th className="py-2.5 px-3">Created / Expires</th>
-                                <th className="py-2.5 px-3">Status</th>
-                                <th className="py-2.5 px-3">Activation Key</th>
-                                <th className="py-2.5 px-3 text-right">Actions</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 text-xs">
-                              {generatedHistory.map(item => {
-                                const status = getLicenseEffectiveStatus(item);
-                                const isRevealed = Boolean(revealedTableKeys[item.id]);
 
-                                return (
-                                  <tr key={item.id} className="hover:bg-slate-50/80">
-                                    <td className="py-2.5 px-3 font-semibold text-slate-900">{item.clientName}</td>
-                                    <td className="py-2.5 px-3">
-                                      <span
-                                        className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                          TIER_CONFIGS[item.tier].badgeColor
-                                        }`}
-                                      >
-                                        {item.tier}
-                                      </span>
-                                      <span className="block text-[10px] text-slate-500 mt-0.5">
-                                        {item.durationLabel}
-                                      </span>
-                                    </td>
-                                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
-                                      <div>{item.issuedAt}</div>
-                                      <div className="text-[10px] text-slate-400">→ {item.expiresAt}</div>
-                                    </td>
-                                    <td className="py-2.5 px-3">{renderStatusBadge(status)}</td>
-                                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
-                                      <div className="flex items-center gap-1.5">
-                                        <span>{isRevealed ? item.key : maskActivationKey(item.key)}</span>
-                                        <button
-                                          type="button"
-                                          onClick={() => toggleTableKeyReveal(item.id)}
-                                          className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                                          title={isRevealed ? 'Hide Key' : 'Reveal Key'}
-                                        >
-                                          {isRevealed ? (
-                                            <EyeOff className="h-3.5 w-3.5" />
-                                          ) : (
-                                            <Eye className="h-3.5 w-3.5" />
-                                          )}
-                                        </button>
-                                      </div>
-                                    </td>
-                                    <td className="py-2.5 px-3 text-right">
-                                      <div className="inline-flex items-center gap-1.5">
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setSelectedLicenseForReview(item);
-                                            setIsReviewKeyRevealed(false);
-                                          }}
-                                          className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer"
-                                          title="Review Full License Details"
-                                        >
-                                          Details
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleCopyKey(item.key, item.id)}
-                                          className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer"
-                                        >
-                                          {copiedKeyId === item.id ? 'Copied' : 'Copy'}
-                                        </button>
-                                        {status !== 'Revoked' && (
-                                          <>
-                                            {confirmRevokeId === item.id ? (
-                                              <button
-                                                type="button"
-                                                onClick={() => handleRevokeLicense(item.id)}
-                                                className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold text-[11px] cursor-pointer"
-                                              >
-                                                Confirm Revoke
-                                              </button>
-                                            ) : (
-                                              <button
-                                                type="button"
-                                                onClick={() => setConfirmRevokeId(item.id)}
-                                                className="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-[11px] cursor-pointer"
-                                              >
-                                                Revoke
-                                              </button>
-                                            )}
-                                          </>
-                                        )}
-                                      </div>
-                                    </td>
+                        {adminSubSection === 'licenses' ? (
+                          mergedIssuedLicenses.length === 0 ? (
+                            <div className="p-8 text-center text-slate-500 text-xs">
+                              No customer licenses issued yet. Use the generator above to create a customer activation key.
+                            </div>
+                          ) : (
+                            <div className="overflow-x-auto max-h-72">
+                              <table className="w-full text-left border-collapse">
+                                <thead>
+                                  <tr className="border-b border-slate-200 bg-slate-50/50 text-[10px] font-bold uppercase text-slate-500">
+                                    {licenseColCtrl.isVisible('client') && <th className="py-2.5 px-3">Customer Business</th>}
+                                    {licenseColCtrl.isVisible('email') && <th className="py-2.5 px-3">Email &amp; Phone</th>}
+                                    {licenseColCtrl.isVisible('package') && <th className="py-2.5 px-3">Package &amp; Duration</th>}
+                                    {licenseColCtrl.isVisible('dates') && <th className="py-2.5 px-3">Created / Expires</th>}
+                                    {licenseColCtrl.isVisible('status') && <th className="py-2.5 px-3">Status</th>}
+                                    {licenseColCtrl.isVisible('key') && <th className="py-2.5 px-3">Activation Key</th>}
+                                    {licenseColCtrl.isVisible('actions') && <th className="py-2.5 px-3 text-right">Actions</th>}
                                   </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      )
-                    ) : adminAuditLogs.length === 0 ? (
-                      <div className="p-8 text-center text-slate-500 text-xs">
-                        No license audit events recorded yet. Key creations, activations, and revocations will appear
-                        here.
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 text-xs">
+                                  {mergedIssuedLicenses.map(item => {
+                                    const status = getLicenseEffectiveStatus(item);
+                                    const isRevealed = Boolean(revealedTableKeys[item.id]);
+
+                                    return (
+                                      <tr key={item.id} className="hover:bg-slate-50/80">
+                                        {licenseColCtrl.isVisible('client') && (
+                                          <td className="py-2.5 px-3 font-semibold text-slate-900">{item.clientName}</td>
+                                        )}
+                                        {licenseColCtrl.isVisible('email') && (
+                                          <td className="py-2.5 px-3 text-[11px] text-slate-600">
+                                            <div>{item.clientEmail || <span className="text-slate-400 italic">No email</span>}</div>
+                                            <div className="font-mono text-[10px] text-slate-500">
+                                              {item.customerPhone || '—'}
+                                            </div>
+                                          </td>
+                                        )}
+                                        {licenseColCtrl.isVisible('package') && (
+                                          <td className="py-2.5 px-3">
+                                            <span
+                                              className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                                TIER_CONFIGS[item.tier].badgeColor
+                                              }`}
+                                            >
+                                              {item.tier}
+                                            </span>
+                                            <span className="block text-[10px] text-slate-500 mt-0.5">
+                                              {item.durationLabel} • {item.maxBranches >= 999 ? 'Unlimited' : `${item.maxBranches} br`}
+                                            </span>
+                                          </td>
+                                        )}
+                                        {licenseColCtrl.isVisible('dates') && (
+                                          <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
+                                            <div>{item.issuedAt}</div>
+                                            <div className="text-[10px] text-slate-400">→ {item.expiresAt}</div>
+                                          </td>
+                                        )}
+                                        {licenseColCtrl.isVisible('status') && (
+                                          <td className="py-2.5 px-3">{renderStatusBadge(status)}</td>
+                                        )}
+                                        {licenseColCtrl.isVisible('key') && (
+                                          <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
+                                            <div className="flex items-center gap-1.5">
+                                              <span>
+                                                {item.key
+                                                  ? (isRevealed ? item.key : maskActivationKey(item.key))
+                                                  : (item.maskedKeyDisplay || 'CLOUD-SYNCED')}
+                                              </span>
+                                              {item.key && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => toggleTableKeyReveal(item.id)}
+                                                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                                  title={isRevealed ? 'Hide Key' : 'Reveal Key'}
+                                                >
+                                                  {isRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                                </button>
+                                              )}
+                                            </div>
+                                          </td>
+                                        )}
+                                        {licenseColCtrl.isVisible('actions') && (
+                                          <td className="py-2.5 px-3 text-right">
+                                            <div className="inline-flex items-center gap-1.5">
+                                              <button
+                                                type="button"
+                                                onClick={() => handleOpenEditLicense(item)}
+                                                className="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                                title="Edit Tier, Expiry Date or Branches"
+                                              >
+                                                <Pencil className="h-3 w-3" />
+                                                <span>Edit</span>
+                                              </button>
+                                              {item.key && (
+                                                <>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setSelectedLicenseForReview(item);
+                                                      setIsReviewKeyRevealed(false);
+                                                    }}
+                                                    className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer"
+                                                  >
+                                                    Details
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => handleCopyKey(item.key, item.id)}
+                                                    className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer"
+                                                  >
+                                                    {copiedKeyId === item.id ? 'Copied' : 'Copy'}
+                                                  </button>
+                                                </>
+                                              )}
+                                              {status !== 'Revoked' ? (
+                                                <>
+                                                  {confirmRevokeId === item.id ? (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => handleRevokeLicense(item.id)}
+                                                      className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold text-[11px] cursor-pointer"
+                                                    >
+                                                      Confirm Revoke
+                                                    </button>
+                                                  ) : (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => setConfirmRevokeId(item.id)}
+                                                      className="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-[11px] cursor-pointer"
+                                                    >
+                                                      Revoke
+                                                    </button>
+                                                  )}
+                                                </>
+                                              ) : (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleReactivateLicense(item.id)}
+                                                  className="px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-[11px] cursor-pointer"
+                                                >
+                                                  Re-activate
+                                                </button>
+                                              )}
+                                            </div>
+                                          </td>
+                                        )}
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )
+                        ) : adminSubSection === 'emails' ? (
+                          <div className="p-4 space-y-4">
+                            {!currentAdminCloudSignedIn && (
+                              <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="text-[11px] text-blue-950">
+                                  <strong>Connect Admin Cloud Email</strong> to inspect live cloud backup emails, account counts, and phone numbers across all clients.
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await signInWithGoogleEmail();
+                                      void refreshCloudDirectory();
+                                    } catch {
+                                      // ignore cancelled popup
+                                    }
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                                >
+                                  <LogIn className="h-3.5 w-3.5 text-emerald-400" />
+                                  <span>Sign In Admin Cloud</span>
+                                </button>
+                              </div>
+                            )}
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                <span className="text-[10px] font-bold uppercase text-slate-500">Emails Used</span>
+                                <div className="text-xl font-black text-slate-900 mt-0.5">{emailRows.length}</div>
+                              </div>
+                              <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200">
+                                <span className="text-[10px] font-bold uppercase text-blue-700">Total Client Accounts</span>
+                                <div className="text-xl font-black text-blue-950 mt-0.5">{totalTrackedAccounts}</div>
+                              </div>
+                              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                                <span className="text-[10px] font-bold uppercase text-emerald-700">Phone Numbers Linked</span>
+                                <div className="text-xl font-black text-emerald-950 mt-0.5">{totalPhoneNumbers}</div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <input
+                                type="text"
+                                value={emailSearchQuery}
+                                onChange={e => setEmailSearchQuery(e.target.value)}
+                                placeholder="Search email, shop name, or phone number..."
+                                className="flex-1 min-w-[200px] bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => void refreshCloudDirectory()}
+                                disabled={cloudDirLoading}
+                                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <RefreshCw className={`h-3.5 w-3.5 ${cloudDirLoading ? 'animate-spin' : ''}`} />
+                                <span>Refresh Cloud List</span>
+                              </button>
+                            </div>
+
+                            {cloudDirError && (
+                              <div className="text-xs text-rose-600 font-semibold">{cloudDirError}</div>
+                            )}
+
+                            {emailRows.length === 0 ? (
+                              <div className="p-6 text-center text-slate-500 text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                                No client emails tracked yet. Client emails appear here as users sign in for Cloud Backup or when you issue a key with an email.
+                              </div>
+                            ) : (
+                              <div className="overflow-x-auto max-h-72 border border-slate-200 rounded-xl">
+                                <table className="w-full text-left border-collapse">
+                                  <thead>
+                                    <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                                      {emailColCtrl.isVisible('email') && <th className="py-2.5 px-3">Email Address</th>}
+                                      {emailColCtrl.isVisible('accounts') && <th className="py-2.5 px-3">Accounts &amp; Branches</th>}
+                                      {emailColCtrl.isVisible('shops') && <th className="py-2.5 px-3">Businesses / Shops</th>}
+                                      {emailColCtrl.isVisible('phones') && <th className="py-2.5 px-3">Phone Numbers</th>}
+                                      {emailColCtrl.isVisible('tiers') && <th className="py-2.5 px-3">Packages</th>}
+                                      {emailColCtrl.isVisible('lastSeen') && <th className="py-2.5 px-3">Last Sync / Issued</th>}
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 text-xs">
+                                    {emailRows.map(row => {
+                                      const accCount = Math.max(row.accountUids.size, row.shops.size, 1);
+                                      return (
+                                        <tr key={row.email} className="hover:bg-slate-50/80">
+                                          {emailColCtrl.isVisible('email') && (
+                                            <td className="py-2.5 px-3 font-semibold text-slate-900">
+                                              <div className="flex items-center gap-1.5">
+                                                <Mail className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                                                <span className="break-all">{row.email}</span>
+                                              </div>
+                                            </td>
+                                          )}
+                                          {emailColCtrl.isVisible('accounts') && (
+                                            <td className="py-2.5 px-3">
+                                              <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-bold text-[11px]">
+                                                {accCount} Account{accCount === 1 ? '' : 's'}
+                                              </span>
+                                              {row.branchCount > 0 && (
+                                                <span className="block text-[10px] text-slate-500 mt-0.5">
+                                                  {row.branchCount} Branch(es) • {row.licenseKeysCount} Key(s)
+                                                </span>
+                                              )}
+                                            </td>
+                                          )}
+                                          {emailColCtrl.isVisible('shops') && (
+                                            <td className="py-2.5 px-3 text-slate-700 font-medium">
+                                              {row.shops.size > 0 ? Array.from(row.shops).join(', ') : '—'}
+                                            </td>
+                                          )}
+                                          {emailColCtrl.isVisible('phones') && (
+                                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-800">
+                                              {row.phones.size > 0 ? Array.from(row.phones).join(', ') : <span className="text-slate-400">No phone</span>}
+                                            </td>
+                                          )}
+                                          {emailColCtrl.isVisible('tiers') && (
+                                            <td className="py-2.5 px-3">
+                                              {Array.from(row.tiers).map(t => (
+                                                <span
+                                                  key={t}
+                                                  className="inline-block mr-1 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700"
+                                                >
+                                                  {t}
+                                                </span>
+                                              ))}
+                                            </td>
+                                          )}
+                                          {emailColCtrl.isVisible('lastSeen') && (
+                                            <td className="py-2.5 px-3 font-mono text-[10px] text-slate-500 whitespace-nowrap">
+                                              {row.lastActivity || '—'}
+                                            </td>
+                                          )}
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </div>
+                        ) : adminAuditLogs.length === 0 ? (
+                          <div className="p-8 text-center text-slate-500 text-xs">
+                            No license audit events recorded yet. Key creations, activations, and revocations will appear
+                            here.
+                          </div>
+                        ) : (
+                          <div className="overflow-x-auto max-h-72">
+                            <table className="w-full text-left border-collapse">
+                              <thead>
+                                <tr className="border-b border-slate-200 bg-slate-50/50 text-[10px] font-bold uppercase text-slate-500">
+                                  {auditColCtrl.isVisible('timestamp') && <th className="py-2.5 px-3">Timestamp</th>}
+                                  {auditColCtrl.isVisible('event') && <th className="py-2.5 px-3">Event</th>}
+                                  {auditColCtrl.isVisible('customer') && <th className="py-2.5 px-3">Customer</th>}
+                                  {auditColCtrl.isVisible('maskedKey') && <th className="py-2.5 px-3">Masked Key</th>}
+                                  {auditColCtrl.isVisible('details') && <th className="py-2.5 px-3">Details</th>}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100 text-xs">
+                                {adminAuditLogs.map(entry => (
+                                  <tr key={entry.id} className="hover:bg-slate-50/80">
+                                    {auditColCtrl.isVisible('timestamp') && (
+                                      <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                                        {entry.timestamp}
+                                      </td>
+                                    )}
+                                    {auditColCtrl.isVisible('event') && (
+                                      <td className="py-2.5 px-3">
+                                        <span
+                                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                                            entry.action === 'KEY_GENERATED'
+                                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                              : entry.action === 'KEY_ACTIVATED'
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                                          }`}
+                                        >
+                                          {entry.action.replace('_', ' ')}
+                                        </span>
+                                      </td>
+                                    )}
+                                    {auditColCtrl.isVisible('customer') && (
+                                      <td className="py-2.5 px-3 font-semibold text-slate-900">{entry.clientName}</td>
+                                    )}
+                                    {auditColCtrl.isVisible('maskedKey') && (
+                                      <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">{entry.maskedKey}</td>
+                                    )}
+                                    {auditColCtrl.isVisible('details') && (
+                                      <td className="py-2.5 px-3 text-slate-600">{entry.details}</td>
+                                    )}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
                       </div>
-                    ) : (
-                      <div className="overflow-x-auto max-h-64">
-                        <table className="w-full text-left border-collapse">
-                          <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50/50 text-[10px] font-bold uppercase text-slate-500">
-                              <th className="py-2.5 px-3">Timestamp</th>
-                              <th className="py-2.5 px-3">Event</th>
-                              <th className="py-2.5 px-3">Customer</th>
-                              <th className="py-2.5 px-3">Masked Key</th>
-                              <th className="py-2.5 px-3">Details</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 text-xs">
-                            {adminAuditLogs.map(entry => (
-                              <tr key={entry.id} className="hover:bg-slate-50/80">
-                                <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                                  {entry.timestamp}
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  <span
-                                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
-                                      entry.action === 'KEY_GENERATED'
-                                        ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                        : entry.action === 'KEY_ACTIVATED'
-                                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                          : 'bg-rose-50 text-rose-700 border-rose-200'
-                                    }`}
-                                  >
-                                    {entry.action.replace('_', ' ')}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-3 font-semibold text-slate-900">{entry.clientName}</td>
-                                <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">{entry.maskedKey}</td>
-                                <td className="py-2.5 px-3 text-slate-600">{entry.details}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
@@ -1768,6 +2474,169 @@ export default function SubscriptionModal({
           </div>
         </div>
       </div>
+
+      {/* Edit Customer License Modal */}
+      {editingLicense && (
+        <div className="fixed inset-0 bg-slate-950/75 z-[10000] flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600">
+                  <Pencil className="h-4 w-4" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900">Edit Customer License</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingLicense(null)}
+                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditedLicense} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Customer / Business Name</label>
+                <input
+                  type="text"
+                  required
+                  value={editingLicense.clientName}
+                  onChange={e => setEditingLicense(prev => prev ? { ...prev, clientName: e.target.value } : prev)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-900"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Client Email</label>
+                  <input
+                    type="email"
+                    value={editingLicense.clientEmail}
+                    onChange={e => setEditingLicense(prev => prev ? { ...prev, clientEmail: e.target.value } : prev)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Phone Number</label>
+                  <input
+                    type="text"
+                    value={editingLicense.customerPhone}
+                    onChange={e => setEditingLicense(prev => prev ? { ...prev, customerPhone: e.target.value } : prev)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-900 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Subscription Package</label>
+                  <select
+                    value={editingLicense.tier}
+                    onChange={e => {
+                      const nextTier = e.target.value as LicenseTier;
+                      setEditingLicense(prev =>
+                        prev
+                          ? {
+                              ...prev,
+                              tier: nextTier,
+                              maxBranches: TIER_CONFIGS[nextTier].maxBranches
+                            }
+                          : prev
+                      );
+                    }}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-900 font-semibold"
+                  >
+                    <option value="Starter">Starter</option>
+                    <option value="Professional">Professional</option>
+                    <option value="Enterprise">Enterprise</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Max Branches</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    required
+                    value={editingLicense.maxBranches}
+                    onChange={e =>
+                      setEditingLicense(prev =>
+                        prev ? { ...prev, maxBranches: Math.max(1, Math.min(999, Number(e.target.value) || 1)) } : prev
+                      )
+                    }
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-900 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-slate-700">Expiry Date (or LIFETIME)</label>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = new Date();
+                        d.setDate(d.getDate() + 30);
+                        setEditingLicense(prev => prev ? { ...prev, expiresAt: d.toISOString().split('T')[0] } : prev);
+                      }}
+                      className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                    >
+                      +30 Days
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = new Date();
+                        d.setDate(d.getDate() + 365);
+                        setEditingLicense(prev => prev ? { ...prev, expiresAt: d.toISOString().split('T')[0] } : prev);
+                      }}
+                      className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                    >
+                      +1 Year
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingLicense(prev => prev ? { ...prev, expiresAt: 'LIFETIME' } : prev)
+                      }
+                      className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer"
+                    >
+                      Lifetime
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type={editingLicense.expiresAt === 'LIFETIME' ? 'text' : 'date'}
+                  required
+                  value={editingLicense.expiresAt}
+                  onChange={e => setEditingLicense(prev => prev ? { ...prev, expiresAt: e.target.value } : prev)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-900 font-mono"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingLicense(null)}
+                  className="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEdit}
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+                >
+                  {isSavingEdit ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

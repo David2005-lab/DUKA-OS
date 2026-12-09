@@ -12,10 +12,19 @@ import {
   ExternalLink, 
   Info,
   Scale,
-  Feather
+  Feather,
+  Bluetooth
 } from 'lucide-react';
 import { db } from '../db';
 import { printElement } from '../utils/print';
+import {
+  ThermalPaperWidth,
+  isBluetoothSupported,
+  getPrinterPaperWidth,
+  setPrinterPaperWidth,
+  printBluetoothTestSlip,
+  printPlainTextThermal
+} from '../utils/bluetoothPrinter';
 
 interface PrintPreviewEventDetail {
   elementId: string;
@@ -47,6 +56,9 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
   const [elementCount, setElementCount] = useState(0);
   const [itemCount, setItemCount] = useState(0);
   const [containsHeavyBackgrounds, setContainsHeavyBackgrounds] = useState(false);
+  const [paperWidth, setPaperWidthState] = useState<ThermalPaperWidth>(() => getPrinterPaperWidth());
+  const [btPrinting, setBtPrinting] = useState(false);
+  const [btNotice, setBtNotice] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
@@ -876,6 +888,56 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                 <Printer className="h-4.5 w-4.5 animate-pulse" />
                 <span>{t.printPrimary}</span>
               </button>
+
+              {isBluetoothSupported() && (
+                <div className="space-y-1.5">
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      disabled={btPrinting || (!elementFound && !isTestPageMode)}
+                      onClick={async () => {
+                        setBtPrinting(true);
+                        setBtNotice(null);
+                        try {
+                          if (isTestPageMode) {
+                            await printBluetoothTestSlip(db.getProfile()?.name || 'DUKA OS');
+                          } else {
+                            const sourceElem = document.getElementById(elementId);
+                            const rawText = sourceElem?.innerText || docTitle;
+                            await printPlainTextThermal(docTitle, rawText);
+                          }
+                          setBtNotice(`Sent to Bluetooth Thermal Printer (${paperWidth}).`);
+                        } catch (err) {
+                          setBtNotice(err instanceof Error ? err.message : 'Bluetooth printing failed.');
+                        } finally {
+                          setBtPrinting(false);
+                        }
+                      }}
+                      className="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-extrabold uppercase rounded-xl flex items-center justify-center gap-1.5 cursor-pointer text-[10px]"
+                    >
+                      <Bluetooth className="h-4 w-4" />
+                      <span>{btPrinting ? 'Sending to BT...' : `Bluetooth Print (${paperWidth})`}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = paperWidth === '58mm' ? '80mm' : '58mm';
+                        setPrinterPaperWidth(next);
+                        setPaperWidthState(next);
+                      }}
+                      className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-mono font-bold text-[10px] cursor-pointer"
+                      title="Switch 58mm / 80mm roll width"
+                    >
+                      {paperWidth}
+                    </button>
+                  </div>
+                  {btNotice && (
+                    <div className="text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5">
+                      {btNotice}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* THE FAIL-SAFE POPUP PATHWAY BUTTON */}
               <button

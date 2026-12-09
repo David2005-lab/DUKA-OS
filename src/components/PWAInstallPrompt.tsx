@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Download, Smartphone, Share, X, CheckCircle2 } from 'lucide-react';
+import { Download, Smartphone, Share, X, CheckCircle2, WifiOff } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -20,8 +20,16 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = () => {
   const [isStandalone, setIsStandalone] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [installedSuccess, setInstalledSuccess] = useState(false);
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
 
   useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
     const isStandaloneMode =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -29,7 +37,10 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = () => {
     setIsStandalone(isStandaloneMode);
 
     if (isStandaloneMode) {
-      return;
+      return () => {
+        window.removeEventListener('online', onOnline);
+        window.removeEventListener('offline', onOffline);
+      };
     }
 
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -48,6 +59,8 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = () => {
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
@@ -67,12 +80,15 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = () => {
     }
   };
 
-  if (isStandalone) {
-    return null;
-  }
-
   return (
     <>
+      {isOffline && (
+        <div className="fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold shadow-md flex items-center gap-1.5">
+          <WifiOff className="h-3.5 w-3.5 shrink-0" />
+          <span>Offline Mode — Local Storage &amp; App Shell Cached</span>
+        </div>
+      )}
+
       {installedSuccess && (
         <div className="fixed top-5 right-5 z-50 bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3">
           <CheckCircle2 className="h-5 w-5 shrink-0" />
@@ -83,16 +99,16 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = () => {
         </div>
       )}
 
-      {/* Subtle Install App Button (Only shown when browser fires beforeinstallprompt) */}
-      {deferredPrompt && !showHelpModal && (
+      {!isStandalone && !showHelpModal && (
         <div className="fixed bottom-4 right-4 z-40">
           <button
+            type="button"
             onClick={handleInstallClick}
             className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 font-semibold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
-            title="Install Duka OS App"
+            title="Install Duka OS App for Full Offline Use"
           >
             <Download className="h-3.5 w-3.5 text-blue-600" />
-            <span>Install App</span>
+            <span>{deferredPrompt ? 'Install Offline App' : 'Install App'}</span>
           </button>
         </div>
       )}

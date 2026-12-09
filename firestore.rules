@@ -1,0 +1,553 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Health-check document used at startup by testConnection()
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // CollectionGroup rule for staff auto-discovering invites addressed strictly to their verified email
+    match /{path=**}/invites/{inviteId} {
+      allow list: if isVerifiedUser() && existing().invitedEmail == request.auth.token.email;
+    }
+
+    // =========================================================================
+    // GLOBAL HARDENED PRIMITIVES
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email == 'fredrickdavid149@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isShopOwner(shopId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/shops/$(shopId)) &&
+        get(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isShopMember(shopId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid));
+    }
+
+    // =========================================================================
+    // ENTITY VALIDATION BLUEPRINTS
+    // =========================================================================
+    function isValidUserAccount(data, expectedUid) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'shopName', 'phone',
+        'licenseTier', 'licenseKeyMasked', 'workspacesCount',
+        'productsCount', 'invoicesCount', 'customersCount',
+        'transactionsCount', 'deviceLabel', 'syncedAtClient',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'shopName', 'phone',
+        'licenseTier', 'licenseKeyMasked', 'workspacesCount',
+        'productsCount', 'invoicesCount', 'customersCount',
+        'transactionsCount', 'deviceLabel', 'syncedAtClient',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == expectedUid &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.displayName is string && data.displayName.size() <= 120 &&
+      data.shopName is string && data.shopName.size() <= 120 &&
+      data.phone is string && data.phone.size() <= 40 &&
+      data.licenseTier in ['Starter', 'Professional', 'Enterprise'] &&
+      data.licenseKeyMasked is string && data.licenseKeyMasked.size() <= 64 &&
+      data.workspacesCount is int && data.workspacesCount >= 0 && data.workspacesCount <= 999 &&
+      data.productsCount is int && data.productsCount >= 0 && data.productsCount <= 100000 &&
+      data.invoicesCount is int && data.invoicesCount >= 0 && data.invoicesCount <= 1000000 &&
+      data.customersCount is int && data.customersCount >= 0 && data.customersCount <= 1000000 &&
+      data.transactionsCount is int && data.transactionsCount >= 0 && data.transactionsCount <= 1000000 &&
+      data.deviceLabel is string && data.deviceLabel.size() <= 120 &&
+      data.syncedAtClient is string && data.syncedAtClient.size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidBackupModule(data, expectedOwnerId, expectedModuleId) {
+      return data.keys().hasAll([
+        'ownerId', 'moduleName', 'recordCount', 'items', 'config', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'moduleName', 'recordCount', 'items', 'config', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerId == expectedOwnerId &&
+      data.moduleName in [
+        'profile', 'branches', 'employees', 'products', 'customers',
+        'suppliers', 'invoices', 'quotations', 'transactions',
+        'purchases', 'transfers', 'notifications', 'audit', 'license'
+      ] &&
+      data.moduleName == expectedModuleId &&
+      data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 100000 &&
+      data.items is list && data.items.size() <= 500 &&
+      (data.items.size() == 0 || data.items[0] is map) &&
+      data.config is map && data.config.keys().size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidIssuedLicense(data, expectedId) {
+      return data.keys().hasAll([
+        'id', 'adminUid', 'clientName', 'clientEmail', 'customerPhone',
+        'tier', 'keyHash', 'maskedKey', 'durationLabel', 'issuedAt',
+        'expiresAt', 'maxBranches', 'revoked', 'revokedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'adminUid', 'clientName', 'clientEmail', 'customerPhone',
+        'tier', 'keyHash', 'maskedKey', 'durationLabel', 'issuedAt',
+        'expiresAt', 'maxBranches', 'revoked', 'revokedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == expectedId &&
+      isValidId(data.adminUid) &&
+      data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+      data.clientEmail is string && data.clientEmail.size() <= 254 &&
+      data.customerPhone is string && data.customerPhone.size() <= 40 &&
+      data.tier in ['Starter', 'Professional', 'Enterprise'] &&
+      data.keyHash is string && data.keyHash.size() >= 16 && data.keyHash.size() <= 128 &&
+      data.maskedKey is string && data.maskedKey.size() >= 6 && data.maskedKey.size() <= 64 &&
+      data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 64 &&
+      data.issuedAt is string && data.issuedAt.size() <= 32 &&
+      data.expiresAt is string && data.expiresAt.size() <= 32 &&
+      data.maxBranches is int && data.maxBranches >= 1 && data.maxBranches <= 999 &&
+      data.revoked is bool &&
+      data.revokedAt is string && data.revokedAt.size() <= 32 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLicenseStatus(data, expectedHash) {
+      return data.keys().hasAll([
+        'keyHash', 'adminUid', 'tier', 'expiresAt', 'maxBranches',
+        'revoked', 'revokedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'keyHash', 'adminUid', 'tier', 'expiresAt', 'maxBranches',
+        'revoked', 'revokedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keyHash is string &&
+      data.keyHash.size() == 64 &&
+      data.keyHash.matches('^[a-fA-F0-9]{64}$') &&
+      data.keyHash == expectedHash &&
+      isValidId(data.adminUid) &&
+      data.tier in ['Starter', 'Professional', 'Enterprise'] &&
+      data.expiresAt is string && data.expiresAt.size() >= 1 && data.expiresAt.size() <= 32 &&
+      data.maxBranches is int && data.maxBranches >= 1 && data.maxBranches <= 999 &&
+      data.revoked is bool &&
+      data.revokedAt is string && data.revokedAt.size() <= 32 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidShopWorkspace(data, expectedShopId) {
+      return data.keys().hasAll([
+        'shopId', 'ownerUid', 'shopName', 'updatedAtClient', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'shopId', 'ownerUid', 'shopName', 'updatedAtClient', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.shopId) &&
+      data.shopId == expectedShopId &&
+      isValidId(data.ownerUid) &&
+      data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120 &&
+      data.updatedAtClient is string && data.updatedAtClient.size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidShopInvite(data, expectedShopId, expectedInviteId) {
+      return data.keys().hasAll([
+        'id', 'shopId', 'invitedByUid', 'invitedEmail', 'role', 'shopName', 'active', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'shopId', 'invitedByUid', 'invitedEmail', 'role', 'shopName', 'active', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == expectedInviteId &&
+      isValidId(data.shopId) &&
+      data.shopId == expectedShopId &&
+      isValidId(data.invitedByUid) &&
+      data.invitedEmail is string && data.invitedEmail.size() >= 3 && data.invitedEmail.size() <= 254 &&
+      data.role in ['Manager', 'Cashier', 'Inventory Clerk'] &&
+      data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120 &&
+      data.active is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidShopMember(data, expectedShopId, expectedMemberId) {
+      return data.keys().hasAll([
+        'uid', 'shopId', 'email', 'displayName', 'role', 'inviteId',
+        'deviceLabel', 'lastSeenClient', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'shopId', 'email', 'displayName', 'role', 'inviteId',
+        'deviceLabel', 'lastSeenClient', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == expectedMemberId &&
+      isValidId(data.shopId) &&
+      data.shopId == expectedShopId &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.displayName is string && data.displayName.size() <= 120 &&
+      data.role in ['Owner', 'Manager', 'Cashier', 'Inventory Clerk'] &&
+      isValidId(data.inviteId) &&
+      data.deviceLabel is string && data.deviceLabel.size() <= 120 &&
+      data.lastSeenClient is string && data.lastSeenClient.size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidShopSyncModule(data, expectedShopId, expectedModuleId) {
+      return data.keys().hasAll([
+        'shopId', 'moduleName', 'recordCount', 'items', 'config',
+        'lastUpdatedByUid', 'lastUpdatedByDevice', 'lastUpdatedByName',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'shopId', 'moduleName', 'recordCount', 'items', 'config',
+        'lastUpdatedByUid', 'lastUpdatedByDevice', 'lastUpdatedByName',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.shopId) &&
+      data.shopId == expectedShopId &&
+      data.moduleName in [
+        'profile', 'branches', 'employees', 'products', 'customers',
+        'suppliers', 'invoices', 'quotations', 'transactions',
+        'purchases', 'transfers'
+      ] &&
+      data.moduleName == expectedModuleId &&
+      data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 100000 &&
+      data.items is list && data.items.size() <= 500 &&
+      (data.items.size() == 0 || data.items[0] is map) &&
+      data.config is map && data.config.keys().size() <= 40 &&
+      isValidId(data.lastUpdatedByUid) &&
+      data.lastUpdatedByDevice is string && data.lastUpdatedByDevice.size() <= 120 &&
+      data.lastUpdatedByName is string && data.lastUpdatedByName.size() <= 120 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRole(data, expectedUid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'grantedAt']) &&
+      isValidId(data.uid) &&
+      data.uid == expectedUid &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.grantedAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION MATCH BLOCKS
+    // =========================================================================
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isBootstrappedAdmin() && isValidAdminRole(incoming(), adminId) && incoming().grantedAt == request.time;
+      allow update: if isValidId(adminId) && isBootstrappedAdmin() && isValidAdminRole(incoming(), adminId) && incoming().uid == existing().uid;
+      allow delete: if isValidId(adminId) && isBootstrappedAdmin();
+    }
+
+    match /userAccounts/{userId} {
+      // PII isolation: strictly owner or verified admin
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      // Admin-only list query for Email Usage & Account Tracking in Pro Master Key Generator
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'shopName', 'phone', 'licenseTier',
+              'licenseKeyMasked', 'workspacesCount', 'productsCount',
+              'invoicesCount', 'customersCount', 'transactionsCount',
+              'deviceLabel', 'syncedAtClient', 'updatedAt'
+            ]))
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // Subcollection: Backup Modules (Master Gate & Atomicity via existsAfter/getAfter)
+      match /backupModules/{moduleId} {
+        allow get: if isValidId(userId) && isValidId(moduleId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isValidId(userId) && isValidId(moduleId)
+          && isOwner(userId)
+          && isValidBackupModule(incoming(), userId, moduleId)
+          && existsAfter(/databases/$(database)/documents/userAccounts/$(userId))
+          && getAfter(/databases/$(database)/documents/userAccounts/$(userId)).data.uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(moduleId)
+          && isValidBackupModule(incoming(), userId, moduleId)
+          && exists(/databases/$(database)/documents/userAccounts/$(userId))
+          && get(/databases/$(database)/documents/userAccounts/$(userId)).data.uid == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().moduleName == existing().moduleName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'recordCount', 'items', 'config', 'updatedAt'
+              ]))
+            || isAdmin()
+          );
+
+        allow delete: if isValidId(userId) && isValidId(moduleId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /issuedLicenses/{licenseId} {
+      allow get: if isValidId(licenseId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(licenseId)
+        && isAdmin()
+        && isValidIssuedLicense(incoming(), licenseId)
+        && incoming().adminUid == request.auth.uid
+        && incoming().revoked == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(licenseId)
+        && isAdmin()
+        && isValidIssuedLicense(incoming(), licenseId)
+        && incoming().id == existing().id
+        && incoming().adminUid == existing().adminUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().revoked == false
+            && incoming().revoked == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['revoked', 'revokedAt', 'updatedAt']))
+          || isBootstrappedAdmin()
+        );
+
+      allow delete: if isValidId(licenseId) && isBootstrappedAdmin();
+    }
+
+    // Zero-PII live license revocation/status lookup keyed by 64-char SHA-256 hash
+    match /licenseStatuses/{keyHash} {
+      allow get: if isValidId(keyHash) && keyHash.size() == 64;
+      allow list: if isAdmin();
+
+      allow create: if isValidId(keyHash)
+        && keyHash.size() == 64
+        && isAdmin()
+        && isValidLicenseStatus(incoming(), keyHash)
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(keyHash)
+        && keyHash.size() == 64
+        && isAdmin()
+        && isValidLicenseStatus(incoming(), keyHash)
+        && incoming().keyHash == existing().keyHash
+        && incoming().adminUid == existing().adminUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'revoked', 'revokedAt', 'tier', 'expiresAt', 'maxBranches', 'updatedAt'
+          ])
+          || isBootstrappedAdmin()
+        );
+
+      allow delete: if isValidId(keyHash) && isBootstrappedAdmin();
+    }
+
+    // Shared multi-device real-time shop workspaces
+    match /shops/{shopId} {
+      allow get: if isValidId(shopId) && (isShopOwner(shopId) || isShopMember(shopId) || isAdmin());
+      allow list: if isVerifiedUser() && existing().ownerUid == request.auth.uid;
+
+      allow create: if isValidId(shopId)
+        && isVerifiedUser()
+        && isValidShopWorkspace(incoming(), shopId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(shopId)
+        && isValidShopWorkspace(incoming(), shopId)
+        && incoming().shopId == existing().shopId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isShopOwner(shopId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'updatedAtClient', 'updatedAt']))
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(shopId) && (isShopOwner(shopId) || isAdmin());
+
+      match /invites/{inviteId} {
+        allow get: if isValidId(shopId) && isValidId(inviteId) && isVerifiedUser() && (
+          isShopOwner(shopId) || existing().invitedEmail == request.auth.token.email || isAdmin()
+        );
+        allow list: if isVerifiedUser() && (
+          isShopOwner(shopId) || existing().invitedEmail == request.auth.token.email || isAdmin()
+        );
+
+        allow create: if isValidId(shopId) && isValidId(inviteId)
+          && isShopOwner(shopId)
+          && isValidShopInvite(incoming(), shopId, inviteId)
+          && incoming().invitedByUid == request.auth.uid
+          && incoming().active == true
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(shopId) && isValidId(inviteId)
+          && isShopOwner(shopId)
+          && isValidShopInvite(incoming(), shopId, inviteId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().invitedByUid == existing().invitedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'role', 'shopName', 'updatedAt']);
+
+        allow delete: if isValidId(shopId) && isValidId(inviteId) && (isShopOwner(shopId) || isAdmin());
+      }
+
+      match /members/{memberId} {
+        allow get: if isValidId(shopId) && isValidId(memberId) && (
+          isOwner(memberId) || isShopOwner(shopId) || isShopMember(shopId) || isAdmin()
+        );
+        allow list: if isShopOwner(shopId) || isShopMember(shopId) || isAdmin();
+
+        allow create: if isValidId(shopId) && isValidId(memberId)
+          && isOwner(memberId)
+          && isValidShopMember(incoming(), shopId, memberId)
+          && incoming().email == request.auth.token.email
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().role == 'Owner'
+              && incoming().inviteId == 'owner'
+              && existsAfter(/databases/$(database)/documents/shops/$(shopId))
+              && getAfter(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid)
+            ||
+            (incoming().role != 'Owner'
+              && exists(/databases/$(database)/documents/shops/$(shopId)/invites/$(incoming().inviteId))
+              && get(/databases/$(database)/documents/shops/$(shopId)/invites/$(incoming().inviteId)).data.invitedEmail == request.auth.token.email
+              && get(/databases/$(database)/documents/shops/$(shopId)/invites/$(incoming().inviteId)).data.active == true
+              && incoming().role == get(/databases/$(database)/documents/shops/$(shopId)/invites/$(incoming().inviteId)).data.role)
+          );
+
+        allow update: if isValidId(shopId) && isValidId(memberId)
+          && isValidShopMember(incoming(), shopId, memberId)
+          && incoming().uid == existing().uid
+          && incoming().shopId == existing().shopId
+          && incoming().email == existing().email
+          && incoming().inviteId == existing().inviteId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isOwner(memberId)
+              && incoming().role == existing().role
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'deviceLabel', 'lastSeenClient', 'updatedAt'
+              ]))
+            || (isShopOwner(shopId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']))
+            || isAdmin()
+          );
+
+        allow delete: if isValidId(shopId) && isValidId(memberId) && (
+          isOwner(memberId) || isShopOwner(shopId) || isAdmin()
+        );
+      }
+
+      match /modules/{moduleId} {
+        allow get: if isValidId(shopId) && isValidId(moduleId) && (
+          isShopOwner(shopId) || isShopMember(shopId) || isAdmin()
+        );
+        allow list: if isShopOwner(shopId) || isShopMember(shopId) || isAdmin();
+
+        allow create: if isValidId(shopId) && isValidId(moduleId)
+          && (isShopOwner(shopId) || isShopMember(shopId))
+          && isValidShopSyncModule(incoming(), shopId, moduleId)
+          && incoming().lastUpdatedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(shopId) && isValidId(moduleId)
+          && (isShopOwner(shopId) || isShopMember(shopId))
+          && isValidShopSyncModule(incoming(), shopId, moduleId)
+          && incoming().shopId == existing().shopId
+          && incoming().moduleName == existing().moduleName
+          && incoming().createdAt == existing().createdAt
+          && incoming().lastUpdatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'recordCount', 'items', 'config', 'lastUpdatedByUid',
+            'lastUpdatedByDevice', 'lastUpdatedByName', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(shopId) && isValidId(moduleId) && (isShopOwner(shopId) || isAdmin());
+      }
+    }
+  }
+}

@@ -284,6 +284,18 @@ export default function Sidebar({
     setSearchFocused(false);
   };
 
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
+    'Sales & Commerce': false,
+    'Inventory & Relationships': false,
+    'Finance': false,
+    'Reports': false,
+    'Settings': false
+  });
+
+  const toggleGroup = (title: string) => {
+    setCollapsedGroups(prev => ({ ...prev, [title]: !prev[title] }));
+  };
+
   const groups = [
     {
       title: 'Sales & Commerce',
@@ -291,42 +303,42 @@ export default function Sidebar({
         {
           id: 'dashboard',
           label: 'Dashboard',
-          desc: 'Business summary & performance metrics',
+          desc: 'Business summary',
           icon: LayoutDashboard,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson', 'Storekeeper']
         },
         {
           id: 'pos',
           label: 'Point of Sale',
-          desc: 'Checkout terminal & receipt printing',
+          desc: 'Checkout terminal',
           icon: ShoppingCart,
           roles: ['Super Admin', 'Owner', 'Manager', 'Cashier', 'Salesperson']
         },
         {
           id: 'prices',
           label: 'Price Catalog',
-          desc: 'Retail & wholesale price lists & quotes',
+          desc: 'Price lists & quotes',
           icon: Tag,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson']
         },
         {
           id: 'invoices',
           label: 'Invoices & Billing',
-          desc: 'Tax-compliant invoices & receivables',
+          desc: 'Tax invoices & receivables',
           icon: FileSpreadsheet,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson']
         },
         {
           id: 'documents',
           label: 'Document Center',
-          desc: 'Invoices, receipts & quotation PDFs',
+          desc: 'PDF receipts & quotes',
           icon: FileText,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson']
         },
         {
           id: 'ecommerce',
           label: 'Online Storefront',
-          desc: 'Digital product catalog & web orders',
+          desc: 'Digital B2B/B2C store',
           icon: Globe,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson', 'Storekeeper']
         }
@@ -338,54 +350,64 @@ export default function Sidebar({
         {
           id: 'inventory',
           label: 'Inventory & Transfers',
-          desc: 'Stock control & inter-branch transfers',
+          desc: 'Stock & branch transfers',
           icon: Package,
           roles: ['Super Admin', 'Owner', 'Manager', 'Storekeeper', 'Accountant']
         },
         {
           id: 'crm',
           label: 'Customers & CRM',
-          desc: 'Customer profiles & credit balances',
+          desc: 'Profiles & credit debt',
           icon: Users,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson']
         },
         {
           id: 'suppliers',
           label: 'Suppliers & Staff',
-          desc: 'Purchase orders & team attendance',
+          desc: 'POs & HR attendance',
           icon: Contact,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Storekeeper']
         }
       ]
     },
     {
-      title: 'Finance & Administration',
+      title: 'Finance',
       items: [
         {
           id: 'accounting',
-          label: 'Reports & Accounting',
-          desc: 'Financial statements & general ledger',
+          label: 'Finance & Ledger',
+          desc: 'Statements & ledgers',
           icon: TrendingUp,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant']
-        },
+        }
+      ]
+    },
+    {
+      title: 'Reports',
+      items: [
         {
           id: 'aiAssistant',
           label: 'Business Intelligence',
-          desc: 'Performance insights & financial analysis',
+          desc: 'Analytics & insights',
           icon: Cpu,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant']
-        },
+        }
+      ]
+    },
+    {
+      title: 'Settings',
+      items: [
         {
           id: 'settings',
           label: 'Settings & Audit Log',
-          desc: 'Business profile, branches & security logs',
+          desc: 'Profile & security logs',
           icon: Settings,
           roles: ['Super Admin', 'Owner', 'Manager']
         },
         {
           id: 'backup',
           label: 'Backup & Data',
-          desc: 'Data snapshots, export & restoration',
+          desc: 'Export & restoration',
           icon: Database,
           roles: ['Super Admin', 'Owner', 'Manager']
         }
@@ -869,100 +891,118 @@ export default function Sidebar({
         </div>
 
         {/* Tall, Spacious Navigation Links Container */}
-        <div className="flex-1 min-h-0 overflow-y-auto py-3.5 px-3 space-y-5 custom-scrollbar">
-          {groups.map((group, groupIdx) => (
-            <div key={groupIdx} className="space-y-1">
-              {!isCollapsed ? (
-                <div className="flex items-center justify-between px-2.5 mb-1.5">
-                  <span className="text-[10px] font-extrabold tracking-widest text-slate-400 uppercase">
-                    {group.title}
-                  </span>
-                  <span className="text-[9px] font-semibold text-slate-300">{group.items.length}</span>
-                </div>
-              ) : groupIdx > 0 ? (
-                <div className="border-t border-slate-200/80 my-2.5 mx-1.5" />
-              ) : null}
-
-              {group.items.map(item => {
-                const hasAuth = item.roles.includes(currentUser.role);
-                const allowedByTier = isTabAllowedForTier(item.id, activeLicense.tier);
-                const reqTier = getRequiredTierForTab(item.id);
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-
-                return (
+        <div className="flex-1 min-h-0 overflow-y-auto py-3.5 px-3 space-y-4 custom-scrollbar">
+          {groups.map((group, groupIdx) => {
+            const isGroupCollapsed = Boolean(collapsedGroups[group.title]);
+            return (
+              <div key={groupIdx} className="space-y-1">
+                {!isCollapsed ? (
                   <button
-                    key={item.id}
-                    disabled={!hasAuth}
-                    onClick={() => handleSelectTab(item.id, hasAuth, item.label)}
-                    className={`w-full group/item relative rounded-xl flex items-center transition-all duration-150 ${
-                      !isCollapsed ? 'px-2.5 py-2 gap-2.5' : 'justify-center p-2.5'
-                    } ${
-                      !hasAuth
-                        ? 'opacity-35 cursor-not-allowed text-slate-400'
-                        : active
-                          ? 'bg-slate-900 text-white shadow-sm'
-                          : !allowedByTier
-                            ? 'hover:bg-amber-50/80 text-slate-600 hover:text-slate-900'
-                            : 'hover:bg-slate-100/90 text-slate-700 hover:text-slate-950'
-                    }`}
-                    title={
-                      isCollapsed
-                        ? `${item.label} — ${item.desc}${!allowedByTier ? ` (Requires ${reqTier} Package)` : ''}`
-                        : undefined
-                    }
+                    type="button"
+                    onClick={() => toggleGroup(group.title)}
+                    className="w-full flex items-center justify-between px-2.5 mb-1.5 group/header cursor-pointer select-none"
                   >
-                    {active && !isCollapsed && (
-                      <span className="absolute left-0 top-2 bottom-2 w-1 bg-blue-400 rounded-r-full" />
-                    )}
-
-                    <div
-                      className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                        active
-                          ? 'bg-white/15 text-white'
-                          : !allowedByTier
-                            ? 'bg-amber-50 text-amber-700 group-hover/item:bg-amber-100'
-                            : 'bg-slate-100 text-slate-600 group-hover/item:bg-white group-hover/item:text-slate-900 group-hover/item:shadow-2xs'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" />
-                    </div>
-
-                    {!isCollapsed && (
-                      <div className="leading-tight text-left overflow-hidden flex-1 min-w-0">
-                        <span className={`text-xs block truncate ${active ? 'font-bold text-white' : 'font-semibold text-slate-800'}`}>
-                          {item.label}
-                        </span>
-                        <span
-                          className={`text-[10px] block truncate mt-0.5 ${
-                            active ? 'text-slate-300 font-normal' : 'text-slate-400 font-normal group-hover/item:text-slate-500'
-                          }`}
-                        >
-                          {item.desc}
-                        </span>
-                      </div>
-                    )}
-
-                    {!hasAuth ? (
-                      <Lock
-                        className={`h-3 w-3 text-slate-400 shrink-0 ${
-                          isCollapsed ? 'absolute bottom-1 right-1' : 'ml-auto'
+                    <span className="text-[10px] font-extrabold tracking-widest text-slate-400 uppercase group-hover/header:text-slate-600 transition-colors">
+                      {group.title}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <span className="text-[9px] font-semibold text-slate-300">{group.items.length}</span>
+                      <ChevronRight
+                        className={`h-3 w-3 text-slate-400 transition-transform duration-200 ${
+                          isGroupCollapsed ? '' : 'rotate-90'
                         }`}
                       />
-                    ) : !allowedByTier ? (
-                      !isCollapsed ? (
-                        <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold uppercase shrink-0 ml-auto">
-                          {reqTier === 'Professional' ? 'PRO' : 'ENT'}
-                        </span>
-                      ) : (
-                        <Lock className="h-2.5 w-2.5 text-amber-600 shrink-0 absolute bottom-1 right-1" />
-                      )
-                    ) : null}
+                    </div>
                   </button>
-                );
-              })}
-            </div>
-          ))}
+                ) : groupIdx > 0 ? (
+                  <div className="border-t border-slate-200/80 my-2.5 mx-1.5" />
+                ) : null}
+
+                {(!isCollapsed && !isGroupCollapsed) || isCollapsed ? (
+                  <div className="space-y-1 animate-fade-in">
+                    {group.items.map(item => {
+                      const hasAuth = item.roles.includes(currentUser.role);
+                      const allowedByTier = isTabAllowedForTier(item.id, activeLicense.tier);
+                      const reqTier = getRequiredTierForTab(item.id);
+                      const Icon = item.icon;
+                      const active = activeTab === item.id;
+
+                      return (
+                        <button
+                          key={item.id}
+                          disabled={!hasAuth}
+                          onClick={() => handleSelectTab(item.id, hasAuth, item.label)}
+                          className={`w-full group/item relative rounded-xl flex items-center transition-all duration-150 ${
+                            !isCollapsed ? 'px-2.5 py-2 gap-2.5' : 'justify-center p-2.5'
+                          } ${
+                            !hasAuth
+                              ? 'opacity-35 cursor-not-allowed text-slate-400'
+                              : active
+                                ? 'bg-slate-900 text-white shadow-sm'
+                                : !allowedByTier
+                                  ? 'hover:bg-amber-50/80 text-slate-600 hover:text-slate-900'
+                                  : 'hover:bg-slate-100/90 text-slate-700 hover:text-slate-950'
+                          }`}
+                          title={
+                            isCollapsed
+                              ? `${item.label} — ${item.desc}${!allowedByTier ? ` (Requires ${reqTier} Package)` : ''}`
+                              : undefined
+                          }
+                        >
+                          {active && !isCollapsed && (
+                            <span className="absolute left-0 top-2 bottom-2 w-1 bg-blue-400 rounded-r-full" />
+                          )}
+
+                          <div
+                            className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                              active
+                                ? 'bg-white/15 text-white'
+                                : !allowedByTier
+                                  ? 'bg-amber-50 text-amber-700 group-hover/item:bg-amber-100'
+                                  : 'bg-slate-100 text-slate-600 group-hover/item:bg-white group-hover/item:text-slate-900 group-hover/item:shadow-2xs'
+                            }`}
+                          >
+                            <Icon className="h-4 w-4 shrink-0" />
+                          </div>
+
+                          {!isCollapsed && (
+                            <div className="leading-tight text-left overflow-hidden flex-1 min-w-0">
+                              <span className={`text-xs block truncate ${active ? 'font-bold text-white' : 'font-semibold text-slate-800'}`}>
+                                {item.label}
+                              </span>
+                              <span
+                                className={`text-[10px] block truncate mt-0.5 ${
+                                  active ? 'text-slate-300 font-normal' : 'text-slate-400 font-normal group-hover/item:text-slate-500'
+                                }`}
+                              >
+                                {item.desc}
+                              </span>
+                            </div>
+                          )}
+
+                          {!hasAuth ? (
+                            <Lock
+                              className={`h-3 w-3 text-slate-400 shrink-0 ${
+                                isCollapsed ? 'absolute bottom-1 right-1' : 'ml-auto'
+                              }`}
+                            />
+                          ) : !allowedByTier ? (
+                            !isCollapsed ? (
+                              <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold uppercase shrink-0 ml-auto">
+                                {reqTier === 'Professional' ? 'PRO' : 'ENT'}
+                              </span>
+                            ) : (
+                              <Lock className="h-2.5 w-2.5 text-amber-600 shrink-0 absolute bottom-1 right-1" />
+                            )
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
 
         {/* Compact, Streamlined Lower Workspace Controls */}

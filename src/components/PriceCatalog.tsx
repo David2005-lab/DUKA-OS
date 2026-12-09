@@ -32,6 +32,11 @@ import { db } from '../db';
 import { printElement } from '../utils/print';
 import { Product, LanguageCode } from '../types';
 import { buildQuotationQrPayload } from '../utils/qrUtils';
+import { generatePriceListPdfBase64 } from '../utils/pdfExport';
+import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
+import GoogleSignInButton from './GoogleSignInButton';
+import { connectGmailWithGoogle, firebaseAuth, getGmailAccessToken } from '../utils/firebaseSync';
+import { EmailAttachment, sendEmailViaGmailApi } from '../utils/gmailSender';
 
 interface PriceCatalogProps {
   language: LanguageCode;
@@ -44,6 +49,23 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [selectedProducts, setSelectedProducts] = useState<{ [id: string]: boolean }>({});
+
+  const priceGridCols: TableColumnDef[] = [
+    { id: 'select', label: 'Select', pinned: true },
+    { id: 'product', label: language === 'SW' ? 'Bidhaa' : 'Product', pinned: true },
+    { id: 'retail', label: language === 'SW' ? 'Reja Reja' : 'Retail TZS', defaultVisibleMobile: true },
+    { id: 'wholesale', label: language === 'SW' ? 'Jumla' : 'Wholesale TZS', defaultVisibleMobile: false },
+    { id: 'stock', label: language === 'SW' ? 'Stoki' : 'Stock', defaultVisibleMobile: false }
+  ];
+  const quoteHistCols: TableColumnDef[] = [
+    { id: 'customer', label: 'Customer Name', pinned: true },
+    { id: 'contact', label: 'Contact', defaultVisibleMobile: false },
+    { id: 'channel', label: 'Channel', defaultVisibleMobile: true },
+    { id: 'items', label: 'Items Count', defaultVisibleMobile: false },
+    { id: 'timestamp', label: 'Date & Time', defaultVisibleMobile: false }
+  ];
+  const priceColCtrl = useColumnVisibility('price_catalog_grid', priceGridCols);
+  const quoteHistColCtrl = useColumnVisibility('price_quote_history', quoteHistCols);
   
   // Contact Sender Details
   const [customerPhone, setCustomerPhone] = useState(() => localStorage.getItem('SmartERP_SendPricePhone') || '');
@@ -55,9 +77,20 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
   const [customMsg, setCustomMsg] = useState('');
   const [isMessageDirty, setIsMessageDirty] = useState(false);
   const [copiedStatus, setCopiedStatus] = useState(false);
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [emailSentStatus, setEmailSentStatus] = useState(false);
   const [emailError, setEmailError] = useState('');
   const [phoneError, setPhoneError] = useState('');
+  const [isConnectingGmail, setIsConnectingGmail] = useState(false);
+  const [hasGmailAuth, setHasGmailAuth] = useState(() => Boolean(getGmailAccessToken()));
+  const [gmailEmail, setGmailEmail] = useState(() => firebaseAuth.currentUser?.email || '');
+  const [pendingEmailConfirm, setPendingEmailConfirm] = useState<{
+    to: string;
+    subject: string;
+    body: string;
+    qRef: string;
+    via: 'gmail' | 'smtp';
+  } | null>(null);
   
   // Immersive PDF Quotation Modal State
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
@@ -143,15 +176,23 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
     }
   }, [isPdfModalOpen, quotationNumber, products, selectedProducts, pricingType, clientName, activeOperator, userEmail, currentBranch]);
 
-  // Listen to profile / operator updates
+  // Listen to profile / operator updates & Gmail OAuth state
   useEffect(() => {
     const handleStorageChange = () => {
       setProfile(db.getProfile());
       setActiveOperator(localStorage.getItem('SmartERP_ActiveOperator') || 'Sada Salim');
       setActiveShift(localStorage.getItem('SmartERP_ActiveShift') || 'Morning Shift');
     };
+    const syncGmailState = () => {
+      setHasGmailAuth(Boolean(getGmailAccessToken()));
+      setGmailEmail(firebaseAuth.currentUser?.email || '');
+    };
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+    window.addEventListener('gmail-auth-updated', syncGmailState);
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('gmail-auth-updated', syncGmailState);
+    };
   }, []);
 
   // Save phone & email details to localStorage
@@ -332,40 +373,181 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
     // Open physical PDF preview modal and trigger print/save in background
     setIsPdfModalOpen(true);
 
-    // Launch WhatsApp
+    // Launch WhatsApp without window.open popup blocking
     const whatsappUrl = `https://api.whatsapp.com/send?phone=${cleanerPhone}&text=${encodeURIComponent(customMsg)}`;
-    window.open(whatsappUrl, '_blank');
+    const link = document.createElement('a');
+    link.href = whatsappUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
-  const handleSendEmail = (e: React.FormEvent) => {
+  const handleConnectGmail = async () => {
+    setIsConnectingGmail(true);
+    setEmailError('');
+    try {
+      const res = await connectGmailWithGoogle();
+      setHasGmailAuth(Boolean(res.accessToken));
+      setGmailEmail(res.user.email || '');
+    } catch (err: any) {
+      setEmailError(err?.message || 'Google sign-in was cancelled or failed.');
+    } finally {
+      setIsConnectingGmail(false);
+    }
+  };
+
+  const handleSendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     setEmailError('');
     setEmailSentStatus(false);
 
-    if (!customerEmail.trim()) {
+    const targetEmail = customerEmail.trim();
+    if (!targetEmail) {
       setEmailError(language === 'SW' ? 'Tafadhali weka barua pepe sahihi!' : 'Please enter a valid email address!');
       return;
     }
 
-    // Simulate real server side dispatching mechanism
-    db.logAudit('TRANSFER', 'CRM', `Dispatched official pricing sheet email ${quotationNumber} to client: ${customerEmail}`, userEmail);
-    
-    // Save into price catalog customer dispatch history
-    const newLog = {
-      id: 'log-' + Date.now(),
-      clientName: clientName.trim() || (language === 'SW' ? 'Mteja Asiyejulikana' : 'Unknown Recipient'),
-      customerPhone: customerPhone.trim() || '-',
-      customerEmail: customerEmail.trim(),
-      timestamp: new Date().toLocaleString(),
-      itemsCount: getSelectedCount() || filteredProducts.slice(0, 15).length,
-      channel: 'Email'
-    };
-    setSentHistory((prev: any) => [newLog, ...prev]);
+    const qRef = quotationNumber || `PRC-${new Date().getFullYear()}`;
+    const subject =
+      language === 'SW'
+        ? `Orodha ya Bei (${qRef}) kutoka ${profile?.name || 'Duka OS'}`
+        : `Official Price List (${qRef}) - ${profile?.name || 'Duka OS'}`;
 
-    setEmailSentStatus(true);
-    setTimeout(() => {
-      setEmailSentStatus(false);
-    }, 4500);
+    setPendingEmailConfirm({
+      to: targetEmail,
+      subject,
+      body: customMsg,
+      qRef,
+      via: 'gmail'
+    });
+  };
+
+  const handleConfirmSendEmail = async () => {
+    if (!pendingEmailConfirm) return;
+    const { to, subject, body, qRef, via } = pendingEmailConfirm;
+    setEmailError('');
+    setEmailSentStatus(false);
+    setIsSendingEmail(true);
+
+    const selectedRows = products.filter((p) => selectedProducts[p.id]);
+    const itemsForPdf = selectedRows.length > 0 ? selectedRows : filteredProducts.slice(0, 15);
+    const pricePdf = generatePriceListPdfBase64({
+      quotationNumber: qRef,
+      clientName,
+      customerPhone,
+      customerEmail: to,
+      pricingType,
+      items: itemsForPdf.map((p) => ({
+        name: p.name,
+        sku: p.sku,
+        category: p.category,
+        sellingPrice: p.sellingPrice,
+        wholesalePrice: p.wholesalePrice,
+        stockQty: p.branchStock[currentBranch] ?? p.quantity ?? 0,
+      })),
+      profile,
+      preparedBy: activeOperator || userEmail,
+    });
+
+    const emailAttachments: EmailAttachment[] = [pricePdf];
+    for (const att of attachments) {
+      if (att.dataUrl && att.dataUrl.includes(';base64,')) {
+        const [meta, b64] = att.dataUrl.split(';base64,');
+        const mimeType = meta.replace(/^data:/, '') || 'application/octet-stream';
+        if (b64) {
+          emailAttachments.push({
+            filename: att.name,
+            mimeType,
+            contentBase64: b64,
+          });
+        }
+      }
+    }
+
+    try {
+      if (via === 'gmail') {
+        const gmailRes = await sendEmailViaGmailApi({
+          toEmail: to,
+          subject,
+          body,
+          fromName: profile?.name || 'Duka OS',
+          replyToEmail: profile?.email || userEmail,
+          attachments: emailAttachments
+        });
+
+        if (!gmailRes.ok) {
+          setEmailError(
+            gmailRes.error ||
+              (language === 'SW'
+                ? 'Imeshindwa kutuma kupitia Gmail. Tafadhali unganisha Gmail tena.'
+                : 'Failed to send via Gmail. Please sign in with Google again.')
+          );
+          if (gmailRes.needsAuth) {
+            setHasGmailAuth(false);
+          }
+          return;
+        }
+      } else {
+        const response = await fetch('/api/send-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            senderEmail: profile?.email || userEmail,
+            senderName: profile?.name || 'Duka OS',
+            recipientEmail: to,
+            subject,
+            body,
+            documentId: qRef,
+            language,
+            attachments: emailAttachments
+          })
+        });
+
+        const resData = await response.json();
+        if (!response.ok || !resData.success) {
+          setEmailError(
+            resData?.error ||
+              (language === 'SW'
+                ? 'Imeshindwa kutuma barua pepe kupitia seva.'
+                : 'Failed to send email via server.')
+          );
+          if (response.status === 401 || response.status === 503) {
+            setPendingEmailConfirm((prev) => (prev ? { ...prev, via: 'gmail' } : prev));
+          }
+          return;
+        }
+      }
+
+      db.logAudit('TRANSFER', 'CRM', `Dispatched official pricing sheet email & PDF ${qRef} to client: ${to}`, userEmail);
+
+      const newLog = {
+        id: 'log-' + Date.now(),
+        clientName: clientName.trim() || (language === 'SW' ? 'Mteja Asiyejulikana' : 'Unknown Recipient'),
+        customerPhone: customerPhone.trim() || '-',
+        customerEmail: to,
+        timestamp: new Date().toLocaleString(),
+        itemsCount: getSelectedCount() || filteredProducts.slice(0, 15).length,
+        channel: 'Email'
+      };
+      setSentHistory((prev: any) => [newLog, ...prev]);
+
+      setPendingEmailConfirm(null);
+      setEmailSentStatus(true);
+      setTimeout(() => {
+        setEmailSentStatus(false);
+      }, 4500);
+    } catch (err: any) {
+      setEmailError(
+        err?.message ||
+          (language === 'SW'
+            ? 'Kushindwa kuwasiliana na huduma ya barua pepe.'
+            : 'Unable to send email.')
+      );
+    } finally {
+      setIsSendingEmail(false);
+    }
   };
 
   const handleCopyClipboard = () => {
@@ -474,13 +656,19 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
             </div>
 
             {/* Quick bulk actions */}
-            <div className="flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/30 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800/50 text-[10.5px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900/30 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800/50 text-[10.5px]">
               <span className="font-bold text-slate-505 dark:text-slate-400">
                 {language === 'SW' 
                   ? `Inaonyesha bidhaa ${filteredProducts.length} zilizochujwa` 
                   : `Showing ${filteredProducts.length} filtered products`}
               </span>
-              <div className="flex gap-2 font-extrabold">
+              <div className="flex items-center gap-2 font-extrabold">
+                <TableColumnToggle
+                  columns={priceGridCols}
+                  visibleMap={priceColCtrl.visibleMap}
+                  onToggle={priceColCtrl.toggleColumn}
+                  onShowAll={priceColCtrl.showAllColumns}
+                />
                 <button 
                   onClick={() => handleSelectAll(true)}
                   className="text-indigo-605 text-indigo-600 dark:text-indigo-400 hover:underline"
@@ -502,11 +690,11 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/70 dark:bg-slate-900/60 text-slate-505 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 font-bold select-none text-[10.5px]">
-                    <th className="py-2.5 px-3 w-10 text-center">✓</th>
-                    <th className="py-2.5 px-3">{language === 'SW' ? 'Bidhaa' : 'Product'}</th>
-                    <th className="py-2.5 px-3 text-right">{language === 'SW' ? 'Reja Reja TZS' : 'Retail TZS'}</th>
-                    <th className="py-2.5 px-3 text-right">{language === 'SW' ? 'Jumla TZS' : 'Wholesale TZS'}</th>
-                    <th className="py-2.5 px-3 text-center">{language === 'SW' ? 'Stoki' : 'Stock'}</th>
+                    {priceColCtrl.isVisible('select') && <th className="py-2.5 px-3 w-10 text-center">✓</th>}
+                    {priceColCtrl.isVisible('product') && <th className="py-2.5 px-3">{language === 'SW' ? 'Bidhaa' : 'Product'}</th>}
+                    {priceColCtrl.isVisible('retail') && <th className="py-2.5 px-3 text-right">{language === 'SW' ? 'Reja Reja TZS' : 'Retail TZS'}</th>}
+                    {priceColCtrl.isVisible('wholesale') && <th className="py-2.5 px-3 text-right">{language === 'SW' ? 'Jumla TZS' : 'Wholesale TZS'}</th>}
+                    {priceColCtrl.isVisible('stock') && <th className="py-2.5 px-3 text-center">{language === 'SW' ? 'Stoki' : 'Stock'}</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -529,37 +717,47 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                             isChecked ? 'bg-indigo-50/30 dark:bg-indigo-950/20' : ''
                           }`}
                         >
-                          <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() => handleToggleProduct(p.id)}
-                              className="h-3.5 w-3.5 text-indigo-600 border-slate-300 dark:border-slate-700 rounded cursor-pointer"
-                            />
-                          </td>
-                          <td className="py-3 px-3">
-                            <div className="font-extrabold text-slate-850 dark:text-slate-100 uppercase">{p.name}</div>
-                            <span className="text-[10px] text-slate-450 dark:text-slate-500 block font-mono mt-0.5">
-                              SKU: {p.sku} | {p.category}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-black text-slate-900 dark:text-slate-100">
-                            {p.sellingPrice.toLocaleString()}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-black text-indigo-600 dark:text-indigo-400">
-                            {p.wholesalePrice.toLocaleString()}
-                          </td>
-                          <td className="py-3 px-3 text-center font-bold">
-                            {branchQty > 0 ? (
-                              <span className="text-emerald-600 dark:text-emerald-450 bg-emerald-50 dark:bg-emerald-950/20 px-2 py-0.5 rounded text-[9.5px]">
-                                {branchQty} pcs
+                          {priceColCtrl.isVisible('select') && (
+                            <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => handleToggleProduct(p.id)}
+                                className="h-3.5 w-3.5 text-indigo-600 border-slate-300 dark:border-slate-700 rounded cursor-pointer"
+                              />
+                            </td>
+                          )}
+                          {priceColCtrl.isVisible('product') && (
+                            <td className="py-3 px-3">
+                              <div className="font-extrabold text-slate-850 dark:text-slate-100 uppercase">{p.name}</div>
+                              <span className="text-[10px] text-slate-450 dark:text-slate-500 block font-mono mt-0.5">
+                                SKU: {p.sku} | {p.category}
                               </span>
-                            ) : (
-                              <span className="text-rose-600 dark:text-rose-455 bg-rose-50 dark:bg-rose-950/15 px-2 py-0.5 rounded text-[9.5px]">
-                                Out ❌
-                              </span>
-                            )}
-                          </td>
+                            </td>
+                          )}
+                          {priceColCtrl.isVisible('retail') && (
+                            <td className="py-3 px-3 text-right font-mono font-black text-slate-900 dark:text-slate-100">
+                              {p.sellingPrice.toLocaleString()}
+                            </td>
+                          )}
+                          {priceColCtrl.isVisible('wholesale') && (
+                            <td className="py-3 px-3 text-right font-mono font-black text-indigo-600 dark:text-indigo-400">
+                              {p.wholesalePrice.toLocaleString()}
+                            </td>
+                          )}
+                          {priceColCtrl.isVisible('stock') && (
+                            <td className="py-3 px-3 text-center font-bold">
+                              {branchQty > 0 ? (
+                                <span className="text-emerald-600 dark:text-emerald-450 bg-emerald-50 dark:bg-emerald-950/20 px-2 py-0.5 rounded text-[9.5px]">
+                                  {branchQty} pcs
+                                </span>
+                              ) : (
+                                <span className="text-rose-600 dark:text-rose-455 bg-rose-50 dark:bg-rose-950/15 px-2 py-0.5 rounded text-[9.5px]">
+                                  Out ❌
+                                </span>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       );
                     })
@@ -762,26 +960,184 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   </div>
                   <button
                     type="submit"
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[10px] px-3.5 rounded-lg flex items-center shrink-0 uppercase tracking-wide gap-1 transition-colors"
+                    disabled={isSendingEmail}
+                    className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-[10px] px-3.5 rounded-lg flex items-center shrink-0 uppercase tracking-wide gap-1 transition-colors cursor-pointer"
                   >
-                    <span>{language === 'SW' ? 'Tuma Barua' : 'Send Email'}</span>
+                    <span>
+                      {isSendingEmail
+                        ? (language === 'SW' ? 'Inatuma...' : 'Sending...')
+                        : (language === 'SW' ? 'Tuma Barua' : 'Send Email')}
+                    </span>
                     <Mail className="h-3 w-3" />
                   </button>
                 </div>
+
+                {/* Gmail OAuth Connection Bar */}
+                <div className="pt-1.5 flex flex-wrap items-center justify-between gap-2">
+                  {hasGmailAuth ? (
+                    <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-md inline-flex items-center gap-1">
+                      <Check className="h-3 w-3" />
+                      <span>
+                        {language === 'SW'
+                          ? `Gmail imeunganishwa (${gmailEmail || 'Google'})`
+                          : `Gmail connected (${gmailEmail || 'Google'})`}
+                      </span>
+                    </span>
+                  ) : (
+                    <GoogleSignInButton
+                      onClick={handleConnectGmail}
+                      loading={isConnectingGmail}
+                      label={language === 'SW' ? 'Unganisha Gmail (Google)' : 'Sign in with Google'}
+                    />
+                  )}
+                </div>
+
                 {emailError && (
-                  <p className="text-red-500 font-bold text-[10px] mt-1">{emailError}</p>
+                  <p className="text-red-600 bg-red-50 border border-red-200 rounded-lg p-2 font-bold text-[10px] mt-1">
+                    {emailError}
+                  </p>
                 )}
                 {emailSentStatus && (
                   <div className="bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-400 p-2 rounded-lg border border-emerald-200 dark:border-emerald-800/50 flex items-center gap-1.5 font-bold text-[10.5px]">
                     <Check className="h-4 w-4" />
                     <span>
-                      {language === 'SW' 
-                        ? `Orodha ya bei imetumwa kiusalama kwa: ${customerEmail}!` 
-                        : `Pricing sheet safely broadcast to client email: ${customerEmail}!`}
+                      {language === 'SW'
+                        ? `Orodha ya bei imetumwa kikamilifu kwa: ${customerEmail}!`
+                        : `Pricing sheet sent successfully to: ${customerEmail}!`}
                     </span>
                   </div>
                 )}
               </form>
+
+              {/* Explicit Email Dispatch Confirmation Modal */}
+              {pendingEmailConfirm && (
+                <div className="fixed inset-0 bg-slate-950/75 z-[110] flex items-center justify-center p-4 backdrop-blur-xs">
+                  <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                      <div className="flex items-center gap-2">
+                        <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
+                          <Mail className="h-4 w-4" />
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          {language === 'SW' ? 'Thibitisha Kutuma Barua Pepe' : 'Confirm Email Dispatch'}
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPendingEmailConfirm(null)}
+                        className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      <div>
+                        <span className="font-bold text-slate-800">{language === 'SW' ? 'Kwa:' : 'To:'}</span>{' '}
+                        <span className="font-mono text-indigo-700">{pendingEmailConfirm.to}</span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-slate-800">{language === 'SW' ? 'Kutoka:' : 'From:'}</span>{' '}
+                        <span className="font-mono">
+                          {pendingEmailConfirm.via === 'gmail'
+                            ? gmailEmail || (language === 'SW' ? 'Akaunti yako ya Gmail' : 'Your Google Account')
+                            : profile?.email || 'SMTP Server'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-slate-800">{language === 'SW' ? 'Kichwa:' : 'Subject:'}</span>{' '}
+                        <span>{pendingEmailConfirm.subject}</span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-slate-800">{language === 'SW' ? 'Kiambatanisho cha PDF:' : 'PDF Attachment:'}</span>{' '}
+                        <span className="font-mono font-bold text-rose-700">
+                          {`Price_Sheet_${pendingEmailConfirm.qRef.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-slate-600">
+                        {language === 'SW' ? 'Njia ya Kutuma:' : 'Delivery Channel:'}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEmailError('');
+                            setPendingEmailConfirm((prev) => (prev ? { ...prev, via: 'gmail' } : prev));
+                          }}
+                          className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
+                            pendingEmailConfirm.via === 'gmail'
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          Gmail (Google)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEmailError('');
+                            setPendingEmailConfirm((prev) => (prev ? { ...prev, via: 'smtp' } : prev));
+                          }}
+                          className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
+                            pendingEmailConfirm.via === 'smtp'
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          Server SMTP
+                        </button>
+                      </div>
+                    </div>
+
+                    {pendingEmailConfirm.via === 'gmail' && !hasGmailAuth && (
+                      <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+                        <p className="text-[11px] font-semibold text-blue-900">
+                          {language === 'SW'
+                            ? 'Ingia kwa akaunti yako ya Google hapa chini ili kutuma barua pepe hii pamoja na PDF moja kwa moja:'
+                            : 'Sign in with your Google account below to send this email and PDF directly from Gmail:'}
+                        </p>
+                        <GoogleSignInButton
+                          onClick={handleConnectGmail}
+                          loading={isConnectingGmail}
+                          label="Sign in with Google"
+                        />
+                      </div>
+                    )}
+
+                    {emailError && (
+                      <p className="text-red-600 bg-red-50 border border-red-200 rounded-lg p-2 font-bold text-[10px]">
+                        {emailError}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => setPendingEmailConfirm(null)}
+                        className="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
+                      >
+                        {language === 'SW' ? 'Ghairi' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSendingEmail || (pendingEmailConfirm.via === 'gmail' && !hasGmailAuth)}
+                        onClick={handleConfirmSendEmail}
+                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        <span>
+                          {isSendingEmail
+                            ? (language === 'SW' ? 'Inatuma...' : 'Sending...')
+                            : (language === 'SW' ? 'Thibitisha & Tuma' : 'Confirm & Send Email')}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Message compiled Preview Block & Editor */}
               <div className="border-t border-slate-100 dark:border-slate-800 pt-3.5 space-y-1.5">
@@ -847,7 +1203,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
 
       {/* Recipient History List - Pia ionyeshe watu ambao imewatumia kama history hivi */}
       <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-        <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
           <div>
             <h3 className="text-xs font-black uppercase text-slate-800 dark:text-slate-100 tracking-wider">
               {language === 'SW' ? 'Historia ya Kutuma Bei kwa Wateja' : 'Quotation Dispatch Recipient History'}
@@ -858,14 +1214,22 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                 : 'Interactive real-time historical logs of clients who were forwarded custom pricing catalogs.'}
             </p>
           </div>
-          {sentHistory.length > 0 && (
-            <button 
-              onClick={() => setSentHistory([])}
-              className="text-[10px] text-red-500 font-bold hover:underline"
-            >
-              {language === 'SW' ? 'Futa Historia Yote' : 'Clear Log History'}
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            <TableColumnToggle
+              columns={quoteHistCols}
+              visibleMap={quoteHistColCtrl.visibleMap}
+              onToggle={quoteHistColCtrl.toggleColumn}
+              onShowAll={quoteHistColCtrl.showAllColumns}
+            />
+            {sentHistory.length > 0 && (
+              <button 
+                onClick={() => setSentHistory([])}
+                className="text-[10px] text-red-500 font-bold hover:underline"
+              >
+                {language === 'SW' ? 'Futa Historia Yote' : 'Clear Log History'}
+              </button>
+            )}
+          </div>
         </div>
 
         {sentHistory.length === 0 ? (
@@ -877,32 +1241,42 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b text-slate-400 uppercase text-[9px] tracking-wider font-extrabold pb-2">
-                  <th className="py-2.5">Customer Name</th>
-                  <th className="py-2.5">Contact (Phone / Email)</th>
-                  <th className="py-2.5 text-center">Channel</th>
-                  <th className="py-2.5 text-center">Items Count</th>
-                  <th className="py-2.5 text-right">Date & Time</th>
+                  {quoteHistColCtrl.isVisible('customer') && <th className="py-2.5">Customer Name</th>}
+                  {quoteHistColCtrl.isVisible('contact') && <th className="py-2.5">Contact (Phone / Email)</th>}
+                  {quoteHistColCtrl.isVisible('channel') && <th className="py-2.5 text-center">Channel</th>}
+                  {quoteHistColCtrl.isVisible('items') && <th className="py-2.5 text-center">Items Count</th>}
+                  {quoteHistColCtrl.isVisible('timestamp') && <th className="py-2.5 text-right">Date &amp; Time</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-900 leading-relaxed font-medium text-stone-900 dark:text-stone-100">
                 {sentHistory.map((h: any) => (
                   <tr key={h.id} className="text-slate-705 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/40">
-                    <td className="py-2.5 font-bold text-slate-900 dark:text-white uppercase">{h.clientName}</td>
-                    <td className="py-2.5 font-mono text-[11px]">
-                      {h.customerPhone !== '-' && <span className="block text-emerald-600 dark:text-emerald-450">📞 {h.customerPhone}</span>}
-                      {h.customerEmail !== '-' && <span className="block text-indigo-600 dark:text-indigo-400">✉️ {h.customerEmail}</span>}
-                    </td>
-                    <td className="py-2.5 text-center">
-                      <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
-                        h.channel === 'WhatsApp' 
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/35 dark:text-emerald-450 border border-emerald-500/20' 
-                          : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/35 dark:text-indigo-450 border border-indigo-500/20'
-                      }`}>
-                        {h.channel}
-                      </span>
-                    </td>
-                    <td className="py-2.5 text-center font-mono font-extrabold text-[12px]">{h.itemsCount}</td>
-                    <td className="py-2.5 text-right font-mono text-slate-450">{h.timestamp}</td>
+                    {quoteHistColCtrl.isVisible('customer') && (
+                      <td className="py-2.5 font-bold text-slate-900 dark:text-white uppercase">{h.clientName}</td>
+                    )}
+                    {quoteHistColCtrl.isVisible('contact') && (
+                      <td className="py-2.5 font-mono text-[11px]">
+                        {h.customerPhone !== '-' && <span className="block text-emerald-600 dark:text-emerald-450">📞 {h.customerPhone}</span>}
+                        {h.customerEmail !== '-' && <span className="block text-indigo-600 dark:text-indigo-400">✉️ {h.customerEmail}</span>}
+                      </td>
+                    )}
+                    {quoteHistColCtrl.isVisible('channel') && (
+                      <td className="py-2.5 text-center">
+                        <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
+                          h.channel === 'WhatsApp' 
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/35 dark:text-emerald-450 border border-emerald-500/20' 
+                            : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/35 dark:text-indigo-450 border border-indigo-500/20'
+                        }`}>
+                          {h.channel}
+                        </span>
+                      </td>
+                    )}
+                    {quoteHistColCtrl.isVisible('items') && (
+                      <td className="py-2.5 text-center font-mono font-extrabold text-[12px]">{h.itemsCount}</td>
+                    )}
+                    {quoteHistColCtrl.isVisible('timestamp') && (
+                      <td className="py-2.5 text-right font-mono text-slate-450">{h.timestamp}</td>
+                    )}
                   </tr>
                 ))}
               </tbody>

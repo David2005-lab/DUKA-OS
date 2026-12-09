@@ -34,8 +34,11 @@ import { Invoice, Quotation, QRLog } from '../types';
 import { db } from '../db';
 import { translations } from '../translations';
 import { printElement, downloadDocumentFile } from '../utils/print';
-import { exportSingleDocumentToPDF } from '../utils/pdfExport';
+import { exportSingleDocumentToPDF, generateSingleDocumentPdfBase64 } from '../utils/pdfExport';
 import { buildInvoiceQrPayload, buildQuotationQrPayload } from '../utils/qrUtils';
+import GoogleSignInButton from './GoogleSignInButton';
+import { connectGmailWithGoogle, firebaseAuth, getGmailAccessToken } from '../utils/firebaseSync';
+import { sendEmailViaGmailApi } from '../utils/gmailSender';
 
 interface DocumentCenterProps {
   language: 'EN' | 'SW';
@@ -76,12 +79,19 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
   // Email Dispatch Modal states
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [emailSenderChoice, setEmailSenderChoice] = useState<'profile' | 'machine'>('profile');
-  const [emailDispatchMethod, setEmailDispatchMethod] = useState<'mailto' | 'server'>('mailto');
+  const [emailDispatchMethod, setEmailDispatchMethod] = useState<'gmail' | 'mailto' | 'server'>('gmail');
   const [emailRecipient, setEmailRecipient] = useState('');
   const [emailSubject, setEmailSubject] = useState('');
   const [emailBody, setEmailBody] = useState('');
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [emailSentSuccess, setEmailSentSuccess] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [smtpConfigured, setSmtpConfigured] = useState<boolean | null>(null);
+  const [hasGmailAuth, setHasGmailAuth] = useState(() => Boolean(getGmailAccessToken()));
+  const [gmailAccountEmail, setGmailAccountEmail] = useState(() => firebaseAuth.currentUser?.email || '');
+  const [isConnectingGmail, setIsConnectingGmail] = useState(false);
+  const [confirmingEmailSend, setConfirmingEmailSend] = useState(false);
+  const [confirmBulkEmailOpen, setConfirmBulkEmailOpen] = useState(false);
   const [emailLogsList, setEmailLogsList] = useState<{
     id: string;
     sender: string;
@@ -107,13 +117,19 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
     const handleDbUpdate = () => {
       loadDocumentsData();
     };
+    const syncGmailAuth = () => {
+      setHasGmailAuth(Boolean(getGmailAccessToken()));
+      setGmailAccountEmail(firebaseAuth.currentUser?.email || '');
+    };
     window.addEventListener('db-update', handleDbUpdate);
+    window.addEventListener('gmail-auth-updated', syncGmailAuth);
 
     // Passive fallback interval (15 seconds) to save CPU
     const interval = setInterval(loadDocumentsData, 15000);
 
     return () => {
       window.removeEventListener('db-update', handleDbUpdate);
+      window.removeEventListener('gmail-auth-updated', syncGmailAuth);
       clearInterval(interval);
     };
   }, [currentBranch]);
@@ -447,7 +463,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
           ? `Ndugu ${inv.customerDetails.fullName},\n\nTafadhali pokea ankara yako rasmi namba ${inv.invoiceNumber} yenye jumla ya TZS ${inv.grandTotal.toLocaleString()}.\n\nAsante kwa kufanya biashara nasi!\n\nKutoka,\n${biz?.name || 'Meneja wa Duka'}`
           : `Dear ${inv.customerDetails.fullName},\n\nPlease find attached your official commercial invoice ${inv.invoiceNumber} with a total of TZS ${inv.grandTotal.toLocaleString()}.\n\nRegards,\n${biz?.name || 'Store Manager'}`;
       } else if (q) {
-        recipient = 'client@example.com';
+        recipient = '';
         docNum = q.quotationNumber;
         docType = 'Quotation';
         subject = language === 'SW'
@@ -464,27 +480,47 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
       }
 
       try {
-        const response = await fetch('/api/send-email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            senderEmail: senderAddr,
-            recipientEmail: recipient,
-            subject: subject,
-            body: body,
-            documentId: docNum,
-            language: language
-          })
-        });
+        let dispatchedOk = false;
+        let usedSender = senderAddr;
+        const pdfAttachment = generateSingleDocumentPdfBase64(inv || null, q || null, biz);
+        const emailAttachments = pdfAttachment ? [pdfAttachment] : [];
 
-        const resData = await response.json();
-        if (resData.success) {
+        if (getGmailAccessToken()) {
+          const gRes = await sendEmailViaGmailApi({
+            toEmail: recipient,
+            subject,
+            body,
+            fromName: biz?.name || 'Duka OS',
+            replyToEmail: senderAddr,
+            attachments: emailAttachments
+          });
+          dispatchedOk = gRes.ok;
+          if (gRes.senderEmail) usedSender = gRes.senderEmail;
+        } else {
+          const response = await fetch('/api/send-email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              senderEmail: senderAddr,
+              senderName: biz?.name || 'Duka OS',
+              recipientEmail: recipient,
+              subject: subject,
+              body: body,
+              documentId: docNum,
+              language: language,
+              attachments: emailAttachments
+            })
+          });
+          const resData = await response.json();
+          dispatchedOk = Boolean(response.ok && resData.success);
+        }
+
+        if (dispatchedOk) {
           setBulkEmailStatus(prev => ({ ...prev, [id]: 'sent' }));
-          
-          // Log locally
+
           const newLog = {
             id: `email-${Date.now()}-${id}`,
-            sender: senderAddr,
+            sender: usedSender,
             recipient: recipient,
             subject: subject,
             date: new Date().toLocaleTimeString() + ' ' + new Date().toLocaleDateString(),
@@ -553,36 +589,69 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
     }
     
     setEmailSentSuccess(false);
+    setEmailError(null);
+    setConfirmingEmailSend(false);
     setIsEmailModalOpen(true);
+
+    fetch('/api/email-status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.configured === 'boolean') {
+          setSmtpConfigured(data.configured);
+        }
+      })
+      .catch(() => setSmtpConfigured(false));
   };
 
-  // Safe asynchronous dispatch call triggers expressive notification logs
+  const handleConnectGmail = async () => {
+    setIsConnectingGmail(true);
+    setEmailError(null);
+    try {
+      const res = await connectGmailWithGoogle();
+      setHasGmailAuth(Boolean(res.accessToken));
+      setGmailAccountEmail(res.user.email || '');
+    } catch (err: any) {
+      setEmailError(err?.message || 'Google sign-in was cancelled or failed.');
+    } finally {
+      setIsConnectingGmail(false);
+    }
+  };
+
+  // Step 1 of email modal submit: handles mailto directly or opens mandatory confirmation for Gmail/Server
   const handleSendEmailGo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!emailRecipient) {
-      alert(language === 'SW' ? 'Tafadhali jaza barua pepe ya mteja!' : 'Please enter recipient email!');
+    setEmailError(null);
+    if (!emailRecipient.trim()) {
+      setEmailError(language === 'SW' ? 'Tafadhali jaza barua pepe ya mteja!' : 'Please enter recipient email!');
       return;
     }
 
-    const biz = db.getProfile();
-    const senderAddr = emailSenderChoice === 'profile' ? (biz?.email || 'sales@dukaos.co.tz') : userEmail;
-    const docNum = selectedInvoice ? selectedInvoice.invoiceNumber : selectedQuotation ? selectedQuotation.quotationNumber : 'N/A';
-    const docType = selectedInvoice ? 'Invoice' : 'Quotation';
+    if (emailDispatchMethod === 'gmail' && !getGmailAccessToken()) {
+      setEmailError(
+        language === 'SW'
+          ? 'Bofya "Sign in with Google" hapa chini ili kuunganisha Gmail yako kwanza.'
+          : 'Please click "Sign in with Google" above to authorize Gmail first.'
+      );
+      return;
+    }
 
     if (emailDispatchMethod === 'mailto') {
-      // Direct client email via mailto scheme
+      const biz = db.getProfile();
+      const docNum = selectedInvoice ? selectedInvoice.invoiceNumber : selectedQuotation ? selectedQuotation.quotationNumber : 'N/A';
+      const docType = selectedInvoice ? 'Invoice' : 'Quotation';
       const mailtoUrl = `mailto:${encodeURIComponent(emailRecipient)}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
-      
-      const link = document.createElement("a");
+
+      const link = document.createElement('a');
       link.href = mailtoUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
 
-      // Track locally in immediate logs
       const newLog = {
         id: `email-${Date.now()}`,
-        sender: 'Device Mail App',
+        sender: biz?.email || 'Device Mail App',
         recipient: emailRecipient,
         subject: emailSubject,
         date: new Date().toLocaleTimeString() + ' ' + new Date().toLocaleDateString(),
@@ -596,26 +665,78 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
       return;
     }
 
-    setIsSendingEmail(true);
+    // Require explicit user confirmation before executing Gmail/SMTP send
+    setConfirmingEmailSend(true);
+  };
 
+  // Step 2: Executed only after explicit user confirmation
+  const executeConfirmedEmailDispatch = async () => {
+    setEmailError(null);
+    const biz = db.getProfile();
+    const senderAddr = emailSenderChoice === 'profile' ? (biz?.email || 'sales@dukaos.co.tz') : userEmail;
+    const docNum = selectedInvoice ? selectedInvoice.invoiceNumber : selectedQuotation ? selectedQuotation.quotationNumber : 'N/A';
+    const docType = selectedInvoice ? 'Invoice' : 'Quotation';
+
+    const pdfAttachment = generateSingleDocumentPdfBase64(selectedInvoice, selectedQuotation, biz);
+    const emailAttachments = pdfAttachment ? [pdfAttachment] : [];
+
+    setIsSendingEmail(true);
     try {
+      if (emailDispatchMethod === 'gmail') {
+        const gmailRes = await sendEmailViaGmailApi({
+          toEmail: emailRecipient.trim(),
+          subject: emailSubject,
+          body: emailBody,
+          fromName: biz?.name || 'Duka OS',
+          replyToEmail: biz?.email || userEmail,
+          attachments: emailAttachments
+        });
+
+        if (!gmailRes.ok) {
+          setEmailError(gmailRes.error || 'Failed to dispatch via Gmail.');
+          if (gmailRes.needsAuth) {
+            setHasGmailAuth(false);
+            setConfirmingEmailSend(false);
+          }
+          return;
+        }
+
+        setConfirmingEmailSend(false);
+        setEmailSentSuccess(true);
+        const newLog = {
+          id: `email-${Date.now()}`,
+          sender: gmailRes.senderEmail || gmailAccountEmail || 'Gmail',
+          recipient: emailRecipient,
+          subject: emailSubject,
+          date: new Date().toLocaleTimeString() + ' ' + new Date().toLocaleDateString(),
+          status: 'Sent' as const,
+          docType: docType as any,
+          docRef: docNum
+        };
+        setEmailLogsList(prev => [newLog, ...prev]);
+        db.logAudit('TRANSFER', 'DocumentCenter', `Sent ${docType} ${docNum} with PDF attachment via Gmail API to ${emailRecipient}`, userEmail);
+        return;
+      }
+
       const response = await fetch('/api/send-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           senderEmail: senderAddr,
+          senderName: biz?.name || 'Duka OS',
           recipientEmail: emailRecipient,
           subject: emailSubject,
           body: emailBody,
           documentId: docNum,
-          language: language
+          language: language,
+          attachments: emailAttachments
         })
       });
 
       const resData = await response.json();
-      if (resData.success) {
+      if (response.ok && resData.success) {
+        setConfirmingEmailSend(false);
         setEmailSentSuccess(true);
-        // Track locally in immediate logs
         const newLog = {
           id: `email-${Date.now()}`,
           sender: senderAddr,
@@ -627,14 +748,18 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
           docRef: docNum
         };
         setEmailLogsList(prev => [newLog, ...prev]);
-        
         db.logAudit('TRANSFER', 'DocumentCenter', `Sent email notification for ${docType} ${docNum} to ${emailRecipient} (via ${senderAddr})`, userEmail);
       } else {
-        alert(resData.error || 'Failed to send email.');
+        setEmailError(resData.error || 'Failed to send email.');
+        if (response.status === 401 || response.status === 503) {
+          setEmailDispatchMethod('gmail');
+        }
+        setConfirmingEmailSend(false);
       }
     } catch (err) {
       console.error(err);
-      alert(language === 'SW' ? 'Kushindwa kuwasiliana na seva ya barua pepe!' : 'Failed to connect to express server email notification endpoint.');
+      setEmailError(language === 'SW' ? 'Kushindwa kuwasiliana na seva ya barua pepe!' : 'Failed to connect to email service.');
+      setConfirmingEmailSend(false);
     } finally {
       setIsSendingEmail(false);
     }
@@ -1080,15 +1205,66 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                       </div>
                     </div>
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {!hasGmailAuth && (
+                        <GoogleSignInButton
+                          onClick={handleConnectGmail}
+                          loading={isConnectingGmail}
+                          label="Sign in with Google"
+                        />
+                      )}
                       <button
-                        onClick={handleBulkEmailDispatch}
+                        type="button"
+                        onClick={() => setConfirmBulkEmailOpen(true)}
                         disabled={isBulkSending}
                         className="flex items-center gap-1.5 px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-[10px] uppercase tracking-wider rounded-lg shadow-sm cursor-pointer transition-all active:scale-95 duration-70"
                       >
                         <Send className="h-3 w-3" />
                         <span>{isBulkSending ? (language === 'SW' ? 'Inatuma Barua Pepe...' : 'Transmitting Bulk...') : (language === 'SW' ? 'Anza Barua Pepe ya Makundi' : 'Transmit Bulk Email Nodes')}</span>
                       </button>
+                    </div>
+                  </div>
+                )}
+
+                {confirmBulkEmailOpen && (
+                  <div className="fixed inset-0 bg-slate-950/75 z-[110] flex items-center justify-center p-4 backdrop-blur-xs">
+                    <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+                      <h3 className="text-sm font-bold text-slate-900">
+                        {language === 'SW'
+                          ? `Thibitisha Kutuma Nyaraka ${selectedDocIds.length}`
+                          : `Send ${selectedDocIds.length} document email(s)?`}
+                      </h3>
+                      <p className="text-xs text-slate-600">
+                        {hasGmailAuth
+                          ? `Emails will be sent from your connected Gmail account (${gmailAccountEmail || 'Google'}) to each invoice customer.`
+                          : 'Emails will be sent via configured Server SMTP (or connect Gmail with Sign in with Google first).'}
+                      </p>
+                      {!hasGmailAuth && (
+                        <GoogleSignInButton
+                          onClick={handleConnectGmail}
+                          loading={isConnectingGmail}
+                          label="Sign in with Google"
+                        />
+                      )}
+                      <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmBulkEmailOpen(false)}
+                          className="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmBulkEmailOpen(false);
+                            void handleBulkEmailDispatch();
+                          }}
+                          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Confirm &amp; Send All ({selectedDocIds.length})
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1978,10 +2154,17 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                 </div>
                 
                 <div className="bg-slate-50 dark:bg-slate-900/60 p-3 rounded-lg border text-left font-mono text-[9px] text-slate-500 space-y-1">
-                  <div><strong>Method:</strong> {emailDispatchMethod === 'mailto' ? 'Device Mail App (Gmail/Outlook)' : 'Enterprise SMTP Server'}</div>
+                  <div>
+                    <strong>Method:</strong>{' '}
+                    {emailDispatchMethod === 'gmail'
+                      ? `Gmail (${gmailAccountEmail || 'Google'})`
+                      : emailDispatchMethod === 'mailto'
+                      ? 'Device Mail App (Gmail/Outlook)'
+                      : 'Enterprise SMTP Server'}
+                  </div>
                   <div><strong>To:</strong> {emailRecipient}</div>
                   <div><strong>Subject:</strong> {emailSubject}</div>
-                  <div><strong>Status:</strong> Ready / Processed / OK</div>
+                  <div><strong>Status:</strong> Sent / Dispatched</div>
                 </div>
 
                 <div className="flex justify-end pt-2">
@@ -1993,6 +2176,67 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                   </button>
                 </div>
               </div>
+            ) : confirmingEmailSend ? (
+              <div className="space-y-4 py-2">
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2 text-xs text-slate-700">
+                  <div className="font-bold text-slate-900 text-sm">
+                    {language === 'SW' ? 'Thibitisha Kutuma Barua Pepe Hii' : 'Confirm Sending This Email'}
+                  </div>
+                  <div>
+                    <strong>{language === 'SW' ? 'Njia:' : 'Channel:'}</strong>{' '}
+                    {emailDispatchMethod === 'gmail'
+                      ? `Gmail (${gmailAccountEmail || 'Google Account'})`
+                      : 'Server SMTP'}
+                  </div>
+                  <div>
+                    <strong>{language === 'SW' ? 'Kwa:' : 'Recipient:'}</strong>{' '}
+                    <span className="font-mono text-indigo-700">{emailRecipient}</span>
+                  </div>
+                  <div>
+                    <strong>{language === 'SW' ? 'Kichwa:' : 'Subject:'}</strong> {emailSubject}
+                  </div>
+                  {(selectedInvoice || selectedQuotation) && (
+                    <div>
+                      <strong>{language === 'SW' ? 'Kiambatanisho cha PDF:' : 'PDF Attachment:'}</strong>{' '}
+                      <span className="font-mono text-rose-700 font-bold">
+                        {selectedInvoice
+                          ? `Invoice_${selectedInvoice.invoiceNumber}.pdf`
+                          : `Quotation_${selectedQuotation?.quotationNumber}.pdf`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {emailError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-semibold">
+                    {emailError}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={isSendingEmail}
+                    onClick={() => setConfirmingEmailSend(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
+                  >
+                    {language === 'SW' ? 'Rudi / Hariri' : 'Back'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSendingEmail}
+                    onClick={executeConfirmedEmailDispatch}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>
+                      {isSendingEmail
+                        ? (language === 'SW' ? 'Inatuma...' : 'Sending...')
+                        : (language === 'SW' ? 'Thibitisha & Tuma Sasa' : 'Confirm & Send Email')}
+                    </span>
+                  </button>
+                </div>
+              </div>
             ) : (
               <form onSubmit={handleSendEmailGo} className="space-y-3.5">
                 
@@ -2001,7 +2245,22 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                   <label className="text-[9.5px] font-black uppercase text-slate-400 block mb-1">
                     E-mail Delivery Method:
                   </label>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setEmailDispatchMethod('gmail')}
+                      className={`p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                        emailDispatchMethod === 'gmail'
+                          ? 'border-indigo-500 bg-indigo-500/10 text-indigo-700 ring-2 ring-indigo-500/20 font-bold'
+                          : 'border-slate-200 hover:bg-slate-50 text-slate-500'
+                      }`}
+                    >
+                      <span className="text-[10px] font-black flex items-center gap-1">✉️ Gmail Account</span>
+                      <span className="block text-[8.5px] mt-1 text-slate-500 leading-normal font-sans">
+                        Sends straight from your Google account (no App Password).
+                      </span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setEmailDispatchMethod('mailto')}
@@ -2011,9 +2270,9 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                           : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900 text-slate-500'
                       }`}
                     >
-                      <span className="text-[10px] font-black flex items-center gap-1">⚡ Local Mail Client</span>
+                      <span className="text-[10px] font-black flex items-center gap-1">⚡ Local Mail App</span>
                       <span className="block text-[8.5px] mt-1 text-slate-405 leading-normal font-sans">
-                        Launches Gmail, Apple Mail or Outlook on your device instantly.
+                        Launches Gmail Web, Apple Mail or Outlook compose.
                       </span>
                     </button>
 
@@ -2028,11 +2287,39 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                     >
                       <span className="text-[10px] font-black flex items-center gap-1">🌐 Server SMTP</span>
                       <span className="block text-[8.5px] mt-1 text-slate-405 leading-normal font-sans">
-                        Sends silently from backend (Requires SMTP credentials).
+                        Sends silently from backend (Requires SMTP secrets).
                       </span>
                     </button>
                   </div>
                 </div>
+
+                {emailDispatchMethod === 'gmail' && (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    {hasGmailAuth ? (
+                      <div className="flex items-center gap-2 text-xs text-emerald-700 font-semibold">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                        <span>
+                          {language === 'SW'
+                            ? `Imeunganishwa: ${gmailAccountEmail || 'Google Gmail'}`
+                            : `Connected: ${gmailAccountEmail || 'Google Gmail'}`}
+                        </span>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="text-[10px] text-slate-600 font-medium">
+                          {language === 'SW'
+                            ? 'Ingia na Google ili kuruhusu kutuma barua pepe kutoka Gmail yako:'
+                            : 'Sign in with Google to send directly from your Gmail:'}
+                        </span>
+                        <GoogleSignInButton
+                          onClick={handleConnectGmail}
+                          loading={isConnectingGmail}
+                          label="Sign in with Google"
+                        />
+                      </>
+                    )}
+                  </div>
+                )}
 
                 {/* SENDER SELECTION (only for server method) */}
                 {emailDispatchMethod === 'server' && (
@@ -2111,7 +2398,14 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                     <label className="text-[9.5px] font-black uppercase text-slate-400 block">
                       {language === 'SW' ? 'Ujumbe Rasmi wa Nyaraka:' : 'Commercial Message Text:'}
                     </label>
-                    <span className="text-[8px] px-1 bg-amber-100 text-amber-800 rounded font-bold font-mono">Attachment Included</span>
+                    <span className="text-[8.5px] px-1.5 py-0.5 bg-rose-100 text-rose-800 rounded font-bold font-mono">
+                      📎{' '}
+                      {selectedInvoice
+                        ? `Invoice_${selectedInvoice.invoiceNumber}.pdf`
+                        : selectedQuotation
+                        ? `Quotation_${selectedQuotation.quotationNumber}.pdf`
+                        : 'PDF Attached'}
+                    </span>
                   </div>
                   <textarea 
                     rows={6}
@@ -2122,7 +2416,22 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                   />
                 </div>
 
-                <div className="flex gap-2 justify-end pt-2 border-t dark:border-slate-850">
+                {emailDispatchMethod === 'server' && smtpConfigured === false && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[10px] leading-relaxed">
+                    <strong>{language === 'SW' ? 'SMTP Haijasanidiwa:' : 'Server SMTP Not Configured:'}</strong>{' '}
+                    {language === 'SW'
+                      ? 'Seva haina SMTP_USER na SMTP_PASS kwenye Secrets. Tumia "Open in Gmail" hapa chini au weka SMTP_USER & Gmail App Password kwenye Settings > Secrets.'
+                      : 'SMTP_USER and SMTP_PASS are missing in environment secrets. Use "Open in Gmail" below or add SMTP credentials in Secrets.'}
+                  </div>
+                )}
+
+                {emailError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-semibold leading-relaxed">
+                    {emailError}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2 justify-end pt-2 border-t dark:border-slate-850">
                   <button
                     type="button"
                     onClick={() => setIsEmailModalOpen(false)}
@@ -2130,6 +2439,32 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                   >
                     Cancel
                   </button>
+
+                  {emailRecipient.trim() && (
+                    <a
+                      href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(emailRecipient)}&su=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        const docNum = selectedInvoice ? selectedInvoice.invoiceNumber : selectedQuotation ? selectedQuotation.quotationNumber : 'N/A';
+                        const docType = selectedInvoice ? 'Invoice' : 'Quotation';
+                        setEmailLogsList(prev => [{
+                          id: `email-${Date.now()}`,
+                          sender: 'Gmail Web Compose',
+                          recipient: emailRecipient,
+                          subject: emailSubject,
+                          date: new Date().toLocaleTimeString() + ' ' + new Date().toLocaleDateString(),
+                          status: 'Sent',
+                          docType,
+                          docRef: docNum
+                        }, ...prev]);
+                      }}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold uppercase rounded-xl flex items-center gap-1.5 text-[10px] tracking-wider cursor-pointer"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      <span>{language === 'SW' ? 'Fungua Gmail' : 'Open in Gmail'}</span>
+                    </a>
+                  )}
 
                   <button
                     type="submit"

@@ -22,6 +22,7 @@ import {
 import { Supplier, PurchaseOrder, Employee, Product, Branch } from '../types';
 import { db } from '../db';
 import { translations } from '../translations';
+import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 
 interface SupplierStaffProps {
   language: 'EN' | 'SW';
@@ -46,6 +47,21 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
   const [showAddSupplier, setShowAddSupplier] = useState(false);
   const [showAddEmployee, setShowAddEmployee] = useState(false);
   const [showReplenishForm, setShowReplenishForm] = useState(false);
+
+  const poItemCols: TableColumnDef[] = [
+    { id: 'product', label: 'Product Name', pinned: true },
+    { id: 'qty', label: 'Batch Qty', defaultVisibleMobile: true },
+    { id: 'cost', label: 'Negotiated Cost', defaultVisibleMobile: false },
+    { id: 'total', label: 'Row Total', defaultVisibleMobile: true }
+  ];
+  const staffCols: TableColumnDef[] = [
+    { id: 'employee', label: 'Employee', pinned: true },
+    { id: 'role', label: 'Assigned Role', defaultVisibleMobile: false },
+    { id: 'salary', label: 'Base Salary', defaultVisibleMobile: false },
+    { id: 'attendance', label: 'Attendance', pinned: true }
+  ];
+  const poColCtrl = useColumnVisibility('supplier_po_items', poItemCols);
+  const staffColCtrl = useColumnVisibility('staff_attendance', staffCols);
 
   // Forms states : Supplier
   const [supName, setSupName] = useState('');
@@ -338,54 +354,70 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                 </select>
 
                 {replenishItems.length > 0 && (
-                  <div className="border rounded-xl bg-slate-50/50 p-2 text-xs">
-                    <table className="w-full text-left bg-white rounded-lg overflow-hidden border">
-                      <thead className="bg-slate-100 font-bold border-b">
-                        <tr>
-                          <th className="p-2">Product Name</th>
-                          <th className="p-2 text-center">Batch Quantity</th>
-                          <th className="p-2 text-right">Negotiated Cost (TZS)</th>
-                          <th className="p-2 text-right">Row Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {replenishItems.map((item, index) => {
-                          const pObj = products.find((p) => p.id === item.productId);
-                          return (
-                            <tr key={item.productId} className="border-b">
-                              <td className="p-2 font-bold">{pObj?.name}</td>
-                              <td className="p-2 text-center">
-                                <input
-                                  type="number"
-                                  value={item.qty}
-                                  onChange={(e) => {
-                                    const updated = [...replenishItems];
-                                    updated[index].qty = Math.max(1, Number(e.target.value));
-                                    setReplenishItems(updated);
-                                  }}
-                                  className="w-16 border rounded text-center p-1"
-                                />
-                              </td>
-                              <td className="p-2 text-right">
-                                <input
-                                  type="number"
-                                  value={item.cost}
-                                  onChange={(e) => {
-                                    const updated = [...replenishItems];
-                                    updated[index].cost = Math.max(0, Number(e.target.value));
-                                    setReplenishItems(updated);
-                                  }}
-                                  className="w-24 border rounded text-right p-1"
-                                />
-                              </td>
-                              <td className="p-2 text-right font-mono font-bold">
-                                {(item.cost * item.qty).toLocaleString()}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                  <div className="border rounded-xl bg-slate-50/50 p-2 text-xs space-y-2">
+                    <div className="flex justify-end">
+                      <TableColumnToggle
+                        columns={poItemCols}
+                        visibleMap={poColCtrl.visibleMap}
+                        onToggle={poColCtrl.toggleColumn}
+                        onShowAll={poColCtrl.showAllColumns}
+                      />
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left bg-white rounded-lg overflow-hidden border">
+                        <thead className="bg-slate-100 font-bold border-b">
+                          <tr>
+                            {poColCtrl.isVisible('product') && <th className="p-2">Product Name</th>}
+                            {poColCtrl.isVisible('qty') && <th className="p-2 text-center">Batch Quantity</th>}
+                            {poColCtrl.isVisible('cost') && <th className="p-2 text-right">Negotiated Cost (TZS)</th>}
+                            {poColCtrl.isVisible('total') && <th className="p-2 text-right">Row Total</th>}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {replenishItems.map((item, index) => {
+                            const pObj = products.find((p) => p.id === item.productId);
+                            return (
+                              <tr key={item.productId} className="border-b">
+                                {poColCtrl.isVisible('product') && <td className="p-2 font-bold">{pObj?.name}</td>}
+                                {poColCtrl.isVisible('qty') && (
+                                  <td className="p-2 text-center">
+                                    <input
+                                      type="number"
+                                      value={item.qty}
+                                      onChange={(e) => {
+                                        const updated = [...replenishItems];
+                                        updated[index].qty = Math.max(1, Number(e.target.value));
+                                        setReplenishItems(updated);
+                                      }}
+                                      className="w-16 border rounded text-center p-1"
+                                    />
+                                  </td>
+                                )}
+                                {poColCtrl.isVisible('cost') && (
+                                  <td className="p-2 text-right">
+                                    <input
+                                      type="number"
+                                      value={item.cost}
+                                      onChange={(e) => {
+                                        const updated = [...replenishItems];
+                                        updated[index].cost = Math.max(0, Number(e.target.value));
+                                        setReplenishItems(updated);
+                                      }}
+                                      className="w-24 border rounded text-right p-1"
+                                    />
+                                  </td>
+                                )}
+                                {poColCtrl.isVisible('total') && (
+                                  <td className="p-2 text-right font-mono font-bold">
+                                    {(item.cost * item.qty).toLocaleString()}
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </div>
@@ -540,15 +572,23 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
               
               {/* Daily attendance board - Col 8 */}
               <div className="lg:col-span-8 space-y-3">
-                <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-1">{t.attendance}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-1.5">
+                  <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block">{t.attendance}</span>
+                  <TableColumnToggle
+                    columns={staffCols}
+                    visibleMap={staffColCtrl.visibleMap}
+                    onToggle={staffColCtrl.toggleColumn}
+                    onShowAll={staffColCtrl.showAllColumns}
+                  />
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
                     <thead className="bg-slate-50 font-bold border-b text-slate-500">
                       <tr>
-                        <th className="p-2">Employee</th>
-                        <th className="p-2">Assigned ERP role</th>
-                        <th className="p-2 text-right">Base Salary</th>
-                        <th className="p-2 text-center">Mark attendance Today</th>
+                        {staffColCtrl.isVisible('employee') && <th className="p-2">Employee</th>}
+                        {staffColCtrl.isVisible('role') && <th className="p-2">Assigned ERP role</th>}
+                        {staffColCtrl.isVisible('salary') && <th className="p-2 text-right">Base Salary</th>}
+                        {staffColCtrl.isVisible('attendance') && <th className="p-2 text-center">Mark attendance Today</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y text-slate-800">
@@ -557,25 +597,31 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                         const checked = em.attendance[today];
                         return (
                           <tr key={em.id}>
-                            <td className="p-2 font-bold">{em.name}</td>
-                            <td className="p-2"><span className="px-2 py-0.5 bg-indigo-50 text-indigo-900 border border-indigo-200/40 rounded font-black uppercase text-[9.5px]">{em.role}</span></td>
-                            <td className="p-2 text-right font-mono font-bold text-slate-700">TZS {em.salary.toLocaleString()}</td>
-                            <td className="p-2 text-center flex justify-center gap-1.5 pt-3">
-                              {(['Present', 'Absent', 'Late', 'Leave'] as const).map((st) => (
-                                <button
-                                  key={st}
-                                  type="button"
-                                  onClick={() => handleMarkAttend(em.id, st)}
-                                  className={`text-[9.5px] p-1 px-2 border rounded font-bold transition-all ${
-                                    checked === st
-                                      ? 'bg-indigo-600 text-white border-indigo-600'
-                                      : 'bg-white text-slate-600 hover:bg-slate-100'
-                                  }`}
-                                >
-                                  {st[0]}
-                                </button>
-                              ))}
-                            </td>
+                            {staffColCtrl.isVisible('employee') && <td className="p-2 font-bold">{em.name}</td>}
+                            {staffColCtrl.isVisible('role') && (
+                              <td className="p-2"><span className="px-2 py-0.5 bg-indigo-50 text-indigo-900 border border-indigo-200/40 rounded font-black uppercase text-[9.5px]">{em.role}</span></td>
+                            )}
+                            {staffColCtrl.isVisible('salary') && (
+                              <td className="p-2 text-right font-mono font-bold text-slate-700">TZS {em.salary.toLocaleString()}</td>
+                            )}
+                            {staffColCtrl.isVisible('attendance') && (
+                              <td className="p-2 text-center flex justify-center gap-1.5 pt-3">
+                                {(['Present', 'Absent', 'Late', 'Leave'] as const).map((st) => (
+                                  <button
+                                    key={st}
+                                    type="button"
+                                    onClick={() => handleMarkAttend(em.id, st)}
+                                    className={`text-[9.5px] p-1 px-2 border rounded font-bold transition-all ${
+                                      checked === st
+                                        ? 'bg-indigo-600 text-white border-indigo-600'
+                                        : 'bg-white text-slate-600 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    {st[0]}
+                                  </button>
+                                ))}
+                              </td>
+                            )}
                           </tr>
                         );
                       })}

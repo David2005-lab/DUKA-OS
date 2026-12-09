@@ -405,6 +405,74 @@ export function isLicenseKeyRevoked(rawKey: string): boolean {
 }
 
 /**
+ * Synchronizes a live cloud revocation decision onto the local terminal storage.
+ */
+export function applyCloudLicenseStatus(params: {
+  rawKey: string;
+  revoked: boolean;
+  revokedAt?: string;
+  tier?: LicenseTier;
+  expiresAt?: string;
+  maxBranches?: number;
+}): boolean {
+  const cleanKey = (params.rawKey || '').trim().toUpperCase();
+  if (!cleanKey) return false;
+  const keyHash = sha256Hex(cleanKey);
+
+  // Sync local revocation hash cache
+  try {
+    const rawHashes = localStorage.getItem(REVOKED_KEYS_STORAGE);
+    const hashes: string[] = rawHashes ? JSON.parse(rawHashes) : [];
+    const exists = hashes.includes(keyHash);
+    if (params.revoked && !exists) {
+      hashes.push(keyHash);
+      localStorage.setItem(REVOKED_KEYS_STORAGE, JSON.stringify(hashes));
+    } else if (!params.revoked && exists) {
+      localStorage.setItem(
+        REVOKED_KEYS_STORAGE,
+        JSON.stringify(hashes.filter(h => h !== keyHash))
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  // Update active license if matching
+  let changed = false;
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const current: LicenseInfo = JSON.parse(stored);
+      if (current.key.trim().toUpperCase() === cleanKey) {
+        const nextRevoked = Boolean(params.revoked);
+        const nextTier = params.tier || current.tier;
+        const nextExpires = params.expiresAt || current.expiresAt;
+        const nextMaxBranches = params.maxBranches ?? TIER_CONFIGS[nextTier].maxBranches;
+        if (
+          Boolean(current.revoked) !== nextRevoked ||
+          current.tier !== nextTier ||
+          current.expiresAt !== nextExpires
+        ) {
+          saveActiveLicense({
+            ...current,
+            tier: nextTier,
+            expiresAt: nextExpires,
+            maxBranches: nextMaxBranches,
+            revoked: nextRevoked,
+            revokedAt: nextRevoked ? params.revokedAt || new Date().toISOString().split('T')[0] : undefined
+          });
+          changed = true;
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  return changed;
+}
+
+/**
  * Verifies a customer activation code string (100% offline capable) and returns LicenseInfo if valid.
  * Explicitly blocks the administrator access key from being used as a customer activation key.
  */
@@ -705,12 +773,13 @@ export interface GeneratedLicenseRecord extends LicenseInfo {
   id: string;
   durationLabel: string;
   customerPhone?: string;
+  clientEmail?: string;
 }
 
 export interface LicenseAuditEntry {
   id: string;
   timestamp: string;
-  action: 'KEY_GENERATED' | 'KEY_ACTIVATED' | 'KEY_REVOKED';
+  action: 'KEY_GENERATED' | 'KEY_ACTIVATED' | 'KEY_REVOKED' | 'KEY_UPDATED';
   maskedKey: string;
   clientName: string;
   tier: LicenseTier;
@@ -727,7 +796,7 @@ export function getAdminLicenseAuditHistory(): LicenseAuditEntry[] {
 }
 
 export function recordAdminLicenseAudit(
-  action: 'KEY_GENERATED' | 'KEY_ACTIVATED' | 'KEY_REVOKED',
+  action: 'KEY_GENERATED' | 'KEY_ACTIVATED' | 'KEY_REVOKED' | 'KEY_UPDATED',
   license: Pick<LicenseInfo, 'key' | 'clientName' | 'tier'>,
   details: string
 ): void {
@@ -822,3 +891,118 @@ export function revokeGeneratedLicense(licenseId: string): GeneratedLicenseRecor
 
   return revokedTarget;
 }
+
+/**
+ * Re-activates a previously revoked customer license key and removes its hash from the revocation cache.
+ */
+export function unrevokeGeneratedLicense(licenseId: string): GeneratedLicenseRecord | null {
+  const existing = getGeneratedLicensesHistory();
+  let restoredTarget: GeneratedLicenseRecord | null = null;
+
+  const updated = existing.map(item => {
+    if (item.id === licenseId) {
+      restoredTarget = {
+        ...item,
+        revoked: false,
+        revokedAt: undefined
+      };
+      return restoredTarget;
+    }
+    return item;
+  });
+
+  if (!restoredTarget) return null;
+
+  localStorage.setItem(GENERATED_HISTORY_KEY, JSON.stringify(updated));
+
+  try {
+    const targetKey = (restoredTarget as GeneratedLicenseRecord).key;
+    const keyHash = sha256Hex(targetKey.trim().toUpperCase());
+    const rawHashes = localStorage.getItem(REVOKED_KEYS_STORAGE);
+    const hashes: string[] = rawHashes ? JSON.parse(rawHashes) : [];
+    localStorage.setItem(
+      REVOKED_KEYS_STORAGE,
+      JSON.stringify(hashes.filter(h => h !== keyHash))
+    );
+  } catch {
+    // ignore storage errors
+  }
+
+  recordAdminLicenseAudit(
+    'KEY_ACTIVATED',
+    restoredTarget,
+    `Re-activated ${restoredTarget.tier} license for "${restoredTarget.clientName}".`
+  );
+
+  const current = getActiveLicense();
+  if (current.key.trim().toUpperCase() === (restoredTarget as GeneratedLicenseRecord).key.trim().toUpperCase()) {
+    saveActiveLicense({
+      ...current,
+      revoked: false,
+      revokedAt: undefined
+    });
+  }
+
+  return restoredTarget;
+}
+
+/**
+ * Updates an issued customer license record (tier, expiry, branches, contact info) locally,
+ * records an admin audit entry, and updates the active terminal license if it matches.
+ */
+export function updateGeneratedLicenseRecord(
+  licenseId: string,
+  updates: {
+    clientName: string;
+    clientEmail: string;
+    customerPhone: string;
+    tier: LicenseTier;
+    expiresAt: string;
+    maxBranches: number;
+    durationLabel?: string;
+  }
+): GeneratedLicenseRecord | null {
+  const existing = getGeneratedLicensesHistory();
+  let updatedTarget: GeneratedLicenseRecord | null = null;
+
+  const updated = existing.map(item => {
+    if (item.id === licenseId) {
+      updatedTarget = {
+        ...item,
+        clientName: updates.clientName.trim() || item.clientName,
+        clientEmail: updates.clientEmail.trim().toLowerCase(),
+        customerPhone: updates.customerPhone.trim(),
+        tier: updates.tier,
+        expiresAt: updates.expiresAt.trim() || item.expiresAt,
+        maxBranches: Math.max(1, Number(updates.maxBranches || 1)),
+        durationLabel: updates.durationLabel?.trim() || item.durationLabel
+      };
+      return updatedTarget;
+    }
+    return item;
+  });
+
+  if (!updatedTarget) return null;
+
+  localStorage.setItem(GENERATED_HISTORY_KEY, JSON.stringify(updated));
+
+  recordAdminLicenseAudit(
+    'KEY_UPDATED',
+    updatedTarget,
+    `Edited ${updatedTarget.clientName}: ${updatedTarget.tier}, expires ${updatedTarget.expiresAt}, max branches ${updatedTarget.maxBranches}.`
+  );
+
+  const current = getActiveLicense();
+  if (current.key.trim().toUpperCase() === (updatedTarget as GeneratedLicenseRecord).key.trim().toUpperCase()) {
+    saveActiveLicense({
+      ...current,
+      clientName: (updatedTarget as GeneratedLicenseRecord).clientName,
+      tier: (updatedTarget as GeneratedLicenseRecord).tier,
+      expiresAt: (updatedTarget as GeneratedLicenseRecord).expiresAt,
+      maxBranches: (updatedTarget as GeneratedLicenseRecord).maxBranches
+    });
+  }
+
+  return updatedTarget;
+}
+

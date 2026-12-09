@@ -25,7 +25,8 @@ import {
   Check,
   QrCode,
   Lock,
-  KeyRound
+  KeyRound,
+  Send
 } from 'lucide-react';
 import { Product, Branch, StockTransfer } from '../types';
 import { db } from '../db';
@@ -40,6 +41,7 @@ import {
   getActiveLicense,
   openSubscriptionUpgrade
 } from '../utils/licenseManager';
+import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 
 interface InventoryProps {
   language: 'EN' | 'SW';
@@ -59,6 +61,17 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
   const [catalogFilterMode, setCatalogFilterMode] = useState<'all' | 'low-stock' | 'expiry-alert'>('all');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [activeLicense, setActiveLicense] = useState<LicenseInfo>(() => getActiveLicense());
+
+  const inventoryCols: TableColumnDef[] = [
+    { id: 'product', label: language === 'SW' ? 'Bidhaa' : 'Product Info', pinned: true },
+    { id: 'sku', label: 'SKU / Barcode', defaultVisibleMobile: false },
+    { id: 'category', label: language === 'SW' ? 'Kundi' : 'Category', defaultVisibleMobile: false },
+    { id: 'cost', label: language === 'SW' ? 'Gharama' : 'Cost (TZS)', defaultVisibleMobile: false },
+    { id: 'selling', label: language === 'SW' ? 'Bei ya Kuuzia' : 'Selling Price', defaultVisibleMobile: true },
+    { id: 'stock', label: language === 'SW' ? 'Stoki' : 'Active Stock', defaultVisibleMobile: true },
+    { id: 'actions', label: language === 'SW' ? 'Vitendo' : 'Actions', pinned: true }
+  ];
+  const invColCtrl = useColumnVisibility('inventory_catalog', inventoryCols);
 
   const getProductExpiryStatus = (expiryDate?: string) => {
     if (!expiryDate || !expiryDate.trim()) {
@@ -849,6 +862,61 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 >
                   Expiring / Expired Batches ({totalExpiryAlertCount})
                 </button>
+
+                {(lowStockCount > 0 || totalExpiryAlertCount > 0) && (() => {
+                  const profile = db.getProfile();
+                  const branchName = branches.find((b) => b.id === currentBranch)?.name || currentBranch;
+                  const lowList = branchProducts.filter((p) => p.branchQty <= p.reorderLevel);
+                  const expiryList = branchProducts.filter((p) => {
+                    const st = getProductExpiryStatus(p.expiryDate).status;
+                    return st === 'expired' || st === 'expiring-soon';
+                  });
+
+                  const lowLines = lowList.slice(0, 6).map(
+                    (p) => `• ${p.name}: ${p.branchQty} ${p.unit || 'pcs'} (Min: ${p.reorderLevel})`
+                  );
+                  if (lowList.length > 6) {
+                    lowLines.push(`• ...+${lowList.length - 6} more`);
+                  }
+
+                  const expLines = expiryList.slice(0, 5).map((p) => {
+                    const exp = getProductExpiryStatus(p.expiryDate);
+                    return `• ${p.name} (${exp.badgeLabel})`;
+                  });
+                  if (expiryList.length > 5) {
+                    expLines.push(`• ...+${expiryList.length - 5} more`);
+                  }
+
+                  const parts: string[] = [
+                    `*${profile?.name || 'Duka OS'} - STOCK & EXPIRY ALERT*`,
+                    `Branch: ${branchName}`,
+                    `Date: ${new Date().toISOString().split('T')[0]}`,
+                  ];
+                  if (lowList.length > 0) {
+                    parts.push(`\n*LOW STOCK ITEMS (${lowList.length}):*\n${lowLines.join('\n')}`);
+                  }
+                  if (expiryList.length > 0) {
+                    parts.push(`\n*EXPIRY ALERTS (${expiryList.length}):*\n${expLines.join('\n')}`);
+                  }
+
+                  const rawPhone = (profile?.whatsapp || profile?.phone || '').replace(/\D/g, '');
+                  const cleanPhone = rawPhone.startsWith('0') && rawPhone.length >= 9 ? `255${rawPhone.slice(1)}` : rawPhone;
+                  const phoneParam = cleanPhone ? `phone=${cleanPhone}&` : '';
+                  const alertUrl = `https://api.whatsapp.com/send?${phoneParam}text=${encodeURIComponent(parts.join('\n'))}`;
+
+                  return (
+                    <a
+                      href={alertUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 shadow-2xs transition-colors"
+                      title="Send low-stock and expiry batch alert via WhatsApp"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>{language === 'SW' ? 'Tahadhari WhatsApp' : 'WhatsApp Alert'}</span>
+                    </a>
+                  );
+                })()}
               </div>
             </div>
 
@@ -933,17 +1001,23 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                     </button>
                   )}
                 </div>
-              </div>
+                <TableColumnToggle
+                  columns={inventoryCols}
+                  visibleMap={invColCtrl.visibleMap}
+                  onToggle={invColCtrl.toggleColumn}
+                  onShowAll={invColCtrl.showAllColumns}
+                />
 
-              <button
-                type="button"
-                onClick={handleJSONImport}
-                className="text-stone-700 dark:text-amber-400 border border-amber-805/20 bg-amber-500/10 hover:bg-amber-500/20 text-[10px] font-extrabold uppercase tracking-wide px-3.5 py-2.1 rounded-lg flex items-center gap-1.5 cursor-pointer ml-auto sm:ml-0"
-                title="Loads templates instantly to save manual typing speed."
-              >
-                <FileCheck className="h-4 w-4 text-amber-600" />
-                <span>{language === 'SW' ? 'Pakia Data Mfano' : 'Bootstrap mock products'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleJSONImport}
+                  className="text-stone-700 dark:text-amber-400 border border-amber-805/20 bg-amber-500/10 hover:bg-amber-500/20 text-[10px] font-extrabold uppercase tracking-wide px-3.5 py-2.1 rounded-lg flex items-center gap-1.5 cursor-pointer ml-auto sm:ml-0"
+                  title="Loads templates instantly to save manual typing speed."
+                >
+                  <FileCheck className="h-4 w-4 text-amber-600" />
+                  <span>{language === 'SW' ? 'Pakia Data Mfano' : 'Bootstrap mock products'}</span>
+                </button>
+              </div>
             </div>
 
             {/* New / Edit Product Overlay Drawer */}
@@ -1346,13 +1420,13 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50/50 dark:bg-slate-900/60 font-extrabold text-[10px] text-slate-450 uppercase border-b border-slate-100 dark:border-slate-800/80 tracking-widest text-left">
-                      <th className="p-3.5 pl-4">{language === 'SW' ? 'Bidhaa' : 'Product Information'}</th>
-                      <th className="p-3.5">SKU / Barcode</th>
-                      <th className="p-3.5 text-center">{language === 'SW' ? 'Kundi' : 'Category'}</th>
-                      <th className="p-3.5 text-right">{language === 'SW' ? 'Gharama ya Ununuzi' : 'Cost (TZS)'}</th>
-                      <th className="p-3.5 text-right">{language === 'SW' ? 'Bei ya Kuuzia' : 'Selling Price'}</th>
-                      <th className="p-3.5 text-right pr-4">{language === 'SW' ? 'Kiasi Kilichopo' : 'Active Stock'}</th>
-                      <th className="p-3.5 text-center">{language === 'SW' ? 'Kitendo cha Kufuta/Kuhariri' : 'Control Actions'}</th>
+                      {invColCtrl.isVisible('product') && <th className="p-3.5 pl-4">{language === 'SW' ? 'Bidhaa' : 'Product Information'}</th>}
+                      {invColCtrl.isVisible('sku') && <th className="p-3.5">SKU / Barcode</th>}
+                      {invColCtrl.isVisible('category') && <th className="p-3.5 text-center">{language === 'SW' ? 'Kundi' : 'Category'}</th>}
+                      {invColCtrl.isVisible('cost') && <th className="p-3.5 text-right">{language === 'SW' ? 'Gharama ya Ununuzi' : 'Cost (TZS)'}</th>}
+                      {invColCtrl.isVisible('selling') && <th className="p-3.5 text-right">{language === 'SW' ? 'Bei ya Kuuzia' : 'Selling Price'}</th>}
+                      {invColCtrl.isVisible('stock') && <th className="p-3.5 text-right pr-4">{language === 'SW' ? 'Kiasi Kilichopo' : 'Active Stock'}</th>}
+                      {invColCtrl.isVisible('actions') && <th className="p-3.5 text-center">{language === 'SW' ? 'Kitendo cha Kufuta/Kuhariri' : 'Control Actions'}</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-850">
@@ -1453,53 +1527,63 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                             </td>
 
                             {/* SKU Column */}
-                            <td className="p-3.5">
-                              <div className="font-mono text-[11px] text-slate-805 dark:text-slate-305">
-                                <span className="font-black bg-slate-50 dark:bg-slate-900 border dark:border-slate-800/80 rounded px-1.5 py-0.5 scale-95 select-all">
-                                  {p.sku}
-                                </span>
-                                {p.barcode && p.barcode !== p.sku && (
-                                  <span className="text-[9.5px] text-slate-450 block mt-1">
-                                    BC: {p.barcode}
+                            {invColCtrl.isVisible('sku') && (
+                              <td className="p-3.5">
+                                <div className="font-mono text-[11px] text-slate-805 dark:text-slate-305">
+                                  <span className="font-black bg-slate-50 dark:bg-slate-900 border dark:border-slate-800/80 rounded px-1.5 py-0.5 scale-95 select-all">
+                                    {p.sku}
                                   </span>
-                                )}
-                              </div>
-                            </td>
+                                  {p.barcode && p.barcode !== p.sku && (
+                                    <span className="text-[9.5px] text-slate-450 block mt-1">
+                                      BC: {p.barcode}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                            )}
 
                             {/* Category Badge Column */}
-                            <td className="p-3.5 text-center">
-                              <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border dark:border-slate-800 font-extrabold text-[9.5px] rounded-full uppercase tracking-wide">
-                                {p.category}
-                              </span>
-                            </td>
+                            {invColCtrl.isVisible('category') && (
+                              <td className="p-3.5 text-center">
+                                <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border dark:border-slate-800 font-extrabold text-[9.5px] rounded-full uppercase tracking-wide">
+                                  {p.category}
+                                </span>
+                              </td>
+                            )}
 
                             {/* Cost Price Column */}
-                            <td className="p-3.5 text-right pr-5 font-mono text-slate-500">
-                              TZS {p.costPrice.toLocaleString()}
-                            </td>
+                            {invColCtrl.isVisible('cost') && (
+                              <td className="p-3.5 text-right pr-5 font-mono text-slate-500">
+                                TZS {p.costPrice.toLocaleString()}
+                              </td>
+                            )}
 
                             {/* Selling Price Column */}
-                            <td className="p-3.5 text-right pr-5 font-mono font-black text-indigo-600 dark:text-indigo-405 text-[12px]">
-                              TZS {p.sellingPrice.toLocaleString()}
-                            </td>
+                            {invColCtrl.isVisible('selling') && (
+                              <td className="p-3.5 text-right pr-5 font-mono font-black text-indigo-600 dark:text-indigo-405 text-[12px]">
+                                TZS {p.sellingPrice.toLocaleString()}
+                              </td>
+                            )}
 
                             {/* Quantity Level Indicator Column */}
-                            <td className="p-3.5 text-right pr-6">
-                              <div className="inline-flex flex-col items-end">
-                                <strong className={`font-mono text-[13px] font-black ${
-                                  isOut 
-                                    ? 'text-red-650' 
-                                    : isLow 
-                                      ? 'text-amber-600 animate-pulse' 
-                                      : 'text-slate-900 dark:text-white'
-                                }`}>
-                                  {bQty} {p.unit || 'pcs'}
-                                </strong>
-                                <span className="text-[9px] text-slate-450 block scale-95 mt-0.5 leading-none font-mono">
-                                  {language === 'SW' ? 'Kiwango chini' : 'Alert limit'}: {p.reorderLevel}
-                                </span>
-                              </div>
-                            </td>
+                            {invColCtrl.isVisible('stock') && (
+                              <td className="p-3.5 text-right pr-6">
+                                <div className="inline-flex flex-col items-end">
+                                  <strong className={`font-mono text-[13px] font-black ${
+                                    isOut 
+                                      ? 'text-red-650' 
+                                      : isLow 
+                                        ? 'text-amber-600 animate-pulse' 
+                                        : 'text-slate-900 dark:text-white'
+                                  }`}>
+                                    {bQty} {p.unit || 'pcs'}
+                                  </strong>
+                                  <span className="text-[9px] text-slate-450 block scale-95 mt-0.5 leading-none font-mono">
+                                    {language === 'SW' ? 'Kiwango chini' : 'Alert limit'}: {p.reorderLevel}
+                                  </span>
+                                </div>
+                              </td>
+                            )}
 
                             {/* Standardized Actions (Explicit Delete & Edit label button blocks) */}
                             <td className="p-3.5 font-bold">

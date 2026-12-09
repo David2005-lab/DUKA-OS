@@ -14,19 +14,24 @@ import nodemailer from 'nodemailer';
 dotenv.config();
 
 let mailTransporter: any = null;
+let cachedSmtpSignature = '';
 
 function getMailTransporter() {
-  if (!mailTransporter) {
-    const host = process.env.SMTP_HOST || 'smtp.gmail.com';
-    const port = parseInt(process.env.SMTP_PORT || '465');
-    const user = process.env.SMTP_USER;
-    const pass = process.env.SMTP_PASS;
+  const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+  const port = parseInt(process.env.SMTP_PORT || '465');
+  const user = (process.env.SMTP_USER || '').trim();
+  let pass = (process.env.SMTP_PASS || '').trim();
 
-    if (!user || !pass) {
-      console.warn('[SMTP WARNING] SMTP_USER or SMTP_PASS environment variables are missing! Email hub will run in simulated dispatch mode.');
-      return null;
-    }
+  if (host.toLowerCase().includes('gmail')) {
+    pass = pass.replace(/\s+/g, '');
+  }
 
+  if (!user || !pass) {
+    return null;
+  }
+
+  const sig = `${host}:${port}:${user}:${pass.length}`;
+  if (!mailTransporter || cachedSmtpSignature !== sig) {
     mailTransporter = nodemailer.createTransport({
       host,
       port,
@@ -36,6 +41,7 @@ function getMailTransporter() {
         pass
       }
     });
+    cachedSmtpSignature = sig;
   }
   return mailTransporter;
 }
@@ -68,9 +74,19 @@ async function startServer() {
     res.json({ status: 'ok', time: new Date().toISOString() });
   });
 
+  // API Endpoint: Email Gateway Configuration Check
+  app.get('/api/email-status', (req, res) => {
+    const configured = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+    res.json({
+      configured,
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: parseInt(process.env.SMTP_PORT || '465')
+    });
+  });
+
   // API Endpoint: Send email notification (real-time notification hub proxy)
   app.post('/api/send-email', async (req, res) => {
-    const { senderEmail, recipientEmail, subject, body, documentId, language } = req.body;
+    const { senderEmail, recipientEmail, subject, body, language } = req.body;
 
     if (!recipientEmail || !subject || !body) {
       return res.status(400).json({
@@ -81,62 +97,111 @@ async function startServer() {
 
     const transporter = getMailTransporter();
 
-    if (transporter) {
-      try {
-        const senderName = req.body.senderName || 'Smart ERP merchant';
-        await transporter.sendMail({
-          from: `"${senderName}" <${process.env.SMTP_USER}>`,
-          to: recipientEmail,
-          replyTo: senderEmail, // reply-to go directly to merchant email
-          subject: subject,
-          text: body,
-          html: `<div style="font-family: sans-serif; font-size: 14px; line-height: 1.6; color: #333333; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eeeeee; border-radius: 12px; background-color: #ffffff;">
-            <div style="text-align: center; border-bottom: 2px solid #6366f1; padding-bottom: 12px; margin-bottom: 20px;">
-              <h2 style="color: #4f46e5; margin: 0; text-transform: uppercase; font-size: 18px; letter-spacing: 0.5px;">SMART ERP SECURE INVOICING</h2>
-              <span style="font-size: 9px; font-family: monospace; color: #999; letter-spacing: 1px;">ELECTRONIC DOCUMENT DISPATCH NODE</span>
-            </div>
-            <p style="white-space: pre-wrap; margin-bottom: 24px;">${body}</p>
-            <div style="font-size: 11px; color: #999999; text-align: center; border-top: 1px solid #eeeeee; padding-top: 12px; margin-top: 24px;">
-              🛡️ Certified digitally. Replying will route directly to your merchant contact <strong>${senderEmail}</strong>.
-            </div>
-          </div>`
-        });
+    if (!transporter) {
+      return res.status(503).json({
+        success: false,
+        code: 'SMTP_NOT_CONFIGURED',
+        error:
+          language === 'SW'
+            ? 'SMTP ya seva haijasanidiwa (SMTP_USER na SMTP_PASS zinakosekana kwenye Secrets). Tumia "Open in Gmail" au weka SMTP_USER na Gmail App Password.'
+            : 'Server SMTP is not configured (missing SMTP_USER and SMTP_PASS secrets). Use "Open in Gmail" or configure SMTP credentials in Secrets.'
+      });
+    }
 
-        console.log(`[SMTP DISPATCH SUCCESS] E-mailed document to ${recipientEmail}`);
+    const escapeHtml = (str: string) =>
+      String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 
-        return res.json({
-          success: true,
-          messageId: `smtp-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          sentVia: senderEmail,
-          carrier: 'SMTP Gateway Server'
-        });
-      } catch (err: any) {
-        console.error('[SMTP DISPATCH ERROR] Failed SMTP transmission: ', err);
-        return res.status(500).json({
-          success: false,
-          error: language === 'SW' ? `Mchakato wa SMTP umeshindwa: ${err.message || err}` : `SMTP transmission failed: ${err.message || err}`
-        });
-      }
-    } else {
-      // Graceful fallback to simulated console print (simulation mode)
-      console.log(`===============================================`);
-      console.log(`[ERP EMAIL HUB DISPATCH] Notification Transmitted (SMTP SIMULATION)`);
-      console.log(`TIMESTAMP   : ${new Date().toISOString()}`);
-      console.log(`SENDER (FROM): ${senderEmail}`);
-      console.log(`RECIPIENT (TO): ${recipientEmail}`);
-      console.log(`SUBJECT     : ${subject}`);
-      console.log(`DOCUMENT ID : ${documentId || 'N/A'}`);
-      console.log(`--- MSG BODY ---`);
-      console.log(body);
-      console.log(`===============================================`);
+    try {
+      const senderName = req.body.senderName || 'Duka OS';
+      const safeBody = escapeHtml(body);
+      const safeSenderEmail = escapeHtml(senderEmail || process.env.SMTP_USER || '');
+      const rawAttachments = Array.isArray(req.body.attachments) ? req.body.attachments : [];
+      const mailAttachments = rawAttachments
+        .filter(
+          (att: any) =>
+            att &&
+            typeof att.filename === 'string' &&
+            typeof att.contentBase64 === 'string' &&
+            att.contentBase64.length > 0
+        )
+        .slice(0, 5)
+        .map((att: any) => ({
+          filename: String(att.filename).replace(/[\r\n"/\\]/g, '_'),
+          content: Buffer.from(att.contentBase64, 'base64'),
+          contentType: typeof att.mimeType === 'string' ? att.mimeType : 'application/pdf'
+        }));
+
+      await transporter.sendMail({
+        from: `"${String(senderName).replace(/"/g, '')}" <${process.env.SMTP_USER}>`,
+        to: recipientEmail,
+        replyTo: senderEmail || process.env.SMTP_USER,
+        subject: subject,
+        text: body,
+        attachments: mailAttachments,
+        html: `<div style="font-family: sans-serif; font-size: 14px; line-height: 1.6; color: #333333; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eeeeee; border-radius: 12px; background-color: #ffffff;">
+          <div style="text-align: center; border-bottom: 2px solid #6366f1; padding-bottom: 12px; margin-bottom: 20px;">
+            <h2 style="color: #4f46e5; margin: 0; text-transform: uppercase; font-size: 18px; letter-spacing: 0.5px;">DUKA OS SECURE INVOICING</h2>
+            <span style="font-size: 9px; font-family: monospace; color: #999; letter-spacing: 1px;">ELECTRONIC DOCUMENT DISPATCH NODE</span>
+          </div>
+          <p style="white-space: pre-wrap; margin-bottom: 24px;">${safeBody}</p>
+          <div style="font-size: 11px; color: #999999; text-align: center; border-top: 1px solid #eeeeee; padding-top: 12px; margin-top: 24px;">
+            Certified digitally. Replying will route directly to your merchant contact <strong>${safeSenderEmail}</strong>.
+          </div>
+        </div>`
+      });
+
+      console.log(`[SMTP DISPATCH SUCCESS] E-mailed document to ${recipientEmail}`);
 
       return res.json({
         success: true,
-        messageId: `simulated-${Date.now()}`,
+        messageId: `smtp-${Date.now()}`,
         timestamp: new Date().toISOString(),
-        sentVia: senderEmail,
-        carrier: 'Simulated Courier (Configure SMTP_USER & SMTP_PASS in settings/domain .env to activate actual transporter)'
+        sentVia: senderEmail || process.env.SMTP_USER,
+        carrier: 'SMTP Gateway Server'
+      });
+    } catch (err: any) {
+      mailTransporter = null;
+      cachedSmtpSignature = '';
+      const rawMsg = String(err?.message || err || '');
+      const isAppPasswordError =
+        rawMsg.includes('534') ||
+        rawMsg.includes('5.7.9') ||
+        rawMsg.toLowerCase().includes('application-specific password');
+      const isInvalidLogin = rawMsg.includes('535') || rawMsg.toLowerCase().includes('invalid login');
+
+      if (isAppPasswordError) {
+        console.warn('[SMTP AUTH NOTICE] Gmail requires a 16-character App Password in SMTP_PASS (534-5.7.9).');
+        return res.status(401).json({
+          success: false,
+          code: 'GMAIL_APP_PASSWORD_REQUIRED',
+          error:
+            language === 'SW'
+              ? 'Gmail imekataa password ya kawaida (534-5.7.9). Tafadhali weka Google App Password ya herufi 16 kwenye SMTP_PASS (myaccount.google.com/apppasswords) baada ya kuwasha 2-Step Verification, au tumia kitufe cha "Gmail" hapo pembeni.'
+              : 'Gmail rejected regular login password (534-5.7.9). Please set a 16-character Google App Password in SMTP_PASS (myaccount.google.com/apppasswords with 2-Step Verification enabled), or use the "Gmail" button beside Send Email.'
+        });
+      }
+
+      if (isInvalidLogin) {
+        console.warn('[SMTP AUTH NOTICE] Invalid SMTP_USER or SMTP_PASS credentials.');
+        return res.status(401).json({
+          success: false,
+          code: 'SMTP_INVALID_CREDENTIALS',
+          error:
+            language === 'SW'
+              ? 'SMTP_USER au SMTP_PASS si sahihi. Hakikisha barua pepe na Gmail App Password ya herufi 16 zimeandikwa sawa kwenye Secrets.'
+              : 'Invalid SMTP_USER or SMTP_PASS. Verify your email and 16-character Gmail App Password in Secrets.'
+        });
+      }
+
+      console.warn('[SMTP DISPATCH ERROR]', rawMsg);
+      return res.status(500).json({
+        success: false,
+        error: language === 'SW' ? `Mchakato wa SMTP umeshindwa: ${rawMsg}` : `SMTP transmission failed: ${rawMsg}`
       });
     }
   });

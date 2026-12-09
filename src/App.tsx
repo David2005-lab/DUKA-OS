@@ -77,8 +77,51 @@ import {
   ShieldCheck,
   Search,
   Download,
-  KeyRound
+  KeyRound,
+  Cloud,
+  CloudOff,
+  LogIn,
+  LogOut,
+  RotateCcw,
+  Mail,
+  X,
+  UserPlus,
+  Trash2,
+  Copy,
+  Send
 } from 'lucide-react';
+import { User } from 'firebase/auth';
+import {
+  subscribeToCloudAuth,
+  signInWithGoogleEmail,
+  signOutCloudEmail,
+  syncWorkspaceToCloud,
+  restoreWorkspaceFromCloud,
+  inspectCloudBackup,
+  hasLocalWorkspaceData,
+  hasPendingCloudSync,
+  markPendingCloudSync,
+  getLastCloudSyncMeta,
+  getLastRestoredUid,
+  verifyLicenseWithCloud,
+  subscribeToLiveLicenseStatus,
+  isCurrentlyApplyingRemoteShopSync,
+  getJoinedShopMeta,
+  leaveJoinedShop,
+  createOrEnableOwnerShopWorkspace,
+  inviteStaffToShop,
+  fetchShopDirectory,
+  removeShopMemberOrInvite,
+  findPendingInvitesForEmail,
+  joinShopWorkspace,
+  pushShopWorkspaceModules,
+  subscribeToShopLiveSync,
+  SharedShopMeta,
+  ShopInviteRecord,
+  ShopMemberRecord,
+  ShopRole,
+  CloudUserAccountSummary
+} from './utils/firebaseSync';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -91,6 +134,269 @@ export default function App() {
   });
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isRestoringCloud, setIsRestoringCloud] = useState(false);
+  const [syncToast, setSyncToast] = useState<string | null>(null);
+  const [syncErrorToast, setSyncErrorToast] = useState<string | null>(null);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudAuthReady, setCloudAuthReady] = useState(false);
+  const [showCloudModal, setShowCloudModal] = useState(false);
+  const [cloudSyncMeta, setCloudSyncMeta] = useState(() => getLastCloudSyncMeta());
+  const [pendingCloudRecovery, setPendingCloudRecovery] = useState<CloudUserAccountSummary | null>(null);
+  const [joinedShop, setJoinedShop] = useState<SharedShopMeta | null>(() => getJoinedShopMeta());
+  const [shopMembers, setShopMembers] = useState<ShopMemberRecord[]>([]);
+  const [shopInvites, setShopInvites] = useState<ShopInviteRecord[]>([]);
+  const [pendingShopInvites, setPendingShopInvites] = useState<ShopInviteRecord[]>([]);
+  const [shopSyncBusy, setShopSyncBusy] = useState(false);
+  const [staffInviteEmail, setStaffInviteEmail] = useState('');
+  const [staffInviteRole, setStaffInviteRole] = useState<Exclude<ShopRole, 'Owner'>>('Cashier');
+  const [joinShopIdInput, setJoinShopIdInput] = useState('');
+  const [joinInviteIdInput, setJoinInviteIdInput] = useState('');
+  const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
+
+  const showTimedSyncToast = (msg: string) => {
+    setSyncErrorToast(null);
+    setSyncToast(msg);
+    setTimeout(() => setSyncToast(null), 5000);
+  };
+
+  const runCloudSync = async (targetUser: User | null, silent = false) => {
+    if (!targetUser) {
+      if (!silent) {
+        setShowCloudModal(true);
+      }
+      return;
+    }
+    if (!navigator.onLine) {
+      markPendingCloudSync();
+      setCloudSyncMeta(getLastCloudSyncMeta());
+      if (!silent) {
+        setSyncErrorToast('Device is offline. Changes are safely saved locally and will auto-backup as soon as you reconnect.');
+        setTimeout(() => setSyncErrorToast(null), 5000);
+      }
+      return;
+    }
+    setIsSyncing(true);
+    try {
+      const res = await syncWorkspaceToCloud(targetUser);
+      if (joinedShop?.shopId) {
+        await pushShopWorkspaceModules(targetUser, joinedShop.shopId);
+      }
+      setCloudSyncMeta(getLastCloudSyncMeta());
+      if (!silent) {
+        showTimedSyncToast(`Cloud backup synced to ${res.email} (${res.recordsCount} records backed up).`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Cloud backup failed. Data remains safely stored offline.';
+      if (!silent) {
+        setSyncErrorToast(msg.startsWith('{') ? 'Cloud permission or connection error while syncing.' : msg);
+        setTimeout(() => setSyncErrorToast(null), 6000);
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  // Keep joinedShop synced with custom events from BackupHub
+  useEffect(() => {
+    const syncShopMeta = () => setJoinedShop(getJoinedShopMeta());
+    window.addEventListener('shop-sync-meta', syncShopMeta);
+    return () => window.removeEventListener('shop-sync-meta', syncShopMeta);
+  }, []);
+
+  // Subscribe to Firebase Auth & check for cross-device cloud recovery & staff shop invites upon email sign-in
+  useEffect(() => {
+    const unsub = subscribeToCloudAuth(async user => {
+      setCloudUser(user);
+      setCloudAuthReady(true);
+      setCloudSyncMeta(getLastCloudSyncMeta());
+
+      if (user && navigator.onLine) {
+        try {
+          if (!getJoinedShopMeta()) {
+            const foundInvites = await findPendingInvitesForEmail(user);
+            setPendingShopInvites(foundInvites);
+            if (foundInvites.length > 0) {
+              showTimedSyncToast(
+                `Team invite available: Join "${foundInvites[0].shopName}" in Cloud Backup.`
+              );
+            }
+          }
+
+          const cloudSummary = await inspectCloudBackup(user);
+          if (cloudSummary) {
+            const alreadyRestoredThisDevice = getLastRestoredUid() === user.uid;
+            if (!hasLocalWorkspaceData()) {
+              // Brand-new or wiped device: recover automatically!
+              setIsRestoringCloud(true);
+              const restored = await restoreWorkspaceFromCloud(user);
+              setIsRestoringCloud(false);
+              setCloudSyncMeta(getLastCloudSyncMeta());
+              if (restored.restored) {
+                showTimedSyncToast(
+                  `Recovered "${restored.shopName}" (${restored.counts.products} products, ${restored.counts.invoices} invoices) from ${user.email}.`
+                );
+              }
+            } else if (!alreadyRestoredThisDevice) {
+              // Existing local data + existing cloud backup on another device: let user choose cleanly
+              setPendingCloudRecovery(cloudSummary);
+              setShowCloudModal(true);
+            } else if (hasPendingCloudSync()) {
+              await runCloudSync(user, true);
+            }
+          } else {
+            // First time this email connects: immediately create initial cloud backup
+            await runCloudSync(user, true);
+          }
+        } catch {
+          // Non-fatal offline or transient error; local storage stays intact
+        }
+      } else if (!user) {
+        setPendingShopInvites([]);
+        setShopMembers([]);
+        setShopInvites([]);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Real-time multi-device shop synchronization listener when connected to a shared shop
+  useEffect(() => {
+    if (!cloudUser || !joinedShop?.shopId || !isOnline) return;
+
+    let cancelled = false;
+    void fetchShopDirectory(joinedShop.shopId)
+      .then(dir => {
+        if (!cancelled) {
+          setShopMembers(dir.members);
+          setShopInvites(dir.invites.filter(inv => inv.active));
+        }
+      })
+      .catch(() => {
+        // ignore directory error
+      });
+
+    const unsub = subscribeToShopLiveSync(cloudUser, joinedShop.shopId, {
+      onRemoteSyncApplied: (actorName, count) => {
+        showTimedSyncToast(`Live shop sync: updated ${count} module(s) from ${actorName}.`);
+      },
+      onMembersChanged: members => {
+        setShopMembers(members);
+      },
+      onAccessRevoked: () => {
+        setJoinedShop(null);
+        setShopMembers([]);
+        setShopInvites([]);
+        setSyncErrorToast('Access to the shared multi-device shop was removed by the shop owner.');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [cloudUser, joinedShop?.shopId, isOnline]);
+
+  // Network online/offline tracking + automatic cloud reconciliation on reconnect
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (cloudUser && (hasPendingCloudSync() || !getLastCloudSyncMeta().lastSyncedAt || joinedShop?.shopId)) {
+        void runCloudSync(cloudUser, false);
+      }
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setCloudSyncMeta(getLastCloudSyncMeta());
+    };
+    const handleSyncMetaEvent = () => setCloudSyncMeta(getLastCloudSyncMeta());
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('cloud-sync-status', handleSyncMetaEvent);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('cloud-sync-status', handleSyncMetaEvent);
+    };
+  }, [cloudUser, joinedShop?.shopId]);
+
+  // Debounced auto-backup & multi-device push whenever local data or license changes
+  useEffect(() => {
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleAutoBackup = () => {
+      if (isCurrentlyApplyingRemoteShopSync()) {
+        return;
+      }
+      markPendingCloudSync();
+      setCloudSyncMeta(getLastCloudSyncMeta());
+      if (debounceTimer) clearTimeout(debounceTimer);
+      if (cloudUser && navigator.onLine) {
+        debounceTimer = setTimeout(() => {
+          void runCloudSync(cloudUser, true);
+          if (joinedShop?.shopId) {
+            void pushShopWorkspaceModules(cloudUser, joinedShop.shopId).catch(() => {
+              // Offline-safe
+            });
+          }
+        }, 2500);
+      }
+    };
+
+    window.addEventListener('db-update', scheduleAutoBackup);
+    window.addEventListener('license-updated', scheduleAutoBackup);
+    return () => {
+      window.removeEventListener('db-update', scheduleAutoBackup);
+      window.removeEventListener('license-updated', scheduleAutoBackup);
+      if (debounceTimer) clearTimeout(debounceTimer);
+    };
+  }, [cloudUser, joinedShop?.shopId]);
+
+  const handleManualSync = async () => {
+    if (!cloudUser) {
+      setShowCloudModal(true);
+      return;
+    }
+    await runCloudSync(cloudUser, false);
+  };
+
+  const handleCloudGoogleSignIn = async () => {
+    setSyncErrorToast(null);
+    try {
+      const signedUser = await signInWithGoogleEmail();
+      setCloudUser(signedUser);
+      showTimedSyncToast(`Signed in with ${signedUser.email} for automatic cloud backup.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to sign in with Google email.';
+      setSyncErrorToast(msg);
+      setTimeout(() => setSyncErrorToast(null), 5000);
+    }
+  };
+
+  const handleCloudRestoreNow = async () => {
+    if (!cloudUser) return;
+    setIsRestoringCloud(true);
+    try {
+      const res = await restoreWorkspaceFromCloud(cloudUser);
+      setPendingCloudRecovery(null);
+      setShowCloudModal(false);
+      setCloudSyncMeta(getLastCloudSyncMeta());
+      if (res.restored) {
+        showTimedSyncToast(
+          `Restored "${res.shopName}" (${res.counts.products} products, ${res.counts.invoices} invoices) from ${cloudUser.email}.`
+        );
+      } else {
+        setSyncErrorToast('No prior cloud backup was found for this email yet. Click Backup Now to save current data.');
+        setTimeout(() => setSyncErrorToast(null), 5000);
+      }
+    } catch (err) {
+      setSyncErrorToast(err instanceof Error ? err.message : 'Failed to restore backup from cloud.');
+      setTimeout(() => setSyncErrorToast(null), 5000);
+    } finally {
+      setIsRestoringCloud(false);
+    }
+  };
 
   // Subscription Package & License Key state
   const [activeLicense, setActiveLicense] = useState<LicenseInfo>(() => getActiveLicense());
@@ -145,6 +451,42 @@ export default function App() {
       window.removeEventListener('open-subscription-upgrade', handleOpenUpgrade);
     };
   }, []);
+
+  // Live Cloud License Lock & real-time revocation enforcement when online
+  useEffect(() => {
+    if (!isOnline || !activeLicense?.key) return;
+    let active = true;
+    void verifyLicenseWithCloud(activeLicense.key)
+      .then(res => {
+        if (!active) return;
+        if (res.changed || res.revoked) {
+          setActiveLicense(getActiveLicense());
+          if (res.revoked) {
+            setSubscriptionModalOpen(true);
+            setSyncErrorToast('Your terminal license key was revoked online. Please enter an active key.');
+          }
+        }
+      })
+      .catch(() => {
+        // Offline-safe
+      });
+
+    const unsub = subscribeToLiveLicenseStatus(activeLicense.key, revoked => {
+      if (!active) return;
+      setActiveLicense(getActiveLicense());
+      if (revoked) {
+        setSubscriptionModalOpen(true);
+        setSyncErrorToast('Administrator revoked this subscription license online.');
+      } else {
+        showTimedSyncToast('Your subscription license status was updated from the cloud.');
+      }
+    });
+
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [activeLicense.key, isOnline]);
 
   // Automatically fallback to dashboard if current activeTab is not allowed on newly switched package tier
   useEffect(() => {
@@ -652,6 +994,44 @@ export default function App() {
                   <Download className="h-3.5 w-3.5 text-blue-600" />
                   <span>Export</span>
                 </button>
+                {(() => {
+                  const todayStr = new Date().toISOString().split('T')[0];
+                  const todaySalesTx = transactions.filter((tx) => tx.type === 'Sale' && tx.date === todayStr);
+                  const todaySalesTotal = todaySalesTx.reduce((sum, tx) => sum + tx.amount, 0);
+                  const todayExpensesTotal = transactions
+                    .filter((tx) => tx.type === 'Expense' && tx.date === todayStr)
+                    .reduce((sum, tx) => sum + tx.amount, 0);
+                  const netToday = todaySalesTotal - todayExpensesTotal;
+                  const dailyText = [
+                    `*${profile?.name || 'Duka OS'} - DAILY BUSINESS REPORT*`,
+                    `Branch: ${activeBranchName}`,
+                    `Date: ${todayStr}`,
+                    '',
+                    `• Today Sales (${todaySalesTx.length} receipts): TZS ${todaySalesTotal.toLocaleString()}`,
+                    `• Today Expenses: TZS ${todayExpensesTotal.toLocaleString()}`,
+                    `• Net Daily Cashflow: TZS ${netToday.toLocaleString()}`,
+                    `• Pending Invoices (${totalPendingBills}): TZS ${pendingInvoicesTotal.toLocaleString()}`,
+                    `• Low-Stock SKUs: ${lowStockCount} / ${products.length}`,
+                  ].join('\n');
+
+                  const rawPhone = (profile?.whatsapp || profile?.phone || '').replace(/\D/g, '');
+                  const cleanPhone = rawPhone.startsWith('0') && rawPhone.length >= 9 ? `255${rawPhone.slice(1)}` : rawPhone;
+                  const phoneParam = cleanPhone ? `phone=${cleanPhone}&` : '';
+                  const dailyWhatsAppUrl = `https://api.whatsapp.com/send?${phoneParam}text=${encodeURIComponent(dailyText)}`;
+
+                  return (
+                    <a
+                      href={dailyWhatsAppUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                      title="Share today's revenue, expenses, receivables, and stock summary on WhatsApp"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>Daily WhatsApp</span>
+                    </a>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() => setShowUserSettingsMenu(!showUserSettingsMenu)}
@@ -1987,6 +2367,62 @@ export default function App() {
                 <span>{currentUser.role}</span>
               </div>
 
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-semibold bg-white">
+                <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                <span className={isOnline ? 'text-emerald-700' : 'text-amber-700'}>
+                  {isOnline ? 'Online' : 'Offline'}
+                </span>
+                {cloudSyncMeta.hasPending && (
+                  <span
+                    className="hidden xl:inline text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200"
+                    title="Saved locally on device — pending cloud sync"
+                  >
+                    Pending
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleManualSync()}
+                  disabled={!isOnline || isSyncing}
+                  className={`ml-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                    !isOnline ? 'opacity-40 cursor-not-allowed' : ''
+                  }`}
+                  title={
+                    cloudUser
+                      ? `Sync local changes to ${cloudUser.email}`
+                      : 'Sign in with Email to sync cloud backup'
+                  }
+                >
+                  <RefreshCw className={`h-3 w-3 ${isSyncing ? 'animate-spin text-blue-600' : ''}`} />
+                  <span>{isSyncing ? 'Syncing...' : 'Sync Now'}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowCloudModal(true)}
+                className={`px-2.5 py-1 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  cloudUser
+                    ? 'bg-blue-50/80 hover:bg-blue-100/80 border-blue-200 text-blue-800'
+                    : 'bg-slate-900 hover:bg-slate-800 border-slate-900 text-white'
+                }`}
+                title={
+                  cloudUser
+                    ? `Cloud Backup active: ${cloudUser.email}`
+                    : 'Sign in with Email for automatic backup, team sync & lost-device recovery'
+                }
+              >
+                {cloudUser ? <Cloud className="h-3.5 w-3.5 text-blue-600" /> : <Mail className="h-3.5 w-3.5" />}
+                <span className="hidden md:inline max-w-[130px] truncate">
+                  {cloudUser ? cloudUser.email : 'Email Backup'}
+                </span>
+                {joinedShop && (
+                  <span className="px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-200">
+                    {Math.max(1, shopMembers.length)} live
+                  </span>
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={() => setCommandPaletteOpen(true)}
@@ -2041,7 +2477,37 @@ export default function App() {
             </div>
           </header>
 
-          {/* Subscription Expiry Reminder & 1-Click WhatsApp Auto-Renew Banner */}
+          {syncToast && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between animate-fade-in shadow-2xs">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                <span>{syncToast}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSyncToast(null)}
+                className="text-emerald-700 hover:text-emerald-950 font-bold"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          {syncErrorToast && (
+            <div className="bg-amber-50 border border-amber-200 text-amber-950 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between animate-fade-in shadow-2xs">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                <span>{syncErrorToast}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSyncErrorToast(null)}
+                className="text-amber-700 hover:text-amber-950 font-bold"
+              >
+                ✕
+              </button>
+            </div>
+          )}
           {(() => {
             const daysLeft = getLicenseDaysRemaining(activeLicense);
             const shouldWarn =
@@ -2210,6 +2676,470 @@ export default function App() {
         lockedFeatureName={lockedFeaturePrompt?.name || null}
         requiredTier={lockedFeaturePrompt?.tier || null}
       />
+
+      {/* Cloud Email Backup, Auto-Sync & Multi-Device Team Sync Modal */}
+      {showCloudModal && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[9999] flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-blue-600/20 border border-blue-400/30 flex items-center justify-center">
+                  {cloudUser ? <Cloud className="h-5 w-5 text-blue-400" /> : <CloudOff className="h-5 w-5 text-amber-400" />}
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm">Cloud Email Backup &amp; Multi-Device Team Sync</h3>
+                  <p className="text-[11px] text-slate-300">
+                    Offline-first storage + real-time multi-staff shop sync
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCloudModal(false);
+                  setPendingCloudRecovery(null);
+                }}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-600">Device Storage Status</span>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                    Offline Safe (Power-Off Persistent)
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  All sales, inventory, and invoices stay saved permanently on this device even when offline or powered off.
+                </p>
+              </div>
+
+              {!cloudAuthReady ? (
+                <div className="py-6 text-center text-slate-500">Checking cloud session...</div>
+              ) : cloudUser ? (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 block">
+                          Signed In Backup Email
+                        </span>
+                        <strong className="text-sm text-slate-900 break-all">{cloudUser.email}</strong>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          cloudSyncMeta.hasPending
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}
+                      >
+                        {cloudSyncMeta.hasPending ? 'Pending Sync' : 'Cloud Synced'}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-slate-600 flex items-center justify-between border-t border-blue-200/60 pt-2">
+                      <span>Last Cloud Backup:</span>
+                      <span className="font-mono font-semibold text-slate-900">
+                        {cloudSyncMeta.lastSyncedAt
+                          ? new Date(cloudSyncMeta.lastSyncedAt).toLocaleString()
+                          : 'Not synced yet'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {pendingCloudRecovery && (
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
+                      <div className="font-bold text-amber-950 flex items-center gap-1.5">
+                        <RotateCcw className="h-4 w-4 text-amber-700" />
+                        <span>Cloud Backup Found for {cloudUser.email}</span>
+                      </div>
+                      <p className="text-[11px] text-amber-900 leading-relaxed">
+                        Shop: <strong>{pendingCloudRecovery.shopName}</strong> ({pendingCloudRecovery.productsCount}{' '}
+                        products, {pendingCloudRecovery.invoicesCount} invoices). Recover your previous device data or keep
+                        current device records?
+                      </p>
+                      <div className="flex gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => void handleCloudRestoreNow()}
+                          disabled={isRestoringCloud || !isOnline}
+                          className="flex-1 py-2 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          {isRestoringCloud ? 'Restoring...' : 'Restore My Cloud Data'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingCloudRecovery(null)}
+                          className="py-2 px-3 rounded-lg bg-white hover:bg-slate-100 border border-amber-300 text-amber-900 font-semibold text-xs cursor-pointer"
+                        >
+                          Keep Current
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => void runCloudSync(cloudUser, false)}
+                      disabled={isSyncing || !isOnline}
+                      className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                      <span>{isSyncing ? 'Backing Up...' : 'Backup to Cloud Now'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCloudRestoreNow()}
+                      disabled={isRestoringCloud || !isOnline}
+                      className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <RotateCcw className={`h-3.5 w-3.5 ${isRestoringCloud ? 'animate-spin' : ''}`} />
+                      <span>{isRestoringCloud ? 'Restoring...' : 'Recover Data via Email'}</span>
+                    </button>
+                  </div>
+
+                  {/* MULTI-DEVICE LIVE SHOP SYNC (WAFANYAKAZI WENGI) */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Users className="h-4 w-4 text-indigo-600 shrink-0" />
+                        <div>
+                          <span className="font-bold text-xs text-slate-900 block">
+                            Multi-Device Team Sync (Live Shop)
+                          </span>
+                          <span className="text-[10px] text-slate-500">
+                            Connect multiple cashiers &amp; phones to the same shop inventory &amp; sales in real time
+                          </span>
+                        </div>
+                      </div>
+                      {joinedShop && (
+                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[10px] whitespace-nowrap">
+                          {joinedShop.role} • {Math.max(1, shopMembers.length)} Live
+                        </span>
+                      )}
+                    </div>
+
+                    {!joinedShop ? (
+                      <div className="space-y-3">
+                        {pendingShopInvites.length > 0 && (
+                          <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 space-y-2">
+                            <span className="font-bold text-[11px] text-emerald-900 block">
+                              Pending Team Invite(s) for {cloudUser.email}:
+                            </span>
+                            {pendingShopInvites.map(inv => (
+                              <div
+                                key={inv.id}
+                                className="flex items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200"
+                              >
+                                <div>
+                                  <strong className="text-slate-900 block">{inv.shopName}</strong>
+                                  <span className="text-[10px] text-slate-500">Role: {inv.role}</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={shopSyncBusy || !isOnline}
+                                  onClick={async () => {
+                                    setShopSyncBusy(true);
+                                    try {
+                                      const meta = await joinShopWorkspace(cloudUser, inv.shopId, inv.id);
+                                      setJoinedShop(meta);
+                                      setPendingShopInvites([]);
+                                      showTimedSyncToast(`Joined shared shop "${meta.shopName}" as ${meta.role}.`);
+                                    } catch (err) {
+                                      setSyncErrorToast(err instanceof Error ? err.message : 'Unable to join shop.');
+                                    } finally {
+                                      setShopSyncBusy(false);
+                                    }
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                                >
+                                  Accept &amp; Join
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={shopSyncBusy || !isOnline}
+                          onClick={async () => {
+                            setShopSyncBusy(true);
+                            try {
+                              const meta = await createOrEnableOwnerShopWorkspace(cloudUser);
+                              setJoinedShop(meta);
+                              const dir = await fetchShopDirectory(meta.shopId);
+                              setShopMembers(dir.members);
+                              setShopInvites(dir.invites.filter(i => i.active));
+                              showTimedSyncToast(`Live Multi-Device Sync enabled for "${meta.shopName}".`);
+                            } catch (err) {
+                              setSyncErrorToast(err instanceof Error ? err.message : 'Failed to enable team sync.');
+                            } finally {
+                              setShopSyncBusy(false);
+                            }
+                          }}
+                          className="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          {shopSyncBusy ? 'Enabling Shop Sync...' : 'Enable Multi-Device Sync as Shop Owner'}
+                        </button>
+
+                        <div className="pt-2 border-t border-slate-200 space-y-2">
+                          <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                            Or Join Existing Shop Using Owner Invite Code
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              value={joinShopIdInput}
+                              onChange={e => setJoinShopIdInput(e.target.value)}
+                              placeholder="Shop ID (shop-...)"
+                              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 font-mono text-[11px]"
+                            />
+                            <input
+                              type="text"
+                              value={joinInviteIdInput}
+                              onChange={e => setJoinInviteIdInput(e.target.value)}
+                              placeholder="Invite Code (inv-...)"
+                              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 font-mono text-[11px]"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            disabled={shopSyncBusy || !isOnline || !joinShopIdInput.trim() || !joinInviteIdInput.trim()}
+                            onClick={async () => {
+                              setShopSyncBusy(true);
+                              try {
+                                const meta = await joinShopWorkspace(cloudUser, joinShopIdInput, joinInviteIdInput);
+                                setJoinedShop(meta);
+                                setJoinShopIdInput('');
+                                setJoinInviteIdInput('');
+                                showTimedSyncToast(`Connected to "${meta.shopName}" (${meta.role}).`);
+                              } catch (err) {
+                                setSyncErrorToast(err instanceof Error ? err.message : 'Failed to join shop.');
+                              } finally {
+                                setShopSyncBusy(false);
+                              }
+                            }}
+                            className="w-full py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] cursor-pointer disabled:opacity-50"
+                          >
+                            Join Shop Workspace
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="bg-white p-2.5 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
+                          <div>
+                            <strong className="text-slate-900 block">{joinedShop.shopName}</strong>
+                            <span className="font-mono text-[10px] text-slate-500">Shop ID: {joinedShop.shopId}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(joinedShop.shopId);
+                              setCopiedInviteId('shopId');
+                              setTimeout(() => setCopiedInviteId(null), 1500);
+                            }}
+                            className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px] flex items-center gap-1 cursor-pointer"
+                          >
+                            <Copy className="h-3 w-3" />
+                            <span>{copiedInviteId === 'shopId' ? 'Copied' : 'Copy ID'}</span>
+                          </button>
+                        </div>
+
+                        {joinedShop.role === 'Owner' && (
+                          <div className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200">
+                            <span className="font-bold text-[11px] text-slate-800 flex items-center gap-1.5">
+                              <UserPlus className="h-3.5 w-3.5 text-indigo-600" />
+                              <span>Invite Staff Device (Google Email)</span>
+                            </span>
+                            <div className="flex flex-col sm:flex-row gap-1.5">
+                              <input
+                                type="email"
+                                value={staffInviteEmail}
+                                onChange={e => setStaffInviteEmail(e.target.value)}
+                                placeholder="cashier@gmail.com"
+                                className="flex-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px]"
+                              />
+                              <select
+                                value={staffInviteRole}
+                                onChange={e => setStaffInviteRole(e.target.value as Exclude<ShopRole, 'Owner'>)}
+                                className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-semibold"
+                              >
+                                <option value="Cashier">Cashier</option>
+                                <option value="Manager">Manager</option>
+                                <option value="Inventory Clerk">Inventory Clerk</option>
+                              </select>
+                              <button
+                                type="button"
+                                disabled={shopSyncBusy || !isOnline || !staffInviteEmail.trim()}
+                                onClick={async () => {
+                                  setShopSyncBusy(true);
+                                  try {
+                                    const inv = await inviteStaffToShop(
+                                      cloudUser,
+                                      joinedShop.shopId,
+                                      joinedShop.shopName,
+                                      staffInviteEmail,
+                                      staffInviteRole
+                                    );
+                                    setShopInvites(prev => [inv, ...prev]);
+                                    setStaffInviteEmail('');
+                                    showTimedSyncToast(`Staff invite created for ${inv.invitedEmail} (${inv.role}).`);
+                                  } catch (err) {
+                                    setSyncErrorToast(err instanceof Error ? err.message : 'Unable to send invite.');
+                                  } finally {
+                                    setShopSyncBusy(false);
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                              >
+                                Invite
+                              </button>
+                            </div>
+
+                            {shopInvites.length > 0 && (
+                              <div className="space-y-1.5 pt-1">
+                                <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                                  Active Staff Invites ({shopInvites.length})
+                                </span>
+                                {shopInvites.map(inv => (
+                                  <div
+                                    key={inv.id}
+                                    className="flex items-center justify-between gap-2 text-[10px] bg-slate-50 px-2 py-1.5 rounded border border-slate-200"
+                                  >
+                                    <div className="min-w-0">
+                                      <strong className="text-slate-800 block truncate">
+                                        {inv.invitedEmail} ({inv.role})
+                                      </strong>
+                                      <span className="font-mono text-slate-500">Code: {inv.id}</span>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          navigator.clipboard.writeText(
+                                            `Shop ID: ${inv.shopId}\nInvite Code: ${inv.id}`
+                                          );
+                                          setCopiedInviteId(inv.id);
+                                          setTimeout(() => setCopiedInviteId(null), 1500);
+                                        }}
+                                        className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-semibold cursor-pointer"
+                                      >
+                                        {copiedInviteId === inv.id ? 'Copied' : 'Copy'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          await removeShopMemberOrInvite(joinedShop.shopId, { inviteId: inv.id });
+                                          setShopInvites(prev => prev.filter(x => x.id !== inv.id));
+                                        }}
+                                        className="p-1 text-rose-600 hover:text-rose-800 cursor-pointer"
+                                        title="Deactivate Invite"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {shopMembers.length > 0 && (
+                          <div className="space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                              Connected Shop Devices ({shopMembers.length})
+                            </span>
+                            <div className="max-h-28 overflow-y-auto space-y-1">
+                              {shopMembers.map(mem => (
+                                <div
+                                  key={mem.uid}
+                                  className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-[10px]"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-bold text-slate-800 truncate block">
+                                      {mem.displayName} ({mem.role})
+                                    </span>
+                                    <span className="text-slate-500 truncate block">
+                                      {mem.email} • {mem.deviceLabel}
+                                    </span>
+                                  </div>
+                                  {joinedShop.role === 'Owner' && mem.uid !== cloudUser.uid && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await removeShopMemberOrInvite(joinedShop.shopId, { memberUid: mem.uid });
+                                        setShopMembers(prev => prev.filter(m => m.uid !== mem.uid));
+                                      }}
+                                      className="p-1 text-rose-600 hover:text-rose-800 cursor-pointer"
+                                      title="Remove Staff Device"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            leaveJoinedShop();
+                            setJoinedShop(null);
+                            setShopMembers([]);
+                            setShopInvites([]);
+                          }}
+                          className="w-full py-1.5 px-3 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-rose-700 font-semibold text-[11px] cursor-pointer"
+                        >
+                          Disconnect This Device From Live Shop Sync
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void signOutCloudEmail();
+                      setPendingCloudRecovery(null);
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign Out Cloud Email</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 text-[11px] text-slate-700 leading-relaxed">
+                    Sign in with your Google Email to automatically back up your business whenever online—and instantly
+                    recover all lost products, invoices, and customer records if your phone or computer is lost.
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCloudGoogleSignIn()}
+                    className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                  >
+                    <LogIn className="h-4 w-4 text-emerald-400" />
+                    <span>Sign In with Google Email</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

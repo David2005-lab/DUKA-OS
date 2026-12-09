@@ -29,6 +29,7 @@ import { db } from '../db';
 import { translations } from '../translations';
 import { printElement, printCanvasToPDF, debugPrintableCanvas } from '../utils/print';
 import { openQRGenerator, buildInvoiceQrPayload } from '../utils/qrUtils';
+import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 
 interface InvoicingProps {
   language: 'EN' | 'SW';
@@ -45,6 +46,14 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const invBuilderCols: TableColumnDef[] = [
+    { id: 'item', label: 'Item', pinned: true },
+    { id: 'qty', label: 'Quantity', defaultVisibleMobile: true },
+    { id: 'unitPrice', label: 'Unit Price', defaultVisibleMobile: false },
+    { id: 'discount', label: 'Discount', defaultVisibleMobile: false },
+    { id: 'total', label: 'Total', defaultVisibleMobile: true }
+  ];
+  const invBuilderColCtrl = useColumnVisibility('invoicing_builder', invBuilderCols);
 
   // WhatsApp states
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
@@ -242,6 +251,65 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
     if (fresh) setSelectedInvoice(fresh);
   };
 
+  const normalizeWhatsAppPhone = (raw?: string): string => {
+    const digits = (raw || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('0') && digits.length >= 9) {
+      return `255${digits.slice(1)}`;
+    }
+    return digits;
+  };
+
+  const isUnpaidInvoice = (inv: Invoice): boolean => {
+    const remaining = Math.max(0, (inv.grandTotal || 0) - (inv.amountPaid || 0));
+    return (
+      remaining > 0 &&
+      inv.status !== 'Paid' &&
+      inv.status !== 'Cancelled' &&
+      inv.status !== 'Refunded'
+    );
+  };
+
+  const buildDebtReminderUrl = (inv: Invoice): string => {
+    const bizName = db.getProfile()?.name || 'Duka OS';
+    const remaining = Math.max(0, (inv.grandTotal || 0) - (inv.amountPaid || 0));
+    const clientName = inv.customerDetails?.fullName || 'Mteja';
+    const cleanedPhone = normalizeWhatsAppPhone(inv.customerDetails?.phone);
+    const verifyLink = `${window.location.origin}/verify?type=invoice&ref=${encodeURIComponent(
+      inv.refNumber || inv.id
+    )}&amount=${inv.grandTotal}&date=${encodeURIComponent(inv.invoiceDate)}`;
+
+    const msg =
+      language === 'SW'
+        ? `*UKUMBUSHO WA MALIPO - ${bizName}*\n\nHabari ${clientName},\nTunakukumbusha kwa heshima kuhusu salio la ankara *${inv.invoiceNumber}* (${inv.status}).\n\n• Jumla ya Ankara: TZS ${inv.grandTotal.toLocaleString()}\n• Kiasi Kilicholipwa: TZS ${(inv.amountPaid || 0).toLocaleString()}\n• *Salio Linalodaiwa: TZS ${remaining.toLocaleString()}*\n• Tarehe ya Mwisho: ${inv.dueDate}\n\nHakiki ankara hapa: ${verifyLink}\nAsante kwa kuendelea kufanya biashara nasi!`
+        : `*PAYMENT REMINDER - ${bizName}*\n\nHello ${clientName},\nFriendly reminder regarding your outstanding balance for invoice *${inv.invoiceNumber}* (${inv.status}).\n\n• Invoice Total: TZS ${inv.grandTotal.toLocaleString()}\n• Paid to Date: TZS ${(inv.amountPaid || 0).toLocaleString()}\n• *Balance Due: TZS ${remaining.toLocaleString()}*\n• Due Date: ${inv.dueDate}\n\nVerify invoice: ${verifyLink}\nThank you for your business!`;
+
+    const phoneParam = cleanedPhone ? `phone=${cleanedPhone}&` : '';
+    return `https://api.whatsapp.com/send?${phoneParam}text=${encodeURIComponent(msg)}`;
+  };
+
+  const buildModalWhatsAppMessage = (inv: Invoice, format: 'pdf' | 'summary'): string => {
+    const targetQR = `${window.location.origin}/verify?type=invoice&ref=${encodeURIComponent(
+      inv.refNumber || inv.id
+    )}&amount=${inv.grandTotal}&date=${encodeURIComponent(inv.invoiceDate)}&client=${encodeURIComponent(
+      inv.customerDetails?.fullName || ''
+    )}`;
+
+    if (format === 'pdf') {
+      return language === 'SW'
+        ? `*ANKARA ILIYOTHIBITISHWA - ${inv.invoiceNumber}*\n\nHabari ${inv.customerDetails?.fullName || 'Mteja'},\nHapa kuna ankara yako thabiti iliyosajiliwa kielektroniki kwenye mfumo wetu wa biashara.\n\n*Kiasi:* TZS ${inv.grandTotal.toLocaleString()}\n*Tarehe ya Malipo:* ${inv.dueDate}\n\nPakua na uhakiki nyaraka yako ya PDF hapa chini:\n${targetQR}\n\nAsante kwa kufanya biashara nasi.`
+        : `*OFFICIAL REGISTERED INVOICE - ${inv.invoiceNumber}*\n\nHello ${inv.customerDetails?.fullName || 'Valued Client'},\nPlease find your secure digital invoice details listed below.\n\n*Total Due:* TZS ${inv.grandTotal.toLocaleString()}\n*Due Date:* ${inv.dueDate}\n\nVerify and download your PDF statement here:\n${targetQR}\n\nThank you for choosing us!`;
+    }
+
+    const completeItemsText = inv.items
+      .map((it) => `• ${it.productName || 'Item'} x${it.quantity} = TZS ${it.total.toLocaleString()}`)
+      .join('\n');
+
+    return language === 'SW'
+      ? `*MUHTASARI WA ANKARA - ${inv.invoiceNumber}*\n\nMteja: ${inv.customerDetails?.fullName || 'Mteja'}\nNamba ya Simu: ${inv.customerDetails?.phone || 'Hajajaza'}\n\n*MCHANGANUO WA BIDHAA:*\n${completeItemsText}\n\n*Jumla Kuu:* TZS ${inv.grandTotal.toLocaleString()}\n*Hali Malipo:* ${inv.status}\n\nAngalia PDF kielektroniki:\n${targetQR}`
+      : `*INVOICE SUMMARY - ${inv.invoiceNumber}*\n\nClient: ${inv.customerDetails?.fullName || 'Client'}\nPhone Contact: ${inv.customerDetails?.phone || 'N/A'}\n\n*ITEMS PURCHASED:*\n${completeItemsText}\n\n*Grand Total:* TZS ${inv.grandTotal.toLocaleString()}\n*Status:* ${inv.status}\n\nSecure PDF verification link:\n${targetQR}`;
+  };
+
   const getTemplateLayoutStyles = () => {
     // Return CSS presets matching chosen style before export
     switch (selectedTemplate) {
@@ -399,53 +467,71 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
               {/* Selected Items Builder Table */}
               {invoiceItems.length > 0 && (
-                <div className="border rounded-xl spill-hidden bg-slate-50/45 text-xs">
-                  <table className="w-full text-left">
-                    <thead className="bg-slate-100 font-bold border-b">
-                      <tr>
-                        <th className="p-2">Item</th>
-                        <th className="p-2 text-center">Quantity</th>
-                        <th className="p-2 text-right">Unit Price (TZS)</th>
-                        <th className="p-2 text-right">Discount (TZS)</th>
-                        <th className="p-2 text-right">Total (TZS)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y bg-white">
-                      {invoiceItems.map((item, idx) => (
-                        <tr key={item.product.id}>
-                          <td className="p-2 font-bold">{item.product.name}</td>
-                          <td className="p-2 text-center">
-                            <input
-                              type="number"
-                              value={item.qty}
-                              onChange={(e) => {
-                                const updated = [...invoiceItems];
-                                updated[idx].qty = Math.max(1, Number(e.target.value));
-                                setInvoiceItems(updated);
-                              }}
-                              className="w-16 border rounded text-center p-1"
-                            />
-                          </td>
-                          <td className="p-2 text-right font-mono">{item.product.sellingPrice.toLocaleString()}</td>
-                          <td className="p-2 text-right">
-                            <input
-                              type="number"
-                              value={item.discount}
-                              onChange={(e) => {
-                                const updated = [...invoiceItems];
-                                updated[idx].discount = Math.max(0, Number(e.target.value));
-                                setInvoiceItems(updated);
-                              }}
-                              className="w-24 border rounded text-right p-1"
-                            />
-                          </td>
-                          <td className="p-2 text-right font-mono font-bold">
-                            {((item.product.sellingPrice - item.discount) * item.qty).toLocaleString()}
-                          </td>
+                <div className="border rounded-xl overflow-hidden bg-slate-50/45 text-xs space-y-2 p-2">
+                  <div className="flex justify-end">
+                    <TableColumnToggle
+                      columns={invBuilderCols}
+                      visibleMap={invBuilderColCtrl.visibleMap}
+                      onToggle={invBuilderColCtrl.toggleColumn}
+                      onShowAll={invBuilderColCtrl.showAllColumns}
+                    />
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left">
+                      <thead className="bg-slate-100 font-bold border-b">
+                        <tr>
+                          {invBuilderColCtrl.isVisible('item') && <th className="p-2">Item</th>}
+                          {invBuilderColCtrl.isVisible('qty') && <th className="p-2 text-center">Quantity</th>}
+                          {invBuilderColCtrl.isVisible('unitPrice') && <th className="p-2 text-right">Unit Price (TZS)</th>}
+                          {invBuilderColCtrl.isVisible('discount') && <th className="p-2 text-right">Discount (TZS)</th>}
+                          {invBuilderColCtrl.isVisible('total') && <th className="p-2 text-right">Total (TZS)</th>}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y bg-white">
+                        {invoiceItems.map((item, idx) => (
+                          <tr key={item.product.id}>
+                            {invBuilderColCtrl.isVisible('item') && <td className="p-2 font-bold">{item.product.name}</td>}
+                            {invBuilderColCtrl.isVisible('qty') && (
+                              <td className="p-2 text-center">
+                                <input
+                                  type="number"
+                                  value={item.qty}
+                                  onChange={(e) => {
+                                    const updated = [...invoiceItems];
+                                    updated[idx].qty = Math.max(1, Number(e.target.value));
+                                    setInvoiceItems(updated);
+                                  }}
+                                  className="w-16 border rounded text-center p-1"
+                                />
+                              </td>
+                            )}
+                            {invBuilderColCtrl.isVisible('unitPrice') && (
+                              <td className="p-2 text-right font-mono">{item.product.sellingPrice.toLocaleString()}</td>
+                            )}
+                            {invBuilderColCtrl.isVisible('discount') && (
+                              <td className="p-2 text-right">
+                                <input
+                                  type="number"
+                                  value={item.discount}
+                                  onChange={(e) => {
+                                    const updated = [...invoiceItems];
+                                    updated[idx].discount = Math.max(0, Number(e.target.value));
+                                    setInvoiceItems(updated);
+                                  }}
+                                  className="w-24 border rounded text-right p-1"
+                                />
+                              </td>
+                            )}
+                            {invBuilderColCtrl.isVisible('total') && (
+                              <td className="p-2 text-right font-mono font-bold">
+                                {((item.product.sellingPrice - item.discount) * item.qty).toLocaleString()}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>
@@ -505,33 +591,60 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
           {invoices.length === 0 ? (
             <p className="text-center text-xs text-slate-400 py-6">No bills created. Build one above or complete a register transaction.</p>
           ) : (
-            invoices.map((inv) => (
-              <button
-                key={inv.id}
-                onClick={() => setSelectedInvoice(inv)}
-                className={`w-full text-left p-3 rounded-lg border flex flex-col justify-between transition-all hover:bg-slate-50/50 ${
-                  selectedInvoice?.id === inv.id 
-                    ? 'border-indigo-600 bg-indigo-50/15' 
-                    : 'border-slate-100 dark:border-slate-850'
-                }`}
-              >
-                <div className="flex justify-between w-full">
-                  <span className="font-bold text-xs text-slate-900 dark:text-white">{inv.invoiceNumber}</span>
-                  <span className={`text-[9px] px-2 py-0.5 rounded font-black ${
-                    inv.status === 'Paid' ? 'bg-green-100 text-green-900' : inv.status === 'Pending' ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-900'
-                  }`}>
-                    {inv.status}
-                  </span>
-                </div>
+            invoices.map((inv) => {
+              const unpaid = isUnpaidInvoice(inv);
+              const balanceDue = Math.max(0, (inv.grandTotal || 0) - (inv.amountPaid || 0));
+              return (
+                <div
+                  key={inv.id}
+                  onClick={() => setSelectedInvoice(inv)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedInvoice(inv);
+                    }
+                  }}
+                  className={`w-full text-left p-3 rounded-lg border flex flex-col justify-between transition-all hover:bg-slate-50/50 cursor-pointer ${
+                    selectedInvoice?.id === inv.id
+                      ? 'border-indigo-600 bg-indigo-50/15'
+                      : 'border-slate-100 dark:border-slate-850'
+                  }`}
+                >
+                  <div className="flex justify-between w-full">
+                    <span className="font-bold text-xs text-slate-900 dark:text-white">{inv.invoiceNumber}</span>
+                    <span className={`text-[9px] px-2 py-0.5 rounded font-black ${
+                      inv.status === 'Paid' ? 'bg-green-100 text-green-900' : inv.status === 'Pending' ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-900'
+                    }`}>
+                      {inv.status}
+                    </span>
+                  </div>
 
-                <p className="text-[10px] text-slate-500 line-clamp-1 mt-1 font-medium">{inv.customerDetails.fullName}</p>
+                  <p className="text-[10px] text-slate-500 line-clamp-1 mt-1 font-medium">{inv.customerDetails.fullName}</p>
 
-                <div className="flex justify-between w-full mt-2 border-t pt-1.5 border-dashed">
-                  <span className="text-[10px] text-slate-400 font-mono">Date: {inv.invoiceDate}</span>
-                  <span className="text-[11px] font-mono font-black text-indigo-750 dark:text-indigo-400">TZS {inv.grandTotal.toLocaleString()}</span>
+                  <div className="flex justify-between items-center w-full mt-2 border-t pt-1.5 border-dashed gap-2">
+                    <span className="text-[10px] text-slate-400 font-mono">Date: {inv.invoiceDate}</span>
+                    <div className="flex items-center gap-1.5">
+                      {unpaid && (
+                        <a
+                          href={buildDebtReminderUrl(inv)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          title={language === 'SW' ? `Kumbusha deni la TZS ${balanceDue.toLocaleString()} kwa WhatsApp` : `Remind TZS ${balanceDue.toLocaleString()} balance on WhatsApp`}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold"
+                        >
+                          <Send className="h-2.5 w-2.5" />
+                          <span>{language === 'SW' ? 'Deni' : 'Remind'}</span>
+                        </a>
+                      )}
+                      <span className="text-[11px] font-mono font-black text-indigo-750 dark:text-indigo-400">TZS {inv.grandTotal.toLocaleString()}</span>
+                    </div>
+                  </div>
                 </div>
-              </button>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -603,6 +716,19 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                     <Send className="h-3.5 w-3.5" />
                     <span>WhatsApp</span>
                   </button>
+
+                  {isUnpaidInvoice(selectedInvoice) && (
+                    <a
+                      href={buildDebtReminderUrl(selectedInvoice)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-amber-600 hover:bg-amber-700 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
+                      title={language === 'SW' ? 'Tuma ukumbusho wa malipo ya deni kwa WhatsApp moja kwa moja' : 'Send 1-click payment reminder via WhatsApp'}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>{language === 'SW' ? 'Kumbusha Deni' : 'Remind Debt'}</span>
+                    </a>
+                  )}
 
                   <button
                     type="button"
@@ -1021,24 +1147,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                   {language === 'SW' ? 'Hakiki Ujumbe Utakaotuma:' : 'Live Message Preview:'}
                 </span>
                 <div className="pt-2 text-[10px] text-slate-600 dark:text-slate-300 font-mono whitespace-pre-wrap leading-relaxed select-text overflow-y-auto max-h-[120px]">
-                  {(() => {
-                    const qrUrl = `${window.location.origin}/verify?type=invoice&ref=${selectedInvoice.refNumber || selectedInvoice.id}&amount=${selectedInvoice.grandTotal}&date=${selectedInvoice.invoiceDate}&client=${encodeURIComponent(selectedInvoice.customerDetails?.fullName || '')}`;
-                    if (whatsappFormat === 'pdf') {
-                      return language === 'SW'
-                        ? `*ANKARA ILIYOTHIBITISHWA - ${selectedInvoice.invoiceNumber}*\n\nHabari ${selectedInvoice.customerDetails?.fullName || 'Mteja'},\nHapa kuna ankara yako thabiti iliyosajiliwa kielektroniki.\n\n*Kiasi:* TZS ${selectedInvoice.grandTotal.toLocaleString()}\n*Tarehe:* ${selectedInvoice.dueDate}\n\nPakua au Hakiki nyaraka yako ya PDF hapa:\n🔗 ${qrUrl}`
-                        : `*OFFICIAL REGISTERED INVOICE - ${selectedInvoice.invoiceNumber}*\n\nHello ${selectedInvoice.customerDetails?.fullName || 'Valued Client'},\nPlease find your secure digital invoice details listed below.\n\n*Total Due:* TZS ${selectedInvoice.grandTotal.toLocaleString()}\n*Due Date:* ${selectedInvoice.dueDate}\n\nVerify and download your PDF statement here:\n🔗 ${qrUrl}`;
-                    } else {
-                      const listItemsText = selectedInvoice.items.slice(0, 3).map(it => {
-                        const prod = products.find(p=>p.id === it.productId);
-                        return `• ${prod ? prod.name : 'Item'} x${it.qty} = TZS ${(it.sellingPrice * it.qty).toLocaleString()}`;
-                      }).join('\n');
-                      const dots = selectedInvoice.items.length > 3 ? '\n• ...' : '';
-
-                      return language === 'SW'
-                        ? `*MUHTASARI WA ANKARA - ${selectedInvoice.invoiceNumber}*\n\nMteja: ${selectedInvoice.customerDetails?.fullName || 'Mteja'}\n\n*MCHANGANUO WA BIDHAA:*\n${listItemsText}${dots}\n\n*Jumla Kuu:* TZS ${selectedInvoice.grandTotal.toLocaleString()}\n*Hali:* ${selectedInvoice.status}\n\n🔗 ${qrUrl}`
-                        : `*INVOICE SUMMARY - ${selectedInvoice.invoiceNumber}*\n\nClient: ${selectedInvoice.customerDetails?.fullName || 'Client'}\n\n*ITEMS PURHASED:*\n${listItemsText}${dots}\n\n*Grand Total:* TZS ${selectedInvoice.grandTotal.toLocaleString()}\n*Status:* ${selectedInvoice.status}\n\n🔗 ${qrUrl}`;
-                    }
-                  })()}
+                  {buildModalWhatsAppMessage(selectedInvoice, whatsappFormat)}
                 </div>
               </div>
 
@@ -1054,44 +1163,24 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                 {language === 'SW' ? 'Ghairi' : 'Cancel'}
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const cleanedPhone = whatsappPhone.replace(/\D/g, '');
-                  if (!cleanedPhone) {
-                    alert(language === 'SW' ? 'Tafadhali jaza namba sahihi!' : 'Please fill a valid phone line number!');
-                    return;
-                  }
-                  
-                  // Construct dynamic payload
-                  let fullTextStr = '';
-                  const webOrigin = window.location.origin;
-                  const targetQR = `${webOrigin}/verify?type=invoice&ref=${selectedInvoice.refNumber || selectedInvoice.id}&amount=${selectedInvoice.grandTotal}&date=${selectedInvoice.invoiceDate}&client=${encodeURIComponent(selectedInvoice.customerDetails?.fullName || '')}`;
-
-                  if (whatsappFormat === 'pdf') {
-                    fullTextStr = language === 'SW'
-                      ? `*ANKARA ILIYOTHIBITISHWA - ${selectedInvoice.invoiceNumber}*\n\nHabari ${selectedInvoice.customerDetails?.fullName || 'Mteja'},\nHapa kuna ankara yako thabiti iliyosajiliwa kielektroniki kwenye mfumo wetu mkuu wa biashara.\n\n*Kiasi:* TZS ${selectedInvoice.grandTotal.toLocaleString()}\n*Tarehe ya Malipo:* ${selectedInvoice.dueDate}\n\nPakua nauhakiki nyaraka yako ya PDF hapo chini:\n🔗 ${targetQR}\n\nAsante kwa kufanya biashara nasi.`
-                      : `*OFFICIAL REGISTERED INVOICE - ${selectedInvoice.invoiceNumber}*\n\nHello ${selectedInvoice.customerDetails?.fullName || 'Valued Client'},\nPlease find your secure digital invoice details listed below.\n\n*Total Due:* TZS ${selectedInvoice.grandTotal.toLocaleString()}\n*Due Date:* ${selectedInvoice.dueDate}\n\nVerify and download your PDF statement here:\n🔗 ${targetQR}\n\nThank you for choosing us!`;
-                  } else {
-                    const completeItemsText = selectedInvoice.items.map(it => {
-                      const prod = products.find(p=>p.id === it.productId);
-                      return `• ${prod ? prod.name : 'Bidhaa'} x${it.qty} = TZS ${(it.sellingPrice * it.qty).toLocaleString()}`;
-                    }).join('\n');
-
-                    fullTextStr = language === 'SW'
-                      ? `*MUHTASARI WA ANKARA - ${selectedInvoice.invoiceNumber}*\n\nMteja: ${selectedInvoice.customerDetails?.fullName || 'Mteja'}\nNamba ya Simu: ${selectedInvoice.customerDetails?.phone || 'Hajajaza'}\n\n*MCHANGANUO WA BIDHAA:*\n${completeItemsText}\n\n*Jumla Kuu:* TZS ${selectedInvoice.grandTotal.toLocaleString()}\n*Hali Malipo:* ${selectedInvoice.status}\n\nAngalia PDF kielektroniki:\n🔗 ${targetQR}`
-                      : `*INVOICE SUMMARY - ${selectedInvoice.invoiceNumber}*\n\nClient: ${selectedInvoice.customerDetails?.fullName || 'Client'}\nPhone Contact: ${selectedInvoice.customerDetails?.phone || 'N/A'}\n\n*ITEMS PURCHASED:*\n${completeItemsText}\n\n*Grand Total:* TZS ${selectedInvoice.grandTotal.toLocaleString()}\n*Status:* ${selectedInvoice.status}\n\nSecure PDF verification link:\n🔗 ${targetQR}`;
-                  }
-
-                  const outboundWhatsAppUrl = `https://api.whatsapp.com/send?phone=${cleanedPhone}&text=${encodeURIComponent(fullTextStr)}`;
-                  window.open(outboundWhatsAppUrl, '_blank');
-                  setIsWhatsAppModalOpen(false);
-                }}
-                className="px-4.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold uppercase rounded-lg flex items-center gap-1.5 tracking-wider cursor-pointer"
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span>{language === 'SW' ? 'Tuma Sasa' : 'Send Whatsapp'}</span>
-              </button>
+              {(() => {
+                const cleanedPhone = normalizeWhatsAppPhone(whatsappPhone);
+                const msgText = buildModalWhatsAppMessage(selectedInvoice, whatsappFormat);
+                const phoneParam = cleanedPhone ? `phone=${cleanedPhone}&` : '';
+                const outboundWhatsAppUrl = `https://api.whatsapp.com/send?${phoneParam}text=${encodeURIComponent(msgText)}`;
+                return (
+                  <a
+                    href={outboundWhatsAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setIsWhatsAppModalOpen(false)}
+                    className="px-4.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold uppercase rounded-lg flex items-center gap-1.5 tracking-wider cursor-pointer"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>{language === 'SW' ? 'Tuma Sasa' : 'Send WhatsApp'}</span>
+                  </a>
+                );
+              })()}
             </div>
 
           </div>
