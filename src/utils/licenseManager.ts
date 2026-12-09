@@ -660,7 +660,7 @@ export function getLicenseDaysRemaining(license: LicenseInfo): number {
   today.setHours(0, 0, 0, 0);
   const exp = new Date(license.expiresAt + 'T23:59:59');
   const diffMs = exp.getTime() - today.getTime();
-  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  return Math.floor(diffMs / (1000 * 60 * 60 * 24));
 }
 
 export function isLicenseExpired(license: LicenseInfo): boolean {
@@ -675,25 +675,37 @@ export function getLicenseEffectiveStatus(license: LicenseInfo): LicenseStatus {
 }
 
 /**
- * Loads the current active license from localStorage, or initializes a default 365-day Enterprise license.
+ * Loads the current active license from localStorage, or initializes a 7-day Free Trial license.
+ * Automatically migrates the legacy auto-provisioned 365-day placeholder (if not admin-issued) to the 7-day trial once.
  */
 export function getActiveLicense(): LicenseInfo {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed: LicenseInfo = JSON.parse(stored);
-      if (isLicenseKeyRevoked(parsed.key)) {
-        parsed.revoked = true;
+      const isLegacyAutoPlaceholder =
+        !parsed.isTrial &&
+        parsed.clientName === 'Duka OS Enterprise' &&
+        (parsed.durationLabel === '365 Days (1 Year)' || !parsed.durationLabel) &&
+        parsed.expiresAt !== 'LIFETIME' &&
+        !getGeneratedLicensesHistory().some(
+          item => item.key.trim().toUpperCase() === (parsed.key || '').trim().toUpperCase()
+        );
+
+      if (!isLegacyAutoPlaceholder) {
+        if (isLicenseKeyRevoked(parsed.key)) {
+          parsed.revoked = true;
+        }
+        return parsed;
       }
-      return parsed;
     }
   } catch {
     // ignore parse errors
   }
 
-  const defaultLicense = generateActivationCode('Enterprise', 365, 'Duka OS Enterprise');
-  saveActiveLicense(defaultLicense);
-  return defaultLicense;
+  const defaultTrialLicense = generateActivationCode('Enterprise', 7, 'Free Trial (7 Days)');
+  saveActiveLicense(defaultTrialLicense);
+  return defaultTrialLicense;
 }
 
 export function saveActiveLicense(license: LicenseInfo): void {

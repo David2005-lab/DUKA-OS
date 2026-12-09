@@ -877,6 +877,12 @@ export default function SubscriptionModal({
 
             {renderStatusBadge(currentEffectiveStatus)}
 
+            {activeLicense.isTrial && !expired && (
+              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold uppercase tracking-wider">
+                7-Day Free Trial
+              </span>
+            )}
+
             <span className="text-slate-400">•</span>
             <span className="text-slate-600 font-medium flex items-center gap-1">
               <Building2 className="h-3.5 w-3.5 text-slate-400" />
@@ -1014,14 +1020,17 @@ export default function SubscriptionModal({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {(['Starter', 'Professional', 'Enterprise'] as LicenseTier[]).map(tierKey => {
                   const cfg = TIER_CONFIGS[tierKey];
-                  const isCurrent = activeLicense.tier === tierKey && !expired;
+                  const isPaidCurrent = activeLicense.tier === tierKey && !expired && !activeLicense.isTrial;
+                  const isTrialCurrent = activeLicense.tier === tierKey && !expired && Boolean(activeLicense.isTrial);
 
                   return (
                     <div
                       key={tierKey}
                       className={`rounded-xl border p-5 flex flex-col justify-between transition-all ${
-                        isCurrent
+                        isPaidCurrent
                           ? 'border-slate-900 bg-slate-50/70 ring-1 ring-slate-900 shadow-sm'
+                          : isTrialCurrent
+                          ? 'border-amber-300 bg-amber-50/30 ring-1 ring-amber-200'
                           : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                     >
@@ -1030,9 +1039,14 @@ export default function SubscriptionModal({
                           <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${cfg.badgeColor}`}>
                             {cfg.name}
                           </span>
-                          {isCurrent && (
+                          {isPaidCurrent && (
                             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                               Active Plan
+                            </span>
+                          )}
+                          {isTrialCurrent && (
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                              7-Day Trial
                             </span>
                           )}
                         </div>
@@ -1062,12 +1076,12 @@ export default function SubscriptionModal({
                           type="button"
                           onClick={() => setActiveView('activate')}
                           className={`w-full py-2 px-3 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
-                            isCurrent
+                            isPaidCurrent
                               ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
                               : 'bg-slate-900 hover:bg-slate-800 text-white'
                           }`}
                         >
-                          {isCurrent ? 'Extend / Enter New Code' : `Activate ${cfg.id} Code`}
+                          {isPaidCurrent ? 'Extend / Enter New Code' : `Activate ${cfg.id} Code`}
                         </button>
                         <a
                           href={buildDevTekRenewalWhatsAppUrl(activeLicense, db.getProfile()?.name, cfg.id)}

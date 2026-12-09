@@ -2349,7 +2349,7 @@ export default function App() {
                 title="Manage Subscription Package, Enter Activation Code, or Generate Client Keys"
               >
                 <KeyRound className="h-3.5 w-3.5" />
-                <span>{activeLicense.tier} Plan</span>
+                <span>{activeLicense.isTrial ? 'Free Trial' : `${activeLicense.tier} Plan`}</span>
                 {activeLicense.expiresAt !== 'LIFETIME' && (
                   <span className="hidden xl:inline text-[10px] opacity-80 font-mono">
                     ({Math.max(0, getLicenseDaysRemaining(activeLicense))}d)
