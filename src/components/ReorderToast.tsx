@@ -21,8 +21,10 @@ export default function ReorderToast({
   onClose,
   lowStockProducts,
   currentBranch,
+  language = 'SW',
   onNavigateToInventory
 }: ReorderToastProps) {
+  const isSw = language === 'SW';
   const [shouldRender, setShouldRender] = useState(false);
   const [animationClass, setAnimationClass] = useState('translate-y-10 opacity-0');
 
@@ -72,9 +74,13 @@ export default function ReorderToast({
               <AlertTriangle className="h-4.5 w-4.5" />
             </div>
             <div>
-              <strong className="text-xs text-slate-900 block font-bold">Low Stock Inventory Alert</strong>
+              <strong className="text-xs text-slate-900 block font-bold">
+                {isSw ? 'Tahadhari ya Upungufu wa Stoki' : 'Low Stock Inventory Alert'}
+              </strong>
               <span className="text-[11px] text-slate-500 font-medium block mt-0.5 leading-none">
-                {count} {count === 1 ? 'item is' : 'items are'} at or below reorder threshold
+                {isSw
+                  ? `Bidhaa ${count} zipo kwenye kiwango cha chini cha stoki`
+                  : `${count} ${count === 1 ? 'item is' : 'items are'} at or below reorder threshold`}
               </span>
             </div>
           </div>
@@ -82,7 +88,7 @@ export default function ReorderToast({
             type="button"
             onClick={handleDismiss}
             className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
-            title="Dismiss"
+            title={isSw ? 'Funga' : 'Dismiss'}
           >
             <X className="h-4 w-4" />
           </button>
@@ -100,9 +106,11 @@ export default function ReorderToast({
                   <span className="text-[10px] text-slate-500 font-mono">SKU: {prod.sku}</span>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className="text-rose-600 font-bold font-mono block">{qty} remaining</span>
+                  <span className="text-rose-600 font-bold font-mono block">
+                    {isSw ? `Imebaki ${qty}` : `${qty} remaining`}
+                  </span>
                   <span className="text-[10px] text-slate-500 block font-mono">
-                    Threshold: {prod.reorderLevel}
+                    {isSw ? `Kikomo: ${prod.reorderLevel}` : `Threshold: ${prod.reorderLevel}`}
                   </span>
                 </div>
               </div>
@@ -111,13 +119,17 @@ export default function ReorderToast({
 
           {count > 3 && (
             <div className="p-2 bg-slate-100/70 text-center text-[11px] font-semibold text-slate-600">
-              and {count - 3} more low-stock {count - 3 === 1 ? 'item' : 'items'}
+              {isSw
+                ? `na bidhaa nyingine ${count - 3} zenye stoki ndogo`
+                : `and ${count - 3} more low-stock ${count - 3 === 1 ? 'item' : 'items'}`}
             </div>
           )}
         </div>
 
         <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
-          <span className="text-slate-500 text-[11px]">Review stock & purchase orders</span>
+          <span className="text-slate-500 text-[11px]">
+            {isSw ? 'Kagua stoki na uagize mzigo mpya' : 'Review stock & purchase orders'}
+          </span>
           <button
             type="button"
             onClick={() => {
@@ -126,7 +138,7 @@ export default function ReorderToast({
             }}
             className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <span>Open Inventory</span>
+            <span>{isSw ? 'Fungua Stoki' : 'Open Inventory'}</span>
             <ArrowRight className="h-3.5 w-3.5 shrink-0" />
           </button>
         </div>

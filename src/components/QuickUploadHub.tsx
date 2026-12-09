@@ -26,10 +26,12 @@ interface QuickUploadHubProps {
 type Mode = 'logo' | 'excel' | 'product_pic';
 
 export default function QuickUploadHub({
+  language = 'SW',
   userEmail,
   currentBranch,
   onRefreshData
 }: QuickUploadHubProps) {
+  const isSw = language === 'SW';
   const [activeMode, setActiveMode] = useState<Mode>('logo');
   const [isDragging, setIsDragging] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
@@ -46,16 +48,20 @@ export default function QuickUploadHub({
   const processUploadedFile = (file: File) => {
     if (!file) return;
     setFileName(file.name);
-    addLog(`Selected file: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
+    addLog(
+      isSw
+        ? `Faili limechaguliwa: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`
+        : `Selected file: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`
+    );
 
     // MODE 1: Business Logo
     if (activeMode === 'logo') {
       if (!file.type.startsWith('image/')) {
-        addLog('Error: Logo must be a valid image file (PNG, JPG, or SVG).');
+        addLog(isSw ? 'Hitilafu: Nembo lazima iwe faili la picha (PNG, JPG, SVG).' : 'Error: Logo must be a valid image file (PNG, JPG, or SVG).');
         return;
       }
       if (file.size > 1.5 * 1024 * 1024) {
-        addLog('Error: Image exceeds the 1.5 MB maximum file size.');
+        addLog(isSw ? 'Hitilafu: Picha imezidi kiwango cha 1.5 MB.' : 'Error: Image exceeds the 1.5 MB maximum file size.');
         return;
       }
 
@@ -69,10 +75,14 @@ export default function QuickUploadHub({
           profile.logoUrl = base64;
           db.saveProfile(profile, userEmail);
 
-          addLog('Success: Business logo updated across workspace headers and documents.');
+          addLog(
+            isSw
+              ? 'Imefaulu: Nembo ya biashara imehifadhiwa kwenye mfumo na nyaraka.'
+              : 'Success: Business logo updated across workspace headers and documents.'
+          );
           onRefreshData();
-        } catch (err) {
-          addLog('Error: Unable to save logo to local storage.');
+        } catch {
+          addLog(isSw ? 'Hitilafu: Imeshindwa kuhifadhi nembo.' : 'Error: Unable to save logo to local storage.');
         }
       };
       reader.readAsDataURL(file);
@@ -81,7 +91,7 @@ export default function QuickUploadHub({
     // MODE 2: Inventory CSV / JSON Spreadsheet
     else if (activeMode === 'excel') {
       if (!file.name.endsWith('.csv') && !file.name.endsWith('.json') && !file.name.endsWith('.txt')) {
-        addLog('Error: Please upload a .csv or .json inventory file.');
+        addLog(isSw ? 'Hitilafu: Tafadhali pakia faili la .csv au .json.' : 'Error: Please upload a .csv or .json inventory file.');
         return;
       }
 
@@ -126,9 +136,9 @@ export default function QuickUploadHub({
                 }
               });
               setImportCount(loaded);
-              addLog(`Success: Imported ${loaded} products from JSON file.`);
+              addLog(isSw ? `Imefaulu: Bidhaa ${loaded} zimeingizwa kutoka JSON.` : `Success: Imported ${loaded} products from JSON file.`);
             } else {
-              addLog('Error: JSON file must contain an array of product records.');
+              addLog(isSw ? 'Hitilafu: Faili la JSON halina orodha sahihi ya bidhaa.' : 'Error: JSON file must contain an array of product records.');
             }
           } else {
             const lines = text.split('\n');
@@ -180,12 +190,12 @@ export default function QuickUploadHub({
               }
             }
             setImportCount(loaded);
-            addLog(`Success: Imported ${loaded} product records from CSV.`);
+            addLog(isSw ? `Imefaulu: Bidhaa ${loaded} zimeingizwa kutoka CSV.` : `Success: Imported ${loaded} product records from CSV.`);
           }
           db.logAudit('CREATE', 'DatabaseImport', `Imported ${file.name} inventory data`, userEmail);
           onRefreshData();
-        } catch (err) {
-          addLog('Error: Could not parse file. Please verify the CSV/JSON column format.');
+        } catch {
+          addLog(isSw ? 'Hitilafu: Imeshindwa kusoma faili. Kagua mpangilio wa CSV/JSON.' : 'Error: Could not parse file. Please verify the CSV/JSON column format.');
         }
       };
       reader.readAsText(file);
@@ -194,7 +204,7 @@ export default function QuickUploadHub({
     // MODE 3: Product Photo
     else if (activeMode === 'product_pic') {
       if (!file.type.startsWith('image/')) {
-        addLog('Error: Product photo must be an image file.');
+        addLog(isSw ? 'Hitilafu: Picha ya bidhaa lazima iwe faili la picha.' : 'Error: Product photo must be an image file.');
         return;
       }
       const reader = new FileReader();
@@ -207,10 +217,10 @@ export default function QuickUploadHub({
           const target = products[0];
           target.images = [base64];
           db.saveProducts(products);
-          addLog(`Success: Attached product photo to "${target.name}".`);
+          addLog(isSw ? `Imefaulu: Picha imeunganishwa kwa "${target.name}".` : `Success: Attached product photo to "${target.name}".`);
           onRefreshData();
         } else {
-          addLog('Saved image preview. Add a product in Inventory first to attach photos.');
+          addLog(isSw ? 'Onyesho la picha limehifadhiwa. Sajili bidhaa kwanza kwenye Stoki.' : 'Saved image preview. Add a product in Inventory first to attach photos.');
         }
       };
       reader.readAsDataURL(file);
@@ -263,7 +273,7 @@ export default function QuickUploadHub({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    addLog('Downloaded sample CSV template (DukaOS_Inventory_Template.csv).');
+    addLog(isSw ? 'Mfano wa CSV umepakuliwa (DukaOS_Inventory_Template.csv).' : 'Downloaded sample CSV template (DukaOS_Inventory_Template.csv).');
   };
 
   return (
@@ -273,10 +283,12 @@ export default function QuickUploadHub({
         <div>
           <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
             <UploadCloud className="h-4 w-4 text-blue-600" />
-            <span>Quick Data & Asset Import</span>
+            <span>{isSw ? 'Pakia Nembo, Bidhaa au Picha kwa Haraka' : 'Quick Data & Asset Import'}</span>
           </h2>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Upload your business logo, bulk inventory CSV, or product images
+            {isSw
+              ? 'Pakia nembo ya duka lako, orodha ya bidhaa (CSV), au picha za bidhaa'
+              : 'Upload your business logo, bulk inventory CSV, or product images'}
           </p>
         </div>
       </div>
@@ -296,7 +308,7 @@ export default function QuickUploadHub({
           }`}
         >
           <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">Brand Logo</span>
+          <span className="truncate">{isSw ? 'Nembo ya Duka' : 'Brand Logo'}</span>
         </button>
 
         <button
@@ -312,7 +324,7 @@ export default function QuickUploadHub({
           }`}
         >
           <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">Inventory CSV</span>
+          <span className="truncate">{isSw ? 'Orodha CSV' : 'Inventory CSV'}</span>
         </button>
 
         <button
@@ -328,7 +340,7 @@ export default function QuickUploadHub({
           }`}
         >
           <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">Product Photo</span>
+          <span className="truncate">{isSw ? 'Picha ya Bidhaa' : 'Product Photo'}</span>
         </button>
       </div>
 
@@ -379,7 +391,7 @@ export default function QuickUploadHub({
               <strong className="text-xs text-slate-900 block max-w-[250px] truncate">{fileName}</strong>
               {importCount > 0 && (
                 <span className="text-[11px] text-emerald-700 font-semibold block">
-                  Imported {importCount} products into inventory
+                  {isSw ? `Bidhaa ${importCount} zimeingizwa kwenye stoki` : `Imported ${importCount} products into inventory`}
                 </span>
               )}
             </div>
@@ -391,14 +403,20 @@ export default function QuickUploadHub({
             </div>
             <div>
               <strong className="text-xs font-semibold block text-slate-800">
-                Drag and drop a file here, or click to browse
+                {isSw ? 'Buruta na dondosha faili hapa, au bonyeza kuchagua' : 'Drag and drop a file here, or click to browse'}
               </strong>
               <span className="text-[11px] text-slate-500 block mt-0.5">
-                {activeMode === 'logo'
-                  ? 'PNG, JPG, or SVG for your business logo (max 1.5 MB)'
-                  : activeMode === 'excel'
-                    ? 'Upload a .csv or .json inventory spreadsheet'
-                    : 'Upload a product showcase image (PNG or JPG)'}
+                {isSw
+                  ? activeMode === 'logo'
+                    ? 'PNG, JPG, au SVG kwa nembo ya biashara (uzito max 1.5 MB)'
+                    : activeMode === 'excel'
+                      ? 'Pakia orodha ya bidhaa (.csv au .json)'
+                      : 'Pakia picha ya bidhaa (PNG au JPG)'
+                  : activeMode === 'logo'
+                    ? 'PNG, JPG, or SVG for your business logo (max 1.5 MB)'
+                    : activeMode === 'excel'
+                      ? 'Upload a .csv or .json inventory spreadsheet'
+                      : 'Upload a product showcase image (PNG or JPG)'}
               </span>
             </div>
           </div>
@@ -410,14 +428,14 @@ export default function QuickUploadHub({
         <div className="flex justify-between items-center bg-slate-50 p-2.5 rounded-lg border border-slate-200">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-700 font-medium">
             <FileCode className="h-4 w-4 text-blue-600 shrink-0" />
-            <span>Need a pre-formatted inventory CSV template?</span>
+            <span>{isSw ? 'Unahitaji mfano wa faili la CSV la bidhaa?' : 'Need a pre-formatted inventory CSV template?'}</span>
           </div>
           <button
             type="button"
             onClick={downloadSampleCSV}
             className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-md font-semibold text-[11px] cursor-pointer transition-colors whitespace-nowrap"
           >
-            Download Template
+            {isSw ? 'Pakua Mfano' : 'Download Template'}
           </button>
         </div>
       )}
@@ -428,7 +446,7 @@ export default function QuickUploadHub({
           <div className="flex justify-between items-center text-slate-500 font-semibold border-b border-slate-200/70 pb-1">
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Import Activity</span>
+              <span>{isSw ? 'Shughuli za Upakiaji' : 'Import Activity'}</span>
             </span>
           </div>
           <div className="space-y-0.5 max-h-[64px] overflow-y-auto custom-scrollbar font-mono">
@@ -436,9 +454,9 @@ export default function QuickUploadHub({
               <div
                 key={idx}
                 className={`truncate block leading-snug ${
-                  log.includes('Success')
+                  log.includes('Success') || log.includes('Imefaulu')
                     ? 'text-emerald-700 font-medium'
-                    : log.includes('Error')
+                    : log.includes('Error') || log.includes('Hitilafu')
                       ? 'text-rose-600 font-medium'
                       : 'text-slate-600'
                 }`}

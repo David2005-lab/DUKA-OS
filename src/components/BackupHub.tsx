@@ -38,9 +38,9 @@ import {
 import { User } from 'firebase/auth';
 import { db } from '../db';
 import { printElement } from '../utils/print';
+import { vaultPut } from '../utils/indexedDbVault';
 import {
   subscribeToCloudAuth,
-  signInWithGoogleEmail,
   signOutCloudEmail,
   syncWorkspaceToCloud,
   restoreWorkspaceFromCloud,
@@ -57,8 +57,10 @@ import {
   SharedShopMeta,
   ShopInviteRecord,
   ShopMemberRecord,
-  ShopRole
+  ShopRole,
+  firebaseAuth
 } from '../utils/firebaseSync';
+import { CloudAuthForm } from './CloudAuthForm';
 import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 
 interface BackupHubProps {
@@ -113,6 +115,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
     rawPayload: Record<string, any>;
   } | null>(null);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudEmailVerified, setCloudEmailVerified] = useState(false);
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [cloudRestoring, setCloudRestoring] = useState(false);
   const [cloudMeta, setCloudMeta] = useState(() => getLastCloudSyncMeta());
@@ -132,7 +135,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
   const backupPoColCtrl = useColumnVisibility('backup_recent_pos', backupPoCols);
 
   const loadTeamDirectory = async (targetUser: User | null, shopMeta: SharedShopMeta | null) => {
-    if (!targetUser || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+    if (!targetUser || !targetUser.emailVerified || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
     if (shopMeta?.shopId) {
       try {
         const dir = await fetchShopDirectory(shopMeta.shopId);
@@ -150,6 +153,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
   useEffect(() => {
     const unsub = subscribeToCloudAuth(u => {
       setCloudUser(u);
+      setCloudEmailVerified(Boolean(u?.emailVerified));
       setCloudMeta(getLastCloudSyncMeta());
       void loadTeamDirectory(u, getJoinedShopMeta());
     });
@@ -159,12 +163,20 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       setJoinedShop(m);
       void loadTeamDirectory(cloudUser, m);
     };
+    const onVerified = () => {
+      const refreshed = firebaseAuth.currentUser;
+      setCloudUser(refreshed);
+      setCloudEmailVerified(Boolean(refreshed?.emailVerified));
+      void loadTeamDirectory(refreshed, getJoinedShopMeta());
+    };
     window.addEventListener('cloud-sync-status', onMeta);
     window.addEventListener('shop-sync-meta', onShopMeta);
+    window.addEventListener('cloud-auth-verified', onVerified);
     return () => {
       unsub();
       window.removeEventListener('cloud-sync-status', onMeta);
       window.removeEventListener('shop-sync-meta', onShopMeta);
+      window.removeEventListener('cloud-auth-verified', onVerified);
     };
   }, []);
 
@@ -384,6 +396,8 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
     const updatedSettings = { ...settings, lastBackupDate: nowString };
     setSettings(updatedSettings);
     localStorage.setItem('SmartERP_BackupSettings_v2', JSON.stringify(updatedSettings));
+    localStorage.setItem('SmartERP_LastJsonBackupAt', nowIso);
+    window.dispatchEvent(new Event('json-backup-updated'));
 
     db.logAudit(
       'CREATE',
@@ -392,7 +406,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       userEmail
     );
     setBackupToast({
-      text: `Full System Backup (.JSON) downloaded successfully (${snapshot.data.products.length} SKUs, ${snapshot.data.invoices.length} Invoices, ${snapshot.data.transactions.length} Transactions).`,
+      text: isSwahili
+        ? `Hifadhi Kamili ya Mfumo (.JSON) imepakuliwa (${snapshot.data.products.length} Bidhaa, ${snapshot.data.invoices.length} Ankara, ${snapshot.data.transactions.length} Miamala).`
+        : `Full System Backup (.JSON) downloaded successfully (${snapshot.data.products.length} SKUs, ${snapshot.data.invoices.length} Invoices, ${snapshot.data.transactions.length} Transactions).`,
       type: 'success'
     });
     setTimeout(() => setBackupToast(null), 5000);
@@ -483,7 +499,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
 
     db.logAudit('CREATE', 'SystemBackupCSV', 'Exported consolidated Master Excel/CSV business backup', userEmail);
     setBackupToast({
-      text: 'Master Excel / CSV Business Workbook downloaded successfully.',
+      text: isSwahili
+        ? 'Kitabu Kikuu cha Excel / CSV kimepakuliwa kikamilifu.'
+        : 'Master Excel / CSV Business Workbook downloaded successfully.',
       type: 'success'
     });
     setTimeout(() => setBackupToast(null), 5000);
@@ -503,7 +521,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
 
         if (!payload || (!Array.isArray(payload.products) && !Array.isArray(payload.invoices))) {
           setBackupToast({
-            text: 'Invalid backup file format. Please select a valid DUKA OS .json backup file.',
+            text: isSwahili
+              ? 'Muundo wa faili si sahihi. Tafadhali chagua faili halali la .json lililotolewa na DUKA OS.'
+              : 'Invalid backup file format. Please select a valid DUKA OS .json backup file.',
             type: 'error'
           });
           return;
@@ -511,7 +531,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
 
         setPendingRestoreSnapshot({
           fileName: file.name,
-          exportedAt: parsed.exportedAt ? new Date(parsed.exportedAt).toLocaleString() : 'Unknown Date',
+          exportedAt: parsed.exportedAt ? new Date(parsed.exportedAt).toLocaleString() : (isSwahili ? 'Tarehe Haijulikani' : 'Unknown Date'),
           shopName: parsed.shopName || payload.profile?.name || 'DUKA OS Shop Backup',
           counts: {
             products: Array.isArray(payload.products) ? payload.products.length : 0,
@@ -526,7 +546,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
         });
       } catch {
         setBackupToast({
-          text: 'Could not read backup file. Ensure the file is a valid JSON backup exported from DUKA OS.',
+          text: isSwahili
+            ? 'Imeshindikana kusoma faili la hifadhi. Hakikisha ni faili halali la JSON kutoka DUKA OS.'
+            : 'Could not read backup file. Ensure the file is a valid JSON backup exported from DUKA OS.',
           type: 'error'
         });
       }
@@ -540,21 +562,30 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
     const d = pendingRestoreSnapshot.rawPayload;
 
     try {
-      if (d.profile) localStorage.setItem('SmartERP_Profile', JSON.stringify(d.profile));
-      if (Array.isArray(d.branches)) localStorage.setItem('SmartERP_Branches', JSON.stringify(d.branches));
-      if (Array.isArray(d.employees)) localStorage.setItem('SmartERP_Employees', JSON.stringify(d.employees));
-      if (Array.isArray(d.products)) localStorage.setItem('SmartERP_Products', JSON.stringify(d.products));
-      if (Array.isArray(d.customers)) localStorage.setItem('SmartERP_Customers', JSON.stringify(d.customers));
-      if (Array.isArray(d.suppliers)) localStorage.setItem('SmartERP_Suppliers', JSON.stringify(d.suppliers));
-      if (Array.isArray(d.invoices)) localStorage.setItem('SmartERP_Invoices', JSON.stringify(d.invoices));
-      if (Array.isArray(d.quotations)) localStorage.setItem('SmartERP_Quotations', JSON.stringify(d.quotations));
-      if (Array.isArray(d.transactions)) localStorage.setItem('SmartERP_Transactions', JSON.stringify(d.transactions));
-      if (Array.isArray(d.purchases)) localStorage.setItem('SmartERP_Purchases', JSON.stringify(d.purchases));
-      if (Array.isArray(d.transfers)) localStorage.setItem('SmartERP_Transfers', JSON.stringify(d.transfers));
-      if (Array.isArray(d.notifications)) localStorage.setItem('SmartERP_Notifications', JSON.stringify(d.notifications));
-      if (Array.isArray(d.audit)) localStorage.setItem('SmartERP_Audit', JSON.stringify(d.audit));
-      if (Array.isArray(d.qrLogs)) localStorage.setItem('SmartERP_QRLogs', JSON.stringify(d.qrLogs));
-      if (Array.isArray(d.printLogs)) localStorage.setItem('SmartERP_PrintLogs', JSON.stringify(d.printLogs));
+      const saveRestored = (k: string, val: unknown) => {
+        const json = JSON.stringify(val);
+        try {
+          localStorage.setItem(k, json);
+        } catch {
+          // Preserved in IndexedDB vault
+        }
+        void vaultPut(k, json);
+      };
+      if (d.profile) saveRestored('SmartERP_Profile', d.profile);
+      if (Array.isArray(d.branches)) saveRestored('SmartERP_Branches', d.branches);
+      if (Array.isArray(d.employees)) saveRestored('SmartERP_Employees', d.employees);
+      if (Array.isArray(d.products)) saveRestored('SmartERP_Products', d.products);
+      if (Array.isArray(d.customers)) saveRestored('SmartERP_Customers', d.customers);
+      if (Array.isArray(d.suppliers)) saveRestored('SmartERP_Suppliers', d.suppliers);
+      if (Array.isArray(d.invoices)) saveRestored('SmartERP_Invoices', d.invoices);
+      if (Array.isArray(d.quotations)) saveRestored('SmartERP_Quotations', d.quotations);
+      if (Array.isArray(d.transactions)) saveRestored('SmartERP_Transactions', d.transactions);
+      if (Array.isArray(d.purchases)) saveRestored('SmartERP_Purchases', d.purchases);
+      if (Array.isArray(d.transfers)) saveRestored('SmartERP_Transfers', d.transfers);
+      if (Array.isArray(d.notifications)) saveRestored('SmartERP_Notifications', d.notifications);
+      if (Array.isArray(d.audit)) saveRestored('SmartERP_Audit', d.audit);
+      if (Array.isArray(d.qrLogs)) saveRestored('SmartERP_QRLogs', d.qrLogs);
+      if (Array.isArray(d.printLogs)) saveRestored('SmartERP_PrintLogs', d.printLogs);
 
       db.logAudit(
         'UPDATE',
@@ -579,12 +610,16 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
 
       setPendingRestoreSnapshot(null);
       setBackupToast({
-        text: `System data restored successfully from "${pendingRestoreSnapshot.fileName}"! All modules updated.`,
+        text: isSwahili
+          ? `Data za mfumo zimerejeshwa kikamilifu kutoka "${pendingRestoreSnapshot.fileName}"! Moduli zote zimesasishwa.`
+          : `System data restored successfully from "${pendingRestoreSnapshot.fileName}"! All modules updated.`,
         type: 'success'
       });
     } catch {
       setBackupToast({
-        text: 'An error occurred while restoring backup data to local storage.',
+        text: isSwahili
+          ? 'Hitilafu imetokea wakati wa kurejesha data kwenye kifaa.'
+          : 'An error occurred while restoring backup data to local storage.',
         type: 'error'
       });
     }
@@ -657,17 +692,27 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                 )}
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                {cloudUser
-                  ? `Auto-backup runs automatically whenever online. Last synced: ${
-                      cloudMeta.lastSyncedAt ? new Date(cloudMeta.lastSyncedAt).toLocaleString() : 'Not yet synced'
-                    }${cloudMeta.hasPending ? ' (Pending offline changes ready)' : ''}.`
-                  : 'Sign in with your Google Email so your data backs up automatically when online and can be recovered on any new phone or computer.'}
+                {cloudUser && cloudEmailVerified
+                  ? (isSwahili
+                      ? `Hifadhi ya mtandaoni inafanya kazi yenyewe ukiwa na intaneti. Ilisawazishwa mwisho: ${
+                          cloudMeta.lastSyncedAt ? new Date(cloudMeta.lastSyncedAt).toLocaleString() : 'Bado haijasawazishwa'
+                        }${cloudMeta.hasPending ? ' (Mabadiliko ya offline yapo tayari kutumwa)' : ''}.`
+                      : `Auto-backup runs automatically whenever online. Last synced: ${
+                          cloudMeta.lastSyncedAt ? new Date(cloudMeta.lastSyncedAt).toLocaleString() : 'Not yet synced'
+                        }${cloudMeta.hasPending ? ' (Pending offline changes ready)' : ''}.`)
+                  : cloudUser && !cloudEmailVerified
+                  ? (isSwahili
+                      ? `Uthibitisho wa email unasubiri kwa ${cloudUser.email}. Bonyeza kiungo kilichotumwa kwenye email yako ili kuwasha Cloud Backup.`
+                      : `Verification pending for ${cloudUser.email}. Click the link sent to your email to enable Cloud Backup.`)
+                  : (isSwahili
+                      ? 'Ingia au fungua akaunti kwa Email na Neno la Siri ili data zako zihifadhiwe mtandaoni na zirejeshwe kwenye simu au kompyuta yoyote.'
+                      : 'Sign in or create an account with Email & Password so your data backs up automatically when online and recovers on any phone or computer.')}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {cloudUser ? (
+            {cloudUser && cloudEmailVerified ? (
               <>
                 <button
                   type="button"
@@ -678,12 +723,14 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                       const res = await syncWorkspaceToCloud(cloudUser);
                       setCloudMeta(getLastCloudSyncMeta());
                       setBackupToast({
-                        text: `Cloud backup complete for ${res.email} (${res.recordsCount} records synced).`,
+                        text: isSwahili
+                          ? `Hifadhi ya mtandaoni imekamilika kwa ${res.email} (rekodi ${res.recordsCount} zimesawazishwa).`
+                          : `Cloud backup complete for ${res.email} (${res.recordsCount} records synced).`,
                         type: 'success'
                       });
                     } catch (err) {
                       setBackupToast({
-                        text: err instanceof Error ? err.message : 'Unable to sync to cloud right now.',
+                        text: err instanceof Error ? err.message : (isSwahili ? 'Imeshindikana kusawazisha mtandaoni sasa hivi.' : 'Unable to sync to cloud right now.'),
                         type: 'error'
                       });
                     } finally {
@@ -693,7 +740,11 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
-                  <span>{cloudSyncing ? 'Syncing...' : 'Backup to Cloud Now'}</span>
+                  <span>
+                    {cloudSyncing
+                      ? (isSwahili ? 'Inahifadhi...' : 'Syncing...')
+                      : (isSwahili ? 'Hifadhi Mtandaoni Sasa' : 'Backup to Cloud Now')}
+                  </span>
                 </button>
 
                 <button
@@ -706,18 +757,22 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                       setCloudMeta(getLastCloudSyncMeta());
                       if (res.restored) {
                         setBackupToast({
-                          text: `Recovered "${res.shopName}" (${res.counts.products} products, ${res.counts.invoices} invoices) from ${cloudUser.email}!`,
+                          text: isSwahili
+                            ? `Data za "${res.shopName}" zimerejeshwa (Bidhaa ${res.counts.products}, Ankara ${res.counts.invoices}) kutoka ${cloudUser.email}!`
+                            : `Recovered "${res.shopName}" (${res.counts.products} products, ${res.counts.invoices} invoices) from ${cloudUser.email}!`,
                           type: 'success'
                         });
                       } else {
                         setBackupToast({
-                          text: 'No previous cloud backup found for this email yet.',
+                          text: isSwahili
+                            ? 'Hakuna hifadhi ya awali ya mtandaoni iliyopatikana kwa email hii bado.'
+                            : 'No previous cloud backup found for this email yet.',
                           type: 'error'
                         });
                       }
                     } catch (err) {
                       setBackupToast({
-                        text: err instanceof Error ? err.message : 'Failed to recover backup from email.',
+                        text: err instanceof Error ? err.message : (isSwahili ? 'Imeshindikana kurejesha hifadhi kutoka email.' : 'Failed to recover backup from email.'),
                         type: 'error'
                       });
                     } finally {
@@ -727,7 +782,11 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <RotateCcw className={`h-3.5 w-3.5 ${cloudRestoring ? 'animate-spin' : ''}`} />
-                  <span>{cloudRestoring ? 'Restoring...' : 'Recover via Email'}</span>
+                  <span>
+                    {cloudRestoring
+                      ? (isSwahili ? 'Inarejesha...' : 'Restoring...')
+                      : (isSwahili ? 'Rejesha kwa Email' : 'Recover via Email')}
+                  </span>
                 </button>
 
                 <button
@@ -736,34 +795,45 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 cursor-pointer"
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                  <span>Sign Out</span>
+                  <span>{isSwahili ? 'Ondoka' : 'Sign Out'}</span>
                 </button>
               </>
-            ) : (
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    const u = await signInWithGoogleEmail();
-                    setBackupToast({
-                      text: `Signed in with ${u.email}. Click Backup to Cloud Now or wait for auto-sync.`,
-                      type: 'success'
-                    });
-                  } catch (err) {
-                    setBackupToast({
-                      text: err instanceof Error ? err.message : 'Email sign-in was cancelled or failed.',
-                      type: 'error'
-                    });
-                  }
-                }}
-                className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2 cursor-pointer shadow-xs"
-              >
-                <LogIn className="h-4 w-4 text-emerald-400" />
-                <span>Sign In with Email for Cloud Backup</span>
-              </button>
-            )}
+            ) : null}
           </div>
         </div>
+
+        {(!cloudUser || !cloudEmailVerified) && (
+          <div className="pt-1">
+            <CloudAuthForm
+              user={cloudUser}
+              emailVerified={cloudEmailVerified}
+              compact
+              language={language}
+              onAuthenticated={u => {
+                setCloudUser(u);
+                setCloudEmailVerified(Boolean(u.emailVerified));
+                if (u.emailVerified) {
+                  setBackupToast({
+                    text: isSwahili
+                      ? `Umeingia kwa ${u.email}. Bonyeza Hifadhi Mtandaoni Sasa au subiri usawazishaji wa moja kwa moja.`
+                      : `Signed in with ${u.email}. Click Backup to Cloud Now or wait for auto-sync.`,
+                    type: 'success'
+                  });
+                }
+              }}
+              onVerified={u => {
+                setCloudUser(u);
+                setCloudEmailVerified(true);
+                setBackupToast({
+                  text: isSwahili
+                    ? `Email imethibitishwa kwa ${u.email}! Hifadhi na Urejesho wa Mtandaoni sasa uko hai.`
+                    : `Email verified for ${u.email}! Cloud Backup & Recovery are now active.`,
+                  type: 'success'
+                });
+              }}
+            />
+          </div>
+        )}
 
         {/* MULTI-DEVICE SHOP TEAM SYNC SECTION */}
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
@@ -779,19 +849,23 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   </span>
                   {joinedShop && (
                     <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                      {joinedShop.shopName} • {joinedShop.role} • {Math.max(1, shopMembers.length)} Live
+                      {joinedShop.shopName} • {joinedShop.role} • {Math.max(1, shopMembers.length)} {isSwahili ? 'Hai' : 'Live'}
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-slate-500">
                   {joinedShop
-                    ? `Shop ID: ${joinedShop.shopId} — POS sales, invoices, and stock sync automatically across connected devices.`
-                    : 'Allow cashiers, managers, and stock clerks to connect their own phones or PCs to this shop in real time.'}
+                    ? (isSwahili
+                        ? `Namba ya Duka: ${joinedShop.shopId} — Mauzo ya POS, ankara na stoki vinasawazishwa kiotomatiki kwenye vifaa vilivyounganishwa.`
+                        : `Shop ID: ${joinedShop.shopId} — POS sales, invoices, and stock sync automatically across connected devices.`)
+                    : (isSwahili
+                        ? 'Ruhusu wauzaji, mameneja na watunza stoki kuunganisha simu au kompyuta zao kwenye duka hili moja kwa moja.'
+                        : 'Allow cashiers, managers, and stock clerks to connect their own phones or PCs to this shop in real time.')}
                 </p>
               </div>
             </div>
 
-            {cloudUser && !joinedShop && (
+            {cloudUser && cloudEmailVerified && !joinedShop && (
               <button
                 type="button"
                 disabled={shopSyncBusy}
@@ -802,12 +876,14 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                     setJoinedShop(meta);
                     await loadTeamDirectory(cloudUser, meta);
                     setBackupToast({
-                      text: `Live Multi-Device Sync enabled for "${meta.shopName}". Share Shop ID (${meta.shopId}) or invite staff emails below.`,
+                      text: isSwahili
+                        ? `Muunganisho wa Vifaa Vingi umewashwa kwa "${meta.shopName}". Namba ya Duka: ${meta.shopId}.`
+                        : `Live Multi-Device Sync enabled for "${meta.shopName}". Share Shop ID (${meta.shopId}) or invite staff emails below.`,
                       type: 'success'
                     });
                   } catch (err) {
                     setBackupToast({
-                      text: err instanceof Error ? err.message : 'Unable to enable team sync right now.',
+                      text: err instanceof Error ? err.message : (isSwahili ? 'Imeshindikana kuwasha muunganisho wa timu sasa hivi.' : 'Unable to enable team sync right now.'),
                       type: 'error'
                     });
                   } finally {
@@ -817,15 +893,19 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                 className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
               >
                 <Users className="h-3.5 w-3.5" />
-                <span>{shopSyncBusy ? 'Enabling...' : 'Enable Multi-Device Sync (Owner)'}</span>
+                <span>
+                  {shopSyncBusy
+                    ? (isSwahili ? 'Inawasha...' : 'Enabling...')
+                    : (isSwahili ? 'Washa Muunganisho wa Vifaa (Mmiliki)' : 'Enable Multi-Device Sync (Owner)')}
+                </span>
               </button>
             )}
           </div>
 
-          {cloudUser && !joinedShop && pendingInvites.length > 0 && (
+          {cloudUser && cloudEmailVerified && !joinedShop && pendingInvites.length > 0 && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
               <span className="font-bold text-xs text-emerald-900 block">
-                Pending Team Shop Invitation(s) for {cloudUser.email}
+                {isSwahili ? `Mialiko ya Duka Inayosubiri kwa ${cloudUser.email}` : `Pending Team Shop Invitation(s) for ${cloudUser.email}`}
               </span>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {pendingInvites.map(inv => (
@@ -835,7 +915,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   >
                     <div>
                       <strong className="text-slate-900 block">{inv.shopName}</strong>
-                      <span className="text-[10px] text-slate-500">Role: {inv.role}</span>
+                      <span className="text-[10px] text-slate-500">{isSwahili ? 'Wadhifa:' : 'Role:'} {inv.role}</span>
                     </div>
                     <button
                       type="button"
@@ -848,12 +928,14 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                           setPendingInvites([]);
                           await loadTeamDirectory(cloudUser, meta);
                           setBackupToast({
-                            text: `Joined shared shop "${meta.shopName}" as ${meta.role}.`,
+                            text: isSwahili
+                              ? `Umejiunga na duka la "${meta.shopName}" kama ${meta.role}.`
+                              : `Joined shared shop "${meta.shopName}" as ${meta.role}.`,
                             type: 'success'
                           });
                         } catch (err) {
                           setBackupToast({
-                            text: err instanceof Error ? err.message : 'Unable to join shop.',
+                            text: err instanceof Error ? err.message : (isSwahili ? 'Imeshindikana kujiunga na duka.' : 'Unable to join shop.'),
                             type: 'error'
                           });
                         } finally {
@@ -862,7 +944,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                       }}
                       className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
                     >
-                      Accept &amp; Join
+                      {isSwahili ? 'Kubali na Jiunge' : 'Accept & Join'}
                     </button>
                   </div>
                 ))}
@@ -870,13 +952,13 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             </div>
           )}
 
-          {cloudUser && joinedShop && (
+          {cloudUser && cloudEmailVerified && joinedShop && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
               {joinedShop.role === 'Owner' && (
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                   <span className="font-bold text-[11px] text-slate-800 flex items-center gap-1.5">
                     <UserPlus className="h-3.5 w-3.5 text-indigo-600" />
-                    <span>Invite Staff Email</span>
+                    <span>{isSwahili ? 'Alika Email ya Mfanyakazi' : 'Invite Staff Email'}</span>
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     <input
@@ -891,9 +973,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                       onChange={e => setStaffInviteRole(e.target.value as Exclude<ShopRole, 'Owner'>)}
                       className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-semibold"
                     >
-                      <option value="Cashier">Cashier</option>
-                      <option value="Manager">Manager</option>
-                      <option value="Inventory Clerk">Inventory Clerk</option>
+                      <option value="Cashier">{isSwahili ? 'Muuzaji (Cashier)' : 'Cashier'}</option>
+                      <option value="Manager">{isSwahili ? 'Meneja' : 'Manager'}</option>
+                      <option value="Inventory Clerk">{isSwahili ? 'Mtunza Stoki' : 'Inventory Clerk'}</option>
                     </select>
                     <button
                       type="button"
@@ -911,12 +993,14 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                           setShopInvites(prev => [inv, ...prev]);
                           setStaffInviteEmail('');
                           setBackupToast({
-                            text: `Invite created for ${inv.invitedEmail} (${inv.role}) — Code: ${inv.id}.`,
+                            text: isSwahili
+                              ? `Mwaliko umetengenezwa kwa ${inv.invitedEmail} (${inv.role}) — Kifunguo: ${inv.id}.`
+                              : `Invite created for ${inv.invitedEmail} (${inv.role}) — Code: ${inv.id}.`,
                             type: 'success'
                           });
                         } catch (err) {
                           setBackupToast({
-                            text: err instanceof Error ? err.message : 'Unable to send invite.',
+                            text: err instanceof Error ? err.message : (isSwahili ? 'Imeshindikana kutuma mwaliko.' : 'Unable to send invite.'),
                             type: 'error'
                           });
                         } finally {
@@ -925,7 +1009,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                       }}
                       className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
                     >
-                      Invite Staff
+                      {isSwahili ? 'Alika Mfanyakazi' : 'Invite Staff'}
                     </button>
                   </div>
                   {shopInvites.length > 0 && (
@@ -943,7 +1027,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                               type="button"
                               onClick={() => navigator.clipboard.writeText(`Shop ID: ${inv.shopId}\nInvite Code: ${inv.id}`)}
                               className="p-1 text-slate-600 hover:text-indigo-600 cursor-pointer"
-                              title="Copy Invite"
+                              title={isSwahili ? 'Nakili Mwaliko' : 'Copy Invite'}
                             >
                               <Copy className="h-3 w-3" />
                             </button>
@@ -954,7 +1038,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                                 setShopInvites(prev => prev.filter(i => i.id !== inv.id));
                               }}
                               className="p-1 text-rose-600 hover:text-rose-800 cursor-pointer"
-                              title="Remove Invite"
+                              title={isSwahili ? 'Ondoa Mwaliko' : 'Remove Invite'}
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
@@ -969,7 +1053,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-[11px] text-slate-800">
-                    Connected Devices ({shopMembers.length})
+                    {isSwahili ? `Vifaa Vilivyounganishwa (${shopMembers.length})` : `Connected Devices (${shopMembers.length})`}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -981,7 +1065,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                           await pushShopWorkspaceModules(cloudUser, joinedShop.shopId);
                           await loadTeamDirectory(cloudUser, joinedShop);
                           setBackupToast({
-                            text: `Live shop state pushed across ${Math.max(1, shopMembers.length)} device(s).`,
+                            text: isSwahili
+                              ? `Hali ya duka imesukumwa kwenye vifaa ${Math.max(1, shopMembers.length)}.`
+                              : `Live shop state pushed across ${Math.max(1, shopMembers.length)} device(s).`,
                             type: 'success'
                           });
                         } finally {
@@ -990,7 +1076,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                       }}
                       className="px-2 py-1 rounded bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-[10px] cursor-pointer"
                     >
-                      Push Now
+                      {isSwahili ? 'Tuma Sasa' : 'Push Now'}
                     </button>
                     <button
                       type="button"
@@ -1002,7 +1088,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                       }}
                       className="px-2 py-1 rounded bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-[10px] cursor-pointer"
                     >
-                      Leave
+                      {isSwahili ? 'Ondoka' : 'Leave'}
                     </button>
                   </div>
                 </div>
@@ -1023,7 +1109,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                             setShopMembers(prev => prev.filter(m => m.uid !== mem.uid));
                           }}
                           className="p-1 text-rose-600 hover:text-rose-800 cursor-pointer"
-                          title="Remove Member"
+                          title={isSwahili ? 'Ondoa Mwanachama' : 'Remove Member'}
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -1047,14 +1133,18 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-black uppercase tracking-tight text-slate-900 dark:text-white">
-                  1-Click Full System Backup & Restore (Offline & Online Ready)
+                  {isSwahili
+                    ? 'Hifadhi Kamili ya Mfumo & Kurejesha Data (Bonyeza Mara 1)'
+                    : '1-Click Full System Backup & Restore (Offline & Online Ready)'}
                 </h3>
                 <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                  Zero Data Loss
+                  {isSwahili ? 'Bila Kupoteza Data' : 'Zero Data Loss'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Download a complete snapshot of your shop’s products, stock, invoices, customers, and accounting ledgers to a file—or restore your entire business when switching computers or phones.
+                {isSwahili
+                  ? 'Pakua nakala kamili ya bidhaa, stoki, ankara, wateja na mahesabu yako kwenye faili — au rejesha biashara yako yote unapobadilisha simu au kompyuta.'
+                  : 'Download a complete snapshot of your shop’s products, stock, invoices, customers, and accounting ledgers to a file—or restore your entire business when switching computers or phones.'}
               </p>
             </div>
           </div>
@@ -1066,7 +1156,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
               className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
             >
               <Download className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Download Full Backup (.JSON)</span>
+              <span>{isSwahili ? 'Pakua Hifadhi Kamili (.JSON)' : 'Download Full Backup (.JSON)'}</span>
             </button>
 
             <button
@@ -1075,12 +1165,12 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Export Excel / CSV Workbook</span>
+              <span>{isSwahili ? 'Pakua Kitabu cha Excel / CSV' : 'Export Excel / CSV Workbook'}</span>
             </button>
 
             <label className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs">
               <Upload className="h-3.5 w-3.5" />
-              <span>Restore from Backup File</span>
+              <span>{isSwahili ? 'Rejesha Kutoka Faili' : 'Restore from Backup File'}</span>
               <input
                 type="file"
                 accept=".json,application/json"
@@ -1124,13 +1214,13 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <span className="px-2 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px] uppercase">
-                  Backup File Ready to Restore
+                  {isSwahili ? 'Faili la Hifadhi Lipo Tayari Kurejeshwa' : 'Backup File Ready to Restore'}
                 </span>
                 <h4 className="font-bold text-sm text-slate-900 mt-1">
                   {pendingRestoreSnapshot.shopName} — <span className="font-mono text-xs text-blue-700">{pendingRestoreSnapshot.fileName}</span>
                 </h4>
                 <p className="text-[11px] text-slate-600">
-                  Snapshot Date: <strong>{pendingRestoreSnapshot.exportedAt}</strong>
+                  {isSwahili ? 'Tarehe ya Hifadhi:' : 'Snapshot Date:'} <strong>{pendingRestoreSnapshot.exportedAt}</strong>
                 </p>
               </div>
 
@@ -1140,7 +1230,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   onClick={() => setPendingRestoreSnapshot(null)}
                   className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
                 >
-                  Cancel
+                  {isSwahili ? 'Ghairi' : 'Cancel'}
                 </button>
                 <button
                   type="button"
@@ -1148,20 +1238,20 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Confirm & Restore All Data Now</span>
+                  <span>{isSwahili ? 'Thibitisha na Rejesha Data Zote Sasa' : 'Confirm & Restore All Data Now'}</span>
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-1">
               {[
-                { label: 'Products', val: pendingRestoreSnapshot.counts.products },
-                { label: 'Invoices', val: pendingRestoreSnapshot.counts.invoices },
-                { label: 'Quotations', val: pendingRestoreSnapshot.counts.quotations },
-                { label: 'Customers', val: pendingRestoreSnapshot.counts.customers },
-                { label: 'Suppliers', val: pendingRestoreSnapshot.counts.suppliers },
-                { label: 'Transactions', val: pendingRestoreSnapshot.counts.transactions },
-                { label: 'Branches', val: pendingRestoreSnapshot.counts.branches }
+                { label: isSwahili ? 'Bidhaa' : 'Products', val: pendingRestoreSnapshot.counts.products },
+                { label: isSwahili ? 'Ankara' : 'Invoices', val: pendingRestoreSnapshot.counts.invoices },
+                { label: isSwahili ? 'Nukuu' : 'Quotations', val: pendingRestoreSnapshot.counts.quotations },
+                { label: isSwahili ? 'Wateja' : 'Customers', val: pendingRestoreSnapshot.counts.customers },
+                { label: isSwahili ? 'Wasambazaji' : 'Suppliers', val: pendingRestoreSnapshot.counts.suppliers },
+                { label: isSwahili ? 'Miamala' : 'Transactions', val: pendingRestoreSnapshot.counts.transactions },
+                { label: isSwahili ? 'Matawi' : 'Branches', val: pendingRestoreSnapshot.counts.branches }
               ].map((stat, idx) => (
                 <div key={idx} className="bg-white p-2 rounded-lg border border-blue-200 text-center">
                   <span className="block text-[9px] font-bold uppercase text-slate-400">{stat.label}</span>

@@ -622,7 +622,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span>Sales Counter</span>
+            <span>{language === 'SW' ? 'Kaunta ya Mauzo' : 'Sales Counter'}</span>
           </button>
           <button
             type="button"
@@ -633,17 +633,21 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span>Sales History</span>
+            <span>{language === 'SW' ? 'Historia ya Mauzo' : 'Sales History'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setIsZReportOpen(true)}
             className="px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-2xs cursor-pointer ml-auto"
-            title="Open End-of-Day Z-Report & Cashier Shift Reconciliation"
+            title={
+              language === 'SW'
+                ? 'Fungua Ripoti ya Kufunga Siku & Hesabu ya Droo'
+                : 'Open End-of-Day Z-Report & Cashier Shift Reconciliation'
+            }
           >
             <Calculator className="h-3.5 w-3.5 text-slate-950" />
-            <span>Close Shift / Z-Report</span>
+            <span>{language === 'SW' ? 'Funga Siku / Z-Report' : 'Close Shift / Z-Report'}</span>
           </button>
 
           <button
@@ -653,11 +657,15 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
               setIsScannerOpen(true);
             }}
             className="px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:text-emerald-700 hover:border-emerald-300 shadow-2xs cursor-pointer"
-            title="Verify invoice or receipt QR authenticity with camera"
+            title={
+              language === 'SW'
+                ? 'Hakiki uhalali wa ankara au risiti kwa kamera QR'
+                : 'Verify invoice or receipt QR authenticity with camera'
+            }
           >
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span className="hidden sm:inline">Verify Invoice QR</span>
-            <span className="sm:hidden">Verify QR</span>
+            <span className="hidden sm:inline">{language === 'SW' ? 'Hakiki Risiti QR' : 'Verify Invoice QR'}</span>
+            <span className="sm:hidden">{language === 'SW' ? 'Hakiki QR' : 'Verify QR'}</span>
           </button>
 
           <button
@@ -1724,6 +1732,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       <ZReportModal
         isOpen={isZReportOpen}
         onClose={() => setIsZReportOpen(false)}
+        language={language}
         currentBranch={currentBranch}
         activeCashier={activeCashier}
         activeShift={activeShift}

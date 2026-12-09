@@ -32,6 +32,7 @@ interface SupplierStaffProps {
 
 export default function SupplierStaff({ language, currentBranch, userEmail }: SupplierStaffProps) {
   const t = translations[language];
+  const isSw = language === 'SW';
 
   // Tab configurations
   const [procurementSubTab, setProcurementSubTab] = useState<'procure' | 'employees'>('procure');
@@ -47,18 +48,20 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
   const [showAddSupplier, setShowAddSupplier] = useState(false);
   const [showAddEmployee, setShowAddEmployee] = useState(false);
   const [showReplenishForm, setShowReplenishForm] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [confirmDeleteSupplierId, setConfirmDeleteSupplierId] = useState<string | null>(null);
 
   const poItemCols: TableColumnDef[] = [
-    { id: 'product', label: 'Product Name', pinned: true },
-    { id: 'qty', label: 'Batch Qty', defaultVisibleMobile: true },
-    { id: 'cost', label: 'Negotiated Cost', defaultVisibleMobile: false },
-    { id: 'total', label: 'Row Total', defaultVisibleMobile: true }
+    { id: 'product', label: isSw ? 'Jina la Bidhaa' : 'Product Name', pinned: true },
+    { id: 'qty', label: isSw ? 'Idadi' : 'Batch Qty', defaultVisibleMobile: true },
+    { id: 'cost', label: isSw ? 'Gharama ya Ununuzi' : 'Negotiated Cost', defaultVisibleMobile: false },
+    { id: 'total', label: isSw ? 'Jumla ya Mstari' : 'Row Total', defaultVisibleMobile: true }
   ];
   const staffCols: TableColumnDef[] = [
-    { id: 'employee', label: 'Employee', pinned: true },
-    { id: 'role', label: 'Assigned Role', defaultVisibleMobile: false },
-    { id: 'salary', label: 'Base Salary', defaultVisibleMobile: false },
-    { id: 'attendance', label: 'Attendance', pinned: true }
+    { id: 'employee', label: isSw ? 'Mfanyakazi' : 'Employee', pinned: true },
+    { id: 'role', label: isSw ? 'Wadhifa' : 'Assigned Role', defaultVisibleMobile: false },
+    { id: 'salary', label: isSw ? 'Mshahara' : 'Base Salary', defaultVisibleMobile: false },
+    { id: 'attendance', label: isSw ? 'Mahudhurio' : 'Attendance', pinned: true }
   ];
   const poColCtrl = useColumnVisibility('supplier_po_items', poItemCols);
   const staffColCtrl = useColumnVisibility('staff_attendance', staffCols);
@@ -187,20 +190,29 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
     setSelectedSupplier('');
     setShowReplenishForm(false);
     loadAllData();
-    alert('Repelishment Purchase Order Issued successfully to supplier!');
+    setStatusNotice(
+      isSw
+        ? 'Oda ya Ununuzi (PO) imetumwa kikamilifu kwa msambazaji!'
+        : 'Replenishment Purchase Order Issued successfully to supplier!'
+    );
+    setTimeout(() => setStatusNotice(null), 4000);
   };
 
   // Confirm goods delivery received -> trigger inventory increments
   const handleGoodsReceived = (poId: string) => {
     db.receivePurchaseOrder(poId, userEmail);
     loadAllData();
-    alert(language === 'SW' ? 'Shehena Imepokewa na Bidhaa Zimeongezwa stoki!' : 'PO Delivery checked OK: Branch Stocks inflated automatically and expense log entered!');
+    setStatusNotice(
+      isSw
+        ? 'Shehena imepokewa na bidhaa zimeongezwa kwenye stoki!'
+        : 'PO Delivery checked OK: Branch Stocks inflated automatically and expense log entered!'
+    );
+    setTimeout(() => setStatusNotice(null), 4000);
   };
 
   // Attendance switches
   const handleMarkAttend = (eId: string, status: 'Present' | 'Absent' | 'Leave' | 'Late') => {
     const today = new Date().toISOString().split('T')[0];
-    db.updateProduct; // avoid unused checker
     db.updateEmployeeAttendance(eId, today, status, userEmail);
     loadAllData();
   };
@@ -215,8 +227,14 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
             <Building2 className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">Suppliers, Procurement & Staff HR</h2>
-            <p className="text-xs text-slate-500 mt-0.5">Manage vendor directories, purchase orders, inventory replenishment, and staff payroll & attendance.</p>
+            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">
+              {isSw ? 'Wasambazaji, Manunuzi & Wafanyakazi (HR)' : 'Suppliers, Procurement & Staff HR'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isSw
+                ? 'Simamia orodha ya wasambazaji, oda za manunuzi (PO), kuongeza stoki, na mishahara & mahudhurio ya wafanyakazi.'
+                : 'Manage vendor directories, purchase orders, inventory replenishment, and staff payroll & attendance.'}
+            </p>
           </div>
         </div>
 
@@ -230,7 +248,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
             }`}
           >
             <Building2 className="h-3.5 w-3.5" />
-            <span>Procurement & Purchase Orders</span>
+            <span>{isSw ? 'Manunuzi & Oda (PO)' : 'Procurement & Purchase Orders'}</span>
           </button>
 
           <button
@@ -242,10 +260,19 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
             }`}
           >
             <UsersRound className="h-3.5 w-3.5" />
-            <span>Staff Payroll & Attendance</span>
+            <span>{isSw ? 'Mishahara & Mahudhurio ya Wafanyakazi' : 'Staff Payroll & Attendance'}</span>
           </button>
         </div>
       </div>
+
+      {statusNotice && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between">
+          <span>{statusNotice}</span>
+          <button type="button" onClick={() => setStatusNotice(null)} className="font-bold cursor-pointer">
+            ✕
+          </button>
+        </div>
+      )}
 
       {procurementSubTab === 'procure' && (
         <div className="space-y-6">
@@ -257,7 +284,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
               className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-xs transition-colors cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>Register Supply Partner</span>
+              <span>{isSw ? 'Sajili Msambazaji Mpya' : 'Register Supply Partner'}</span>
             </button>
 
             <button
@@ -265,7 +292,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
               className="bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-2xs transition-colors cursor-pointer"
             >
               <NotebookPen className="h-4 w-4 text-blue-600" />
-              <span>Issue Restock Purchase Order (PO)</span>
+              <span>{isSw ? 'Toa Oda ya Kuongeza Stoki (PO)' : 'Issue Restock Purchase Order (PO)'}</span>
             </button>
           </div>
 
@@ -273,34 +300,38 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
           {showAddSupplier && (
             <form onSubmit={handleSaveSupplier} className="bg-white dark:bg-slate-950 border p-6 rounded-xl shadow text-xs grid grid-cols-1 md:grid-cols-3 gap-4 animate-fade-in">
               <div className="md:col-span-3 border-b pb-1">
-                <span className="font-extrabold text-slate-800 uppercase text-xs">Register Supply Partner</span>
+                <span className="font-extrabold text-slate-800 uppercase text-xs">
+                  {isSw ? 'Sajili Mshirika wa Ugavi (Msambazaji)' : 'Register Supply Partner'}
+                </span>
               </div>
               <div>
-                <label className="font-bold text-slate-600">Supplier Name *</label>
-                <input type="text" value={supName} onChange={(e) => setSupName(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg" placeholder="Contact Representative" required />
+                <label className="font-bold text-slate-600">{isSw ? 'Jina la Msambazaji *' : 'Supplier Name *'}</label>
+                <input type="text" value={supName} onChange={(e) => setSupName(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg" placeholder={isSw ? 'Jina la mwakilishi' : 'Contact Representative'} required />
               </div>
               <div>
-                <label className="font-bold text-slate-600">Company Name</label>
-                <input type="text" value={supComp} onChange={(e) => setSupComp(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg" placeholder="Industrial Corp" />
+                <label className="font-bold text-slate-600">{isSw ? 'Jina la Kampuni' : 'Company Name'}</label>
+                <input type="text" value={supComp} onChange={(e) => setSupComp(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg" placeholder={isSw ? 'Kampuni ya Usambazaji' : 'Industrial Corp'} />
               </div>
               <div>
-                <label className="font-bold text-slate-600">Company TIN</label>
+                <label className="font-bold text-slate-600">{isSw ? 'TIN ya Kampuni' : 'Company TIN'}</label>
                 <input type="text" value={supTin} onChange={(e) => setSupTin(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg font-mono" />
               </div>
               <div>
-                <label className="font-bold text-slate-600">Contact Phone *</label>
+                <label className="font-bold text-slate-600">{isSw ? 'Namba ya Simu *' : 'Contact Phone *'}</label>
                 <input type="text" value={supPhone} onChange={(e) => setSupPhone(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg" required />
               </div>
               <div>
-                <label className="font-bold text-slate-600">Partner Rating (1-5)</label>
+                <label className="font-bold text-slate-600">{isSw ? 'Kiwango cha Ubora (1-5)' : 'Partner Rating (1-5)'}</label>
                 <input type="number" value={supRating} min="1" max="5" onChange={(e) => setSupRating(Number(e.target.value))} className="w-full border p-2 mt-1 rounded bg-slate-50" />
               </div>
               <div className="md:col-span-3">
-                <label className="font-bold text-slate-600">Corporate Address</label>
+                <label className="font-bold text-slate-600">{isSw ? 'Anwani ya Kampuni' : 'Corporate Address'}</label>
                 <input type="text" value={supAddr} onChange={(e) => setSupAddr(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg" />
               </div>
               <div className="md:col-span-3 flex justify-end">
-                <button type="submit" className="bg-indigo-650 hover:bg-indigo-700 text-white p-2 px-6 font-bold rounded-lg">Initialize Supplier agreement</button>
+                <button type="submit" className="bg-indigo-650 hover:bg-indigo-700 text-white p-2 px-6 font-bold rounded-lg cursor-pointer">
+                  {isSw ? 'Hifadhi Msambazaji' : 'Initialize Supplier agreement'}
+                </button>
               </div>
             </form>
           )}
@@ -309,27 +340,33 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
           {showReplenishForm && (
             <form onSubmit={handleReplenishSubmit} className="bg-white dark:bg-slate-950 p-6 rounded-xl border shadow-lg text-xs space-y-4 animate-fade-in">
               <div className="border-b pb-1 flex justify-between">
-                <span className="font-extrabold text-xs text-slate-800 uppercase">Draft Purchase Order</span>
-                <button type="button" onClick={() => setShowReplenishForm(false)} className="text-slate-400 underline font-bold">Close Drawer</button>
+                <span className="font-extrabold text-xs text-slate-800 uppercase">
+                  {isSw ? 'Rasimu ya Oda ya Ununuzi (PO)' : 'Draft Purchase Order'}
+                </span>
+                <button type="button" onClick={() => setShowReplenishForm(false)} className="text-slate-400 underline font-bold cursor-pointer">
+                  {isSw ? 'Funga' : 'Close Drawer'}
+                </button>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="font-bold text-slate-600 block">Delivery Branch</label>
-                  <strong className="text-sm border-b pb-1 font-sans text-indigo-700 dark:text-indigo-400 block mt-1 uppercase">HQ / Main Branch Depot</strong>
+                  <label className="font-bold text-slate-600 block">{isSw ? 'Tawi Linalopokea' : 'Delivery Branch'}</label>
+                  <strong className="text-sm border-b pb-1 font-sans text-indigo-700 dark:text-indigo-400 block mt-1 uppercase">
+                    {branches.find(b => b.id === currentBranch)?.name || (isSw ? 'Tawi Kuu (HQ)' : 'HQ / Main Branch Depot')}
+                  </strong>
                 </div>
 
                 <div>
-                  <label className="font-bold text-slate-600">Select Registered Supplier *</label>
+                  <label className="font-bold text-slate-600">{isSw ? 'Chagua Msambazaji Aliyesajiliwa *' : 'Select Registered Supplier *'}</label>
                   <select
                     value={selectedSupplier}
                     onChange={(e) => setSelectedSupplier(e.target.value)}
                     className="w-full bg-slate-50 border p-2 mt-1 rounded-lg"
                     required
                   >
-                    <option value="">Choose Supplier...</option>
+                    <option value="">{isSw ? 'Chagua Msambazaji...' : 'Choose Supplier...'}</option>
                     {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name} ({s.companyName || 'Corporate'})</option>
+                      <option key={s.id} value={s.id}>{s.name} ({s.companyName || (isSw ? 'Kampuni' : 'Corporate')})</option>
                     ))}
                   </select>
                 </div>
@@ -337,7 +374,9 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
               {/* Replenish item arrays builder */}
               <div className="space-y-2 border-t pt-4">
-                <label className="font-bold text-slate-705 block uppercase text-[10px]">Add stock lines to Draft PO</label>
+                <label className="font-bold text-slate-705 block uppercase text-[10px]">
+                  {isSw ? 'Ongeza bidhaa kwenye Oda ya Ununuzi' : 'Add stock lines to Draft PO'}
+                </label>
                 <select
                   onChange={(e) => {
                     if (e.target.value) {
@@ -347,7 +386,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                   }}
                   className="bg-slate-50 border p-2 rounded max-w-sm w-full font-semibold"
                 >
-                  <option value="">Insert Product to restock...</option>
+                  <option value="">{isSw ? 'Chagua Bidhaa ya Kuongeza Stoki...' : 'Insert Product to restock...'}</option>
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>{p.name} [SKU: {p.sku}]</option>
                   ))}
@@ -367,10 +406,10 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                       <table className="w-full text-left bg-white rounded-lg overflow-hidden border">
                         <thead className="bg-slate-100 font-bold border-b">
                           <tr>
-                            {poColCtrl.isVisible('product') && <th className="p-2">Product Name</th>}
-                            {poColCtrl.isVisible('qty') && <th className="p-2 text-center">Batch Quantity</th>}
-                            {poColCtrl.isVisible('cost') && <th className="p-2 text-right">Negotiated Cost (TZS)</th>}
-                            {poColCtrl.isVisible('total') && <th className="p-2 text-right">Row Total</th>}
+                            {poColCtrl.isVisible('product') && <th className="p-2">{isSw ? 'Jina la Bidhaa' : 'Product Name'}</th>}
+                            {poColCtrl.isVisible('qty') && <th className="p-2 text-center">{isSw ? 'Idadi' : 'Batch Quantity'}</th>}
+                            {poColCtrl.isVisible('cost') && <th className="p-2 text-right">{isSw ? 'Gharama (TZS)' : 'Negotiated Cost (TZS)'}</th>}
+                            {poColCtrl.isVisible('total') && <th className="p-2 text-right">{isSw ? 'Jumla' : 'Row Total'}</th>}
                           </tr>
                         </thead>
                         <tbody>
@@ -424,9 +463,9 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
               <button
                 type="submit"
-                className="bg-indigo-650 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-lg shadow"
+                className="bg-indigo-650 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-lg shadow cursor-pointer"
               >
-                Sign & Dispatch Purchase Order
+                {isSw ? 'Saini na Tuma Oda ya Ununuzi' : 'Sign & Dispatch Purchase Order'}
               </button>
             </form>
           )}
@@ -436,17 +475,23 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
             <div className="flex flex-col items-center justify-center p-10 text-center text-slate-400 bg-white dark:bg-slate-950 rounded-xl border">
               <Star className="h-10 w-10 text-slate-300 mb-2" />
               <span className="font-extrabold text-sm uppercase text-slate-500">{t.noData}</span>
-              <p className="text-xs text-slate-400 mt-1">Please register suppliers who replenish your hardware, grocery, electronic stocks.</p>
+              <p className="text-xs text-slate-400 mt-1">
+                {isSw
+                  ? 'Tafadhali sajili wasambazaji wanaokuletea mizigo ya biashara yako.'
+                  : 'Please register suppliers who replenish your hardware, grocery, electronic stocks.'}
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs bg-white dark:bg-slate-950 p-4 border rounded-xl">
               <div className="space-y-3">
-                <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-1">Supply Partners</span>
+                <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-1">
+                  {isSw ? 'Washirika wa Ugavi (Wasambazaji)' : 'Supply Partners'}
+                </span>
                 {suppliers.map((s) => (
                   <div key={s.id} className="p-3 bg-slate-50 dark:bg-slate-900 border rounded-lg flex justify-between items-center">
                     <div>
                       <strong className="text-slate-900 dark:text-white text-xs">{s.name}</strong>
-                      <p className="text-slate-450 text-[10.5px] mt-0.5">{s.companyName || 'Retailer Partner'} - {s.phone}</p>
+                      <p className="text-slate-450 text-[10.5px] mt-0.5">{s.companyName || (isSw ? 'Msambazaji' : 'Retailer Partner')} - {s.phone}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <div className="flex gap-0.5 text-amber-500">
@@ -454,19 +499,36 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                           <Star key={i} className="h-3 w-3 fill-amber-500" />
                         ))}
                       </div>
-                      <button
-                        onClick={() => {
-                          const msg = `Are you sure you want to delete supplier "${s.name}"?`;
-                          if (window.confirm(msg)) {
-                            db.deleteSupplier(s.id, userEmail);
-                            setSuppliers(db.getSuppliers());
-                          }
-                        }}
-                        className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 dark:hover:bg-rose-950/20 transition cursor-pointer"
-                        title="Delete"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {confirmDeleteSupplierId === s.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              db.deleteSupplier(s.id, userEmail);
+                              setSuppliers(db.getSuppliers());
+                              setConfirmDeleteSupplierId(null);
+                            }}
+                            className="px-2 py-0.5 bg-rose-600 text-white text-[10px] font-bold rounded cursor-pointer"
+                          >
+                            {isSw ? 'Futa' : 'Confirm'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteSupplierId(null)}
+                            className="px-1.5 py-0.5 bg-slate-200 text-slate-700 text-[10px] font-bold rounded cursor-pointer"
+                          >
+                            {isSw ? 'Hapana' : 'No'}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmDeleteSupplierId(s.id)}
+                          className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 dark:hover:bg-rose-950/20 transition cursor-pointer"
+                          title={isSw ? 'Futa msambazaji' : 'Delete'}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -474,9 +536,13 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
               {/* Purchase replenishment logs */}
               <div className="space-y-3">
-                <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-1">Purchase orders replenishment tracker</span>
+                <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-1">
+                  {isSw ? 'Ufuatiliaji wa Oda za Ununuzi (PO)' : 'Purchase orders replenishment tracker'}
+                </span>
                 {purchases.length === 0 ? (
-                  <p className="text-slate-400 italic text-center py-6">No replenishment log records found.</p>
+                  <p className="text-slate-400 italic text-center py-6">
+                    {isSw ? 'Hakuna kumbukumbu za oda za manunuzi bado.' : 'No replenishment log records found.'}
+                  </p>
                 ) : (
                   <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
                     {purchases.map((po) => {
@@ -485,18 +551,23 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                         <div key={po.id} className="p-3 bg-slate-50 dark:bg-slate-900 border rounded-lg flex justify-between items-center">
                           <div>
                             <span className="font-mono font-black text-slate-900 dark:text-white">{po.poNumber}</span>
-                            <p className="text-[10px] text-slate-405 mt-0.5">Supplier: {sup?.name || 'Bulk vendor'} - Total: <span className="font-bold text-indigo-750 font-mono">TZS {po.grandTotal.toLocaleString()}</span></p>
+                            <p className="text-[10px] text-slate-405 mt-0.5">
+                              {isSw ? 'Msambazaji:' : 'Supplier:'} {sup?.name || (isSw ? 'Msambazaji' : 'Bulk vendor')} - {isSw ? 'Jumla:' : 'Total:'}{' '}
+                              <span className="font-bold text-indigo-750 font-mono">TZS {po.grandTotal.toLocaleString()}</span>
+                            </p>
                           </div>
                           {po.status === 'Sent' ? (
                             <button
                               onClick={() => handleGoodsReceived(po.id)}
-                              className="bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-bold py-1 px-3 rounded flex items-center gap-1 leading-none shadow-sm"
+                              className="bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-bold py-1 px-3 rounded flex items-center gap-1 leading-none shadow-sm cursor-pointer"
                             >
                               <FileCheck className="h-3.5 w-3.5" />
-                              <span>Confirm Received</span>
+                              <span>{isSw ? 'Thibitisha Mzigo Umefika' : 'Confirm Received'}</span>
                             </button>
                           ) : (
-                            <span className="text-[10px] font-black font-mono text-green-700 bg-green-50 px-2 py-1 rounded">GOODS RECEIVED OK</span>
+                            <span className="text-[10px] font-black font-mono text-green-700 bg-green-50 px-2 py-1 rounded">
+                              {isSw ? 'MZIGO UMEPOKELEWA' : 'GOODS RECEIVED OK'}
+                            </span>
                           )}
                         </div>
                       );
@@ -514,49 +585,55 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
         <div className="space-y-6">
           
           <div className="flex justify-between items-center bg-slate-50 dark:bg-slate-900/40 p-3 rounded-lg border">
-            <span className="font-extrabold text-xs text-slate-650 uppercase">Active Employee Directory</span>
+            <span className="font-extrabold text-xs text-slate-650 uppercase">
+              {isSw ? 'Orodha ya Wafanyakazi Waliosajiliwa' : 'Active Employee Directory'}
+            </span>
             <button
               onClick={() => setShowAddEmployee(!showAddEmployee)}
-              className="bg-indigo-650 hover:bg-indigo-700 text-white text-xs font-black px-4 py-2 rounded-lg flex items-center gap-1 leading-none shadow"
+              className="bg-indigo-650 hover:bg-indigo-700 text-white text-xs font-black px-4 py-2 rounded-lg flex items-center gap-1 leading-none shadow cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>Add Staff Profile</span>
+              <span>{isSw ? 'Sajili Mfanyakazi' : 'Add Staff Profile'}</span>
             </button>
           </div>
 
           {showAddEmployee && (
             <form onSubmit={handleSaveEmployee} className="bg-white dark:bg-slate-950 border p-6 rounded-xl shadow text-xs grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-fade-in">
               <div className="lg:col-span-3 border-b pb-1">
-                <span className="font-extrabold text-slate-800 uppercase text-xs">New Employee Dossier</span>
+                <span className="font-extrabold text-slate-800 uppercase text-xs">
+                  {isSw ? 'Fomu ya Mfanyakazi Mpya' : 'New Employee Dossier'}
+                </span>
               </div>
               <div>
-                <label className="font-bold text-slate-600">Employee Full Name *</label>
+                <label className="font-bold text-slate-600">{isSw ? 'Jina Kamili la Mfanyakazi *' : 'Employee Full Name *'}</label>
                 <input type="text" value={empName} onChange={(e) => setEmpName(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg" required />
               </div>
               <div>
-                <label className="font-bold text-slate-600">Enterprise Role Designation *</label>
+                <label className="font-bold text-slate-600">{isSw ? 'Wadhifa Katika Mfumo *' : 'Enterprise Role Designation *'}</label>
                 <select value={empRole} onChange={(e) => setEmpRole(e.target.value as any)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg font-bold">
-                  <option value="Manager">Manager / Branch Supervisor</option>
-                  <option value="Accountant">Accountant / Treasurer</option>
-                  <option value="Cashier">Cashier / Counter Operator</option>
-                  <option value="Salesperson">Salesperson / Representative</option>
-                  <option value="Storekeeper">Storekeeper / Inventory Controller</option>
+                  <option value="Manager">{isSw ? 'Meneja / Msimamizi wa Tawi' : 'Manager / Branch Supervisor'}</option>
+                  <option value="Accountant">{isSw ? 'Mhasibu / Mtunza Fedha' : 'Accountant / Treasurer'}</option>
+                  <option value="Cashier">{isSw ? 'Muuzaji (Cashier)' : 'Cashier / Counter Operator'}</option>
+                  <option value="Salesperson">{isSw ? 'Mwakilishi wa Mauzo' : 'Salesperson / Representative'}</option>
+                  <option value="Storekeeper">{isSw ? 'Mtunza Stoo / Stoki' : 'Storekeeper / Inventory Controller'}</option>
                 </select>
               </div>
               <div>
-                <label className="font-bold text-slate-600">Authorized Phone *</label>
+                <label className="font-bold text-slate-600">{isSw ? 'Namba ya Simu *' : 'Authorized Phone *'}</label>
                 <input type="text" value={empPhone} onChange={(e) => setEmpPhone(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg font-semibold" required />
               </div>
               <div>
-                <label className="font-bold text-slate-600">Secure SSO Email</label>
+                <label className="font-bold text-slate-600">{isSw ? 'Barua Pepe (Email)' : 'Secure SSO Email'}</label>
                 <input type="email" value={empEmail} onChange={(e) => setEmpEmail(e.target.value)} className="w-full bg-slate-50 border p-2.5 mt-1 rounded-lg" placeholder="email@enterprise.com" />
               </div>
               <div>
-                <label className="font-bold text-slate-600">Agreed Base Salary (TZS / Month)</label>
+                <label className="font-bold text-slate-600">{isSw ? 'Mshahara wa Mwezi (TZS)' : 'Agreed Base Salary (TZS / Month)'}</label>
                 <input type="number" value={empSalary || ''} onChange={(e) => setEmpSalary(Number(e.target.value))} className="w-full bg-slate-50 border p-2.5 mt-1 rounded-lg font-mono font-bold text-emerald-850" />
               </div>
               <div className="lg:col-span-3 flex justify-end">
-                <button type="submit" className="bg-indigo-650 hover:bg-indigo-700 text-white p-2.5 px-6 font-bold rounded-lg shadow">Onboard Employee & Lock Permissions</button>
+                <button type="submit" className="bg-indigo-650 hover:bg-indigo-700 text-white p-2.5 px-6 font-bold rounded-lg shadow cursor-pointer">
+                  {isSw ? 'Sajili Mfanyakazi & Funga Ruhusa' : 'Onboard Employee & Lock Permissions'}
+                </button>
               </div>
             </form>
           )}
@@ -565,7 +642,11 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
             <div className="flex flex-col items-center justify-center p-12 text-center text-slate-400 bg-white dark:bg-slate-950 rounded-xl border">
               <UsersRound className="h-10 w-10 text-slate-300 mb-2" />
               <span className="font-extrabold text-sm uppercase text-slate-500">{t.noData}</span>
-              <p className="text-xs text-slate-400 mt-1">Onboard staff members to log daily attendance sheets, lock role permissions, and track salaries.</p>
+              <p className="text-xs text-slate-400 mt-1">
+                {isSw
+                  ? 'Sajili wafanyakazi wako ili kufuatilia mahudhurio ya kila siku, ruhusa za mfumo, na mishahara.'
+                  : 'Onboard staff members to log daily attendance sheets, lock role permissions, and track salaries.'}
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs bg-white dark:bg-slate-950 p-4 border rounded-xl">
@@ -585,10 +666,10 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                   <table className="w-full text-left">
                     <thead className="bg-slate-50 font-bold border-b text-slate-500">
                       <tr>
-                        {staffColCtrl.isVisible('employee') && <th className="p-2">Employee</th>}
-                        {staffColCtrl.isVisible('role') && <th className="p-2">Assigned ERP role</th>}
-                        {staffColCtrl.isVisible('salary') && <th className="p-2 text-right">Base Salary</th>}
-                        {staffColCtrl.isVisible('attendance') && <th className="p-2 text-center">Mark attendance Today</th>}
+                        {staffColCtrl.isVisible('employee') && <th className="p-2">{isSw ? 'Mfanyakazi' : 'Employee'}</th>}
+                        {staffColCtrl.isVisible('role') && <th className="p-2">{isSw ? 'Wadhifa' : 'Assigned ERP role'}</th>}
+                        {staffColCtrl.isVisible('salary') && <th className="p-2 text-right">{isSw ? 'Mshahara' : 'Base Salary'}</th>}
+                        {staffColCtrl.isVisible('attendance') && <th className="p-2 text-center">{isSw ? 'Weka Mahudhurio ya Leo' : 'Mark attendance Today'}</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y text-slate-800">
@@ -606,18 +687,24 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                             )}
                             {staffColCtrl.isVisible('attendance') && (
                               <td className="p-2 text-center flex justify-center gap-1.5 pt-3">
-                                {(['Present', 'Absent', 'Late', 'Leave'] as const).map((st) => (
+                                {([
+                                  { id: 'Present' as const, sw: 'Y', en: 'P', titleSw: 'Yupo', titleEn: 'Present' },
+                                  { id: 'Absent' as const, sw: 'H', en: 'A', titleSw: 'Hayupo', titleEn: 'Absent' },
+                                  { id: 'Late' as const, sw: 'C', en: 'L', titleSw: 'Amechelewa', titleEn: 'Late' },
+                                  { id: 'Leave' as const, sw: 'R', en: 'L', titleSw: 'Ruhusa', titleEn: 'Leave' }
+                                ]).map((st) => (
                                   <button
-                                    key={st}
+                                    key={st.id}
                                     type="button"
-                                    onClick={() => handleMarkAttend(em.id, st)}
-                                    className={`text-[9.5px] p-1 px-2 border rounded font-bold transition-all ${
-                                      checked === st
+                                    title={isSw ? st.titleSw : st.titleEn}
+                                    onClick={() => handleMarkAttend(em.id, st.id)}
+                                    className={`text-[9.5px] p-1 px-2 border rounded font-bold transition-all cursor-pointer ${
+                                      checked === st.id
                                         ? 'bg-indigo-600 text-white border-indigo-600'
                                         : 'bg-white text-slate-600 hover:bg-slate-100'
                                     }`}
                                   >
-                                    {st[0]}
+                                    {isSw ? st.sw : st.en}
                                   </button>
                                 ))}
                               </td>
@@ -633,9 +720,15 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
               {/* Staff Leave requests - Col 4 */}
               <div className="lg:col-span-4 space-y-3">
                 <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-1">{t.leaveRequests}</span>
-                <p className="text-[10px] text-slate-400">Manage leaving declarations submitted by on-boarded employees securely.</p>
+                <p className="text-[10px] text-slate-400">
+                  {isSw
+                    ? 'Simamia maombi ya likizo au ruhusa yanayowasilishwa na wafanyakazi.'
+                    : 'Manage leaving declarations submitted by on-boarded employees securely.'}
+                </p>
                 <div className="border border-dashed p-3 text-center text-slate-400 rounded-lg py-8">
-                  No active leave proposals awaiting owner authorization at this timestamp.
+                  {isSw
+                    ? 'Hakuna maombi mapya ya likizo yanayosubiri idhini ya mmiliki kwa sasa.'
+                    : 'No active leave proposals awaiting owner authorization at this timestamp.'}
                 </div>
               </div>
 

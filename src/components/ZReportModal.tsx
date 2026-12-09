@@ -6,13 +6,12 @@
  * Powered by DEV TEK INNOVATION
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Receipt,
   Printer,
   Send,
   CheckCircle2,
-  AlertTriangle,
   X,
   Coins,
   Smartphone,
@@ -20,20 +19,41 @@ import {
   CreditCard,
   Clock,
   ShieldCheck,
-  Bluetooth
+  Bluetooth,
+  History
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { db } from '../db';
-import { Invoice, Transaction } from '../types';
+import { Invoice, Transaction, LanguageCode } from '../types';
+import { vaultPut } from '../utils/indexedDbVault';
 import {
   isBluetoothSupported,
   getPrinterPaperWidth,
   printZReportThermal
 } from '../utils/bluetoothPrinter';
 
+export interface ShiftClosingRecord {
+  id: string;
+  reportRef: string;
+  date: string;
+  closedAt: string;
+  branchId: string;
+  branchName: string;
+  cashier: string;
+  shift: string;
+  totalRevenue: number;
+  expectedDrawerCash: number;
+  countedCash: number;
+  variance: number;
+  notes?: string;
+}
+
+const SHIFT_CLOSINGS_KEY = 'SmartERP_ShiftClosings_v1';
+
 interface ZReportModalProps {
   isOpen: boolean;
   onClose: () => void;
+  language?: LanguageCode;
   currentBranch: string;
   activeCashier: string;
   activeShift: string;
@@ -43,17 +63,32 @@ interface ZReportModalProps {
 export default function ZReportModal({
   isOpen,
   onClose,
+  language = 'EN',
   currentBranch,
   activeCashier,
   activeShift,
   userEmail
 }: ZReportModalProps) {
+  const sw = language === 'SW';
   const [openingFloat, setOpeningFloat] = useState<number>(0);
   const [countedPhysicalCash, setCountedPhysicalCash] = useState<string>('');
   const [shiftNotes, setShiftNotes] = useState<string>('');
   const [shiftClosedBanner, setShiftClosedBanner] = useState<boolean>(false);
   const [btStatusMsg, setBtStatusMsg] = useState<string | null>(null);
   const [btPrinting, setBtPrinting] = useState(false);
+  const [recentClosings, setRecentClosings] = useState<ShiftClosingRecord[]>([]);
+
+  useEffect(() => {
+    if (isOpen) {
+      try {
+        const raw = localStorage.getItem(SHIFT_CLOSINGS_KEY);
+        const parsed = raw ? (JSON.parse(raw) as ShiftClosingRecord[]) : [];
+        setRecentClosings(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        setRecentClosings([]);
+      }
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -62,21 +97,21 @@ export default function ZReportModal({
   const branches = db.getBranches();
   const branchName =
     currentBranch === 'branch-main'
-      ? 'HQ / Main Branch'
+      ? sw
+        ? 'Makao Makuu / Tawi Kuu'
+        : 'HQ / Main Branch'
       : branches.find(b => b.id === currentBranch)?.name || currentBranch;
 
   const allTransactions: (Transaction & { paymentMethod?: string; cashierName?: string; shiftName?: string })[] =
     db.getTransactions();
   const allInvoices: Invoice[] = db.getInvoices();
 
-  // Filter today's transactions for current branch
   const todayBranchTx = allTransactions.filter(
     tx => tx.date === todayStr && (!tx.branchId || tx.branchId === currentBranch)
   );
   const todaySalesTx = todayBranchTx.filter(tx => tx.type === 'Sale');
   const todayExpenseTx = todayBranchTx.filter(tx => tx.type === 'Expense');
 
-  // Group sales by payment method
   let cashSales = 0;
   let mobileMoneySales = 0;
   let bankCardSales = 0;
@@ -106,7 +141,6 @@ export default function ZReportModal({
     }
   });
 
-  // Check today's credit / unpaid invoices
   const todayCreditInvoices = allInvoices.filter(
     inv =>
       inv.invoiceDate === todayStr &&
@@ -144,32 +178,55 @@ export default function ZReportModal({
 
   const handleSendWhatsAppToOwner = () => {
     const ownerPhone = (profile?.whatsapp || profile?.phone || '+255620617098').replace(/\D/g, '');
-    const varianceLabel =
-      cashVariance === 0
-        ? 'BALANCED (TZS 0)'
+    const varianceLabel = sw
+      ? cashVariance === 0
+        ? 'HESABU SAWA (TZS 0)'
         : cashVariance > 0
-        ? `SURPLUS (+TZS ${cashVariance.toLocaleString()})`
-        : `SHORTAGE (-TZS ${Math.abs(cashVariance).toLocaleString()})`;
+        ? `ZIADA (+TZS ${cashVariance.toLocaleString()})`
+        : `PUNGUFU (-TZS ${Math.abs(cashVariance).toLocaleString()})`
+      : cashVariance === 0
+      ? 'BALANCED (TZS 0)'
+      : cashVariance > 0
+      ? `SURPLUS (+TZS ${cashVariance.toLocaleString()})`
+      : `SHORTAGE (-TZS ${Math.abs(cashVariance).toLocaleString()})`;
 
-    const msg =
-      `📊 *END-OF-DAY Z-REPORT & SHIFT CLOSING — ${(profile?.name || 'DUKA OS').toUpperCase()}*\n` +
-      `📅 *Date:* ${todayStr} | *Ref:* ${zReportRef}\n` +
-      `🏢 *Branch:* ${branchName}\n` +
-      `👤 *Cashier / Shift:* ${activeCashier || 'POS Cashier'} (${activeShift})\n` +
-      `----------------------------------------\n` +
-      `💵 *Cash Sales:* TZS ${cashSales.toLocaleString()}\n` +
-      `📱 *Mobile Money (M-Pesa/Tigo/Airtel):* TZS ${mobileMoneySales.toLocaleString()}\n` +
-      `🏦 *Bank / Card Transfers:* TZS ${bankCardSales.toLocaleString()}\n` +
-      `📝 *New Credit / Debt Issued:* TZS ${creditIssuedTotal.toLocaleString()} (${todayCreditInvoices.length} invoices)\n` +
-      `📉 *Today's Expenses:* TZS ${totalExpensesToday.toLocaleString()}\n` +
-      `----------------------------------------\n` +
-      `💰 *TOTAL COLLECTED REVENUE:* TZS ${totalGrossRevenueToday.toLocaleString()}\n` +
-      `🗄️ *Expected Cash in Drawer:* TZS ${expectedCashInDrawer.toLocaleString()}\n` +
-      `✅ *Actual Counted Cash:* TZS ${countedNumeric.toLocaleString()}\n` +
-      `⚖️ *Drawer Reconciliation:* ${varianceLabel}\n` +
-      (shiftNotes.trim() ? `📌 *Cashier Notes:* ${shiftNotes.trim()}\n` : '') +
-      `----------------------------------------\n` +
-      `_Generated by DUKA OS Enterprise — Powered by DEV TEK INNOVATION_`;
+    const msg = sw
+      ? `📊 *RIPOTI YA KUFUNGA SIKU (Z-REPORT) — ${(profile?.name || 'DUKA OS').toUpperCase()}*\n` +
+        `📅 *Tarehe:* ${todayStr} | *Namba:* ${zReportRef}\n` +
+        `🏢 *Tawi:* ${branchName}\n` +
+        `👤 *Cashier / Zamu:* ${activeCashier || 'Cashier wa POS'} (${activeShift})\n` +
+        `----------------------------------------\n` +
+        `💵 *Mauzo ya Cash:* TZS ${cashSales.toLocaleString()}\n` +
+        `📱 *Malipo ya Simu (M-Pesa/Tigo/Airtel):* TZS ${mobileMoneySales.toLocaleString()}\n` +
+        `🏦 *Benki / Kadi:* TZS ${bankCardSales.toLocaleString()}\n` +
+        `📝 *Mikopo / Madeni Mapya Leo:* TZS ${creditIssuedTotal.toLocaleString()} (${todayCreditInvoices.length} ankara)\n` +
+        `📉 *Matumizi ya Leo:* TZS ${totalExpensesToday.toLocaleString()}\n` +
+        `----------------------------------------\n` +
+        `💰 *JUMLA YA MAPATO YALIYOPOKEWA:* TZS ${totalGrossRevenueToday.toLocaleString()}\n` +
+        `🗄️ *Pesa Inayotakiwa Drooni:* TZS ${expectedCashInDrawer.toLocaleString()}\n` +
+        `✅ *Pesa Taslimu Iliyohesabiwa:* TZS ${countedNumeric.toLocaleString()}\n` +
+        `⚖️ *Ulinganisho wa Droo:* ${varianceLabel}\n` +
+        (shiftNotes.trim() ? `📌 *Maelezo ya Cashier:* ${shiftNotes.trim()}\n` : '') +
+        `----------------------------------------\n` +
+        `_Imetengenezwa na DUKA OS Enterprise — DEV TEK INNOVATION_`
+      : `📊 *END-OF-DAY Z-REPORT & SHIFT CLOSING — ${(profile?.name || 'DUKA OS').toUpperCase()}*\n` +
+        `📅 *Date:* ${todayStr} | *Ref:* ${zReportRef}\n` +
+        `🏢 *Branch:* ${branchName}\n` +
+        `👤 *Cashier / Shift:* ${activeCashier || 'POS Cashier'} (${activeShift})\n` +
+        `----------------------------------------\n` +
+        `💵 *Cash Sales:* TZS ${cashSales.toLocaleString()}\n` +
+        `📱 *Mobile Money (M-Pesa/Tigo/Airtel):* TZS ${mobileMoneySales.toLocaleString()}\n` +
+        `🏦 *Bank / Card Transfers:* TZS ${bankCardSales.toLocaleString()}\n` +
+        `📝 *New Credit / Debt Issued:* TZS ${creditIssuedTotal.toLocaleString()} (${todayCreditInvoices.length} invoices)\n` +
+        `📉 *Today's Expenses:* TZS ${totalExpensesToday.toLocaleString()}\n` +
+        `----------------------------------------\n` +
+        `💰 *TOTAL COLLECTED REVENUE:* TZS ${totalGrossRevenueToday.toLocaleString()}\n` +
+        `🗄️ *Expected Cash in Drawer:* TZS ${expectedCashInDrawer.toLocaleString()}\n` +
+        `✅ *Actual Counted Cash:* TZS ${countedNumeric.toLocaleString()}\n` +
+        `⚖️ *Drawer Reconciliation:* ${varianceLabel}\n` +
+        (shiftNotes.trim() ? `📌 *Cashier Notes:* ${shiftNotes.trim()}\n` : '') +
+        `----------------------------------------\n` +
+        `_Generated by DUKA OS Enterprise — Powered by DEV TEK INNOVATION_`;
 
     const waUrl = `https://api.whatsapp.com/send?phone=${ownerPhone}&text=${encodeURIComponent(msg)}`;
     const link = document.createElement('a');
@@ -221,15 +278,51 @@ export default function ZReportModal({
         countedCash: countedNumeric,
         variance: cashVariance
       });
-      setBtStatusMsg(`Z-Report (${zReportRef}) printed via Bluetooth Thermal (${getPrinterPaperWidth()}).`);
+      setBtStatusMsg(
+        sw
+          ? `Z-Report (${zReportRef}) imechapishwa kupitia Bluetooth (${getPrinterPaperWidth()}).`
+          : `Z-Report (${zReportRef}) printed via Bluetooth Thermal (${getPrinterPaperWidth()}).`
+      );
     } catch (err) {
-      setBtStatusMsg(err instanceof Error ? err.message : 'Unable to print via Bluetooth printer.');
+      setBtStatusMsg(
+        err instanceof Error
+          ? err.message
+          : sw
+          ? 'Imeshindwa kuchapisha kupitia Bluetooth printer.'
+          : 'Unable to print via Bluetooth printer.'
+      );
     } finally {
       setBtPrinting(false);
     }
   };
 
   const handleConfirmCloseShift = () => {
+    const newClosing: ShiftClosingRecord = {
+      id: `shift-${Date.now()}`,
+      reportRef: zReportRef,
+      date: todayStr,
+      closedAt: new Date().toISOString(),
+      branchId: currentBranch,
+      branchName,
+      cashier: activeCashier || 'POS Cashier',
+      shift: activeShift,
+      totalRevenue: totalGrossRevenueToday,
+      expectedDrawerCash: expectedCashInDrawer,
+      countedCash: countedNumeric,
+      variance: cashVariance,
+      notes: shiftNotes.trim() || undefined
+    };
+
+    const nextClosings = [newClosing, ...recentClosings].slice(0, 60);
+    setRecentClosings(nextClosings);
+    try {
+      const serializedClosings = JSON.stringify(nextClosings);
+      localStorage.setItem(SHIFT_CLOSINGS_KEY, serializedClosings);
+      void vaultPut(SHIFT_CLOSINGS_KEY, serializedClosings);
+    } catch {
+      // ignore storage warning
+    }
+
     db.logAudit(
       'CREATE',
       'ShiftReconciliation',
@@ -251,13 +344,16 @@ export default function ZReportModal({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-sm text-white">End-of-Day Z-Report & Shift Reconciliation</h3>
-                <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-bold">
+                <h3 className="font-bold text-sm text-white">
+                  {sw ? 'Funga Siku & Hesabu ya Shift (Z-Report)' : 'End-of-Day Z-Report & Shift Reconciliation'}
+                </h3>
+                <span className="font-mono text-[10px] font-bold text-emerald-300">
                   {zReportRef}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                {branchName} • Cashier: <strong className="text-white">{activeCashier || 'POS Cashier'}</strong> ({activeShift})
+                {branchName} • {sw ? 'Cashier:' : 'Cashier:'}{' '}
+                <strong className="text-white">{activeCashier || 'POS Cashier'}</strong> ({activeShift})
               </p>
             </div>
           </div>
@@ -275,7 +371,11 @@ export default function ZReportModal({
           {shiftClosedBanner && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span>Shift Z-Report recorded in the permanent audit ledger! You may now print or send via WhatsApp.</span>
+              <span>
+                {sw
+                  ? 'Hesabu ya kufunga siku imehifadhiwa kwenye kumbukumbu za kudumu! Sasa unaweza kuchapisha au kutuma WhatsApp.'
+                  : 'Shift Z-Report recorded in the permanent audit ledger! You may now print or send via WhatsApp.'}
+              </span>
             </div>
           )}
 
@@ -290,7 +390,7 @@ export default function ZReportModal({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
               <div className="flex items-center justify-between text-emerald-700">
-                <span className="text-[10px] font-bold uppercase">Cash Sales</span>
+                <span className="text-[10px] font-bold uppercase">{sw ? 'Mauzo ya Cash' : 'Cash Sales'}</span>
                 <Coins className="h-4 w-4" />
               </div>
               <strong className="font-mono text-sm font-black text-slate-900 block">
@@ -300,7 +400,7 @@ export default function ZReportModal({
 
             <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-1">
               <div className="flex items-center justify-between text-blue-700">
-                <span className="text-[10px] font-bold uppercase">Mobile Money</span>
+                <span className="text-[10px] font-bold uppercase">{sw ? 'Lipa kwa Simu' : 'Mobile Money'}</span>
                 <Smartphone className="h-4 w-4" />
               </div>
               <strong className="font-mono text-sm font-black text-slate-900 block">
@@ -310,7 +410,7 @@ export default function ZReportModal({
 
             <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-1">
               <div className="flex items-center justify-between text-indigo-700">
-                <span className="text-[10px] font-bold uppercase">Bank / Card</span>
+                <span className="text-[10px] font-bold uppercase">{sw ? 'Benki / Kadi' : 'Bank / Card'}</span>
                 <Building2 className="h-4 w-4" />
               </div>
               <strong className="font-mono text-sm font-black text-slate-900 block">
@@ -320,7 +420,7 @@ export default function ZReportModal({
 
             <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1">
               <div className="flex items-center justify-between text-amber-700">
-                <span className="text-[10px] font-bold uppercase">Credit / Debt</span>
+                <span className="text-[10px] font-bold uppercase">{sw ? 'Mikopo / Madeni' : 'Credit / Debt'}</span>
                 <CreditCard className="h-4 w-4" />
               </div>
               <strong className="font-mono text-sm font-black text-slate-900 block">
@@ -333,13 +433,13 @@ export default function ZReportModal({
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
             <div className="font-bold text-slate-800 uppercase text-[10px] tracking-wider flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5 text-blue-600" />
-              <span>Cash Drawer Reconciliation Calculator</span>
+              <span>{sw ? 'Kikokotoo cha Kuhakiki Droo ya Pesa' : 'Cash Drawer Reconciliation Calculator'}</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                  Opening Drawer Float (TZS)
+                  {sw ? 'Pesa ya Kuanzia Shift (TZS)' : 'Opening Drawer Float (TZS)'}
                 </label>
                 <input
                   type="number"
@@ -352,7 +452,7 @@ export default function ZReportModal({
 
               <div>
                 <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                  Actual Physical Cash Counted (TZS)
+                  {sw ? 'Cash Iliyohesabiwa Mkononi (TZS)' : 'Actual Physical Cash Counted (TZS)'}
                 </label>
                 <input
                   type="number"
@@ -366,11 +466,11 @@ export default function ZReportModal({
 
               <div>
                 <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                  Shift Closing Note (Optional)
+                  {sw ? 'Maelezo ya Kufunga Shift' : 'Shift Closing Note (Optional)'}
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Handed over to Manager"
+                  placeholder={sw ? 'Mfano: Nimekabidhi kwa Meneja' : 'e.g. Handed over to Manager'}
                   value={shiftNotes}
                   onChange={e => setShiftNotes(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs"
@@ -390,13 +490,14 @@ export default function ZReportModal({
                   {profile?.name || 'DUKA OS ENTERPRISE'}
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  TIN: {profile?.tinNumber || '111-222-333'} • Branch: {branchName}
+                  TIN: {profile?.tinNumber || '111-222-333'} • {sw ? 'Tawi' : 'Branch'}: {branchName}
                 </div>
                 <div className="text-[11px] font-bold text-slate-800 mt-1">
-                  END-OF-DAY Z-REPORT ({todayStr})
+                  {sw ? `RIPOTI YA KUFUNGA SIKU (${todayStr})` : `END-OF-DAY Z-REPORT (${todayStr})`}
                 </div>
                 <div className="text-[10px] text-slate-600">
-                  Cashier: <strong>{activeCashier || 'POS Cashier'}</strong> • Shift: <strong>{activeShift}</strong>
+                  Cashier: <strong>{activeCashier || 'POS Cashier'}</strong> • {sw ? 'Zamu' : 'Shift'}:{' '}
+                  <strong>{activeShift}</strong>
                 </div>
               </div>
 
@@ -414,59 +515,85 @@ export default function ZReportModal({
 
             <div className="space-y-1.5 text-[11px]">
               <div className="flex justify-between">
-                <span className="text-slate-500">Total Sales Transactions Today:</span>
-                <strong>{todaySalesTx.length} Receipt(s)</strong>
+                <span className="text-slate-500">
+                  {sw ? 'Jumla ya Risiti za Leo:' : 'Total Sales Transactions Today:'}
+                </span>
+                <strong>
+                  {todaySalesTx.length} {sw ? 'Risiti' : 'Receipt(s)'}
+                </strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Cash Sales Collected:</span>
+                <span className="text-slate-500">{sw ? 'Mauzo ya Cash:' : 'Cash Sales Collected:'}</span>
                 <strong>TZS {cashSales.toLocaleString()}</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Mobile Money (M-Pesa / Tigo / Airtel):</span>
+                <span className="text-slate-500">
+                  {sw ? 'Malipo ya Simu (M-Pesa / Tigo / Airtel):' : 'Mobile Money (M-Pesa / Tigo / Airtel):'}
+                </span>
                 <strong>TZS {mobileMoneySales.toLocaleString()}</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Bank / Card Payments:</span>
+                <span className="text-slate-500">{sw ? 'Malipo ya Benki / Kadi:' : 'Bank / Card Payments:'}</span>
                 <strong>TZS {bankCardSales.toLocaleString()}</strong>
               </div>
               <div className="flex justify-between text-amber-700">
-                <span>Unpaid Credit Invoices Issued Today ({todayCreditInvoices.length}):</span>
+                <span>
+                  {sw
+                    ? `Ankara za Mkopo Leo (${todayCreditInvoices.length}):`
+                    : `Unpaid Credit Invoices Issued Today (${todayCreditInvoices.length}):`}
+                </span>
                 <strong>TZS {creditIssuedTotal.toLocaleString()}</strong>
               </div>
               <div className="flex justify-between text-rose-600">
-                <span>Recorded Cash Expenses Today ({todayExpenseTx.length}):</span>
+                <span>
+                  {sw
+                    ? `Matumizi ya Fedha Taslimu Leo (${todayExpenseTx.length}):`
+                    : `Recorded Cash Expenses Today (${todayExpenseTx.length}):`}
+                </span>
                 <strong>- TZS {totalExpensesToday.toLocaleString()}</strong>
               </div>
             </div>
 
             <div className="border-t border-dashed border-slate-300 pt-2.5 space-y-1.5 text-xs">
               <div className="flex justify-between font-bold text-slate-900">
-                <span>TOTAL COLLECTED REVENUE (CASH + MOBILE + BANK):</span>
+                <span>
+                  {sw ? 'JUMLA YA MAPATO (CASH + SIMU + BENKI):' : 'TOTAL COLLECTED REVENUE (CASH + MOBILE + BANK):'}
+                </span>
                 <span>TZS {totalGrossRevenueToday.toLocaleString()}</span>
               </div>
               <div className="flex justify-between text-slate-700">
-                <span>Expected Cash in Drawer (Float + Cash - Expenses):</span>
+                <span>
+                  {sw
+                    ? 'Cash Inayotarajiwa Drooni (Mtaji + Cash - Matumizi):'
+                    : 'Expected Cash in Drawer (Float + Cash - Expenses):'}
+                </span>
                 <strong>TZS {expectedCashInDrawer.toLocaleString()}</strong>
               </div>
               <div className="flex justify-between text-slate-900">
-                <span>Actual Physical Cash Counted:</span>
+                <span>{sw ? 'Pesa Taslimu Iliyohesabiwa:' : 'Actual Physical Cash Counted:'}</span>
                 <strong>TZS {countedNumeric.toLocaleString()}</strong>
               </div>
               <div className="flex justify-between items-center pt-1">
-                <span className="font-bold">Drawer Variance / Status:</span>
+                <span className="font-bold">{sw ? 'Tofauti / Hali ya Droo:' : 'Drawer Variance / Status:'}</span>
                 <span
-                  className={`px-2 py-0.5 rounded font-bold text-[10px] uppercase ${
+                  className={`font-bold text-[11px] uppercase ${
                     cashVariance === 0
-                      ? 'bg-emerald-100 text-emerald-800'
+                      ? 'text-emerald-700'
                       : cashVariance > 0
-                      ? 'bg-blue-100 text-blue-800'
-                      : 'bg-rose-100 text-rose-800'
+                      ? 'text-blue-700'
+                      : 'text-rose-700'
                   }`}
                 >
                   {cashVariance === 0
-                    ? '✓ BALANCED (TZS 0)'
+                    ? sw
+                      ? '✓ HESABU SAWA (TZS 0)'
+                      : '✓ BALANCED (TZS 0)'
                     : cashVariance > 0
-                    ? `SURPLUS (+TZS ${cashVariance.toLocaleString()})`
+                    ? sw
+                      ? `ZIADA (+TZS ${cashVariance.toLocaleString()})`
+                      : `SURPLUS (+TZS ${cashVariance.toLocaleString()})`
+                    : sw
+                    ? `PUNGUFU (-TZS ${Math.abs(cashVariance).toLocaleString()})`
                     : `SHORTAGE (-TZS ${Math.abs(cashVariance).toLocaleString()})`}
                 </span>
               </div>
@@ -477,6 +604,49 @@ export default function ZReportModal({
               <span>DUKA OS • DEV TEK INNOVATION</span>
             </div>
           </div>
+
+          {recentClosings.length > 0 && (
+            <div className="pt-2 border-t border-slate-200 space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                <History className="h-3.5 w-3.5 text-slate-500" />
+                <span>{sw ? 'Historia ya Kufunga Shift za Hivi Karibuni' : 'Recent Saved Shift Closings'}</span>
+              </div>
+              <div className="max-h-28 overflow-y-auto space-y-1.5">
+                {recentClosings.slice(0, 5).map(rec => (
+                  <div
+                    key={rec.id}
+                    className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px]"
+                  >
+                    <div className="min-w-0 truncate">
+                      <strong className="text-slate-800">{rec.date}</strong> · {rec.cashier} ({rec.shift})
+                    </div>
+                    <div className="font-mono shrink-0 flex items-center gap-2">
+                      <span className="text-slate-700 font-semibold">
+                        TZS {rec.countedCash.toLocaleString()}
+                      </span>
+                      <span
+                        className={`font-bold ${
+                          rec.variance === 0
+                            ? 'text-emerald-700'
+                            : rec.variance > 0
+                            ? 'text-blue-700'
+                            : 'text-rose-700'
+                        }`}
+                      >
+                        {rec.variance === 0
+                          ? sw
+                            ? 'Sawa'
+                            : 'Balanced'
+                          : rec.variance > 0
+                          ? `+${rec.variance.toLocaleString()}`
+                          : rec.variance.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer Actions */}
@@ -487,7 +657,7 @@ export default function ZReportModal({
             className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            <span>Log & Reconcile Shift</span>
+            <span>{sw ? 'Hifadhi & Funga Shift' : 'Log & Reconcile Shift'}</span>
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -497,7 +667,7 @@ export default function ZReportModal({
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
             >
               <Send className="h-3.5 w-3.5" />
-              <span>Send Z-Report to Owner WhatsApp</span>
+              <span>{sw ? 'Tuma WhatsApp Kwa Mmiliki' : 'Send Z-Report to Owner WhatsApp'}</span>
             </button>
 
             {isBluetoothSupported() && (
@@ -508,7 +678,7 @@ export default function ZReportModal({
                 className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs disabled:opacity-50"
               >
                 <Bluetooth className="h-3.5 w-3.5" />
-                <span>{btPrinting ? 'Printing BT...' : `BT Thermal (${getPrinterPaperWidth()})`}</span>
+                <span>{btPrinting ? (sw ? 'Inachapisha...' : 'Printing BT...') : `BT (${getPrinterPaperWidth()})`}</span>
               </button>
             )}
 
@@ -518,7 +688,7 @@ export default function ZReportModal({
               className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
             >
               <Printer className="h-3.5 w-3.5" />
-              <span>Print Z-Report</span>
+              <span>{sw ? 'Chapa Z-Report' : 'Print Z-Report'}</span>
             </button>
 
             <button
@@ -526,7 +696,7 @@ export default function ZReportModal({
               onClick={onClose}
               className="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
             >
-              Close
+              {sw ? 'Funga' : 'Close'}
             </button>
           </div>
         </div>

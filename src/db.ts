@@ -24,6 +24,7 @@ import {
   Quotation,
   PrintLog
 } from './types';
+import { vaultPut, vaultClear } from './utils/indexedDbVault';
 
 // Storage keys
 const KEYS = {
@@ -60,8 +61,48 @@ const load = <T>(key: string, fallback: T): T => {
   }
 };
 
+const pruneRollingLogsForQuota = () => {
+  try {
+    const trimArrayKey = (k: string, maxKeep: number) => {
+      const raw = localStorage.getItem(k);
+      if (!raw) return;
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length > maxKeep) {
+        localStorage.setItem(k, JSON.stringify(arr.slice(0, maxKeep)));
+      }
+    };
+    trimArrayKey(KEYS.AUDIT, 150);
+    trimArrayKey(KEYS.NOTIFICATIONS, 30);
+    trimArrayKey(KEYS.PRINT_LOGS, 50);
+    trimArrayKey(KEYS.QR_LOGS, 50);
+  } catch {
+    // Best-effort trim
+  }
+};
+
 const save = <T>(key: string, value: T): void => {
-  localStorage.setItem(key, JSON.stringify(value));
+  const serialized = JSON.stringify(value);
+  // Always mirror to persistent IndexedDB vault in background
+  void vaultPut(key, serialized);
+
+  try {
+    localStorage.setItem(key, serialized);
+  } catch (err) {
+    // Handle QuotaExceededError cleanly by trimming auxiliary rolling logs and retrying
+    pruneRollingLogsForQuota();
+    try {
+      localStorage.setItem(key, serialized);
+    } catch {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('storage-quota-warning', {
+            detail: { key, message: 'Device browser storage is nearly full. Please connect Google Cloud Backup or remove oversized product photos.' }
+          })
+        );
+      }
+      console.warn('localStorage quota exceeded while saving', key, err);
+    }
+  }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('db-update', { detail: { key } }));
   }
@@ -69,6 +110,7 @@ const save = <T>(key: string, value: T): void => {
 
 export const clearAllData = () => {
   localStorage.clear();
+  void vaultClear();
 };
 
 const DEFAULT_PROFILE: BusinessConfig = {
@@ -549,7 +591,7 @@ export const db = {
       user: user || 'Anonymous System'
     };
     list.unshift(newLog);
-    save(KEYS.AUDIT, list);
+    save(KEYS.AUDIT, list.slice(0, 1000));
   },
 
   completeOnlineOrder: (order: any, userEmail: string) => {
@@ -658,12 +700,16 @@ export const db = {
   getThemeMode: (): ThemeMode => 'light',
   setThemeMode: (_mode: ThemeMode) => localStorage.setItem(KEYS.THEME_MODE, 'light'),
   getLanguage: (): LanguageCode => {
-    localStorage.setItem(KEYS.LANGUAGE, 'EN');
-    const savedShift = localStorage.getItem('SmartERP_ActiveShift');
-    if (savedShift === 'Shift ya Asubuhi') localStorage.setItem('SmartERP_ActiveShift', 'Morning Shift');
-    else if (savedShift === 'Shift ya Mchana') localStorage.setItem('SmartERP_ActiveShift', 'Afternoon Shift');
-    else if (savedShift === 'Shift ya Usiku') localStorage.setItem('SmartERP_ActiveShift', 'Night Shift');
-    return 'EN';
+    const saved = localStorage.getItem(KEYS.LANGUAGE);
+    if (saved === 'SW' || saved === 'EN') {
+      return saved;
+    }
+    return 'SW';
   },
-  setLanguage: (_lang: LanguageCode) => localStorage.setItem(KEYS.LANGUAGE, 'EN')
+  setLanguage: (lang: LanguageCode) => {
+    localStorage.setItem(KEYS.LANGUAGE, lang);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('app-language-changed', { detail: { language: lang } }));
+    }
+  }
 };

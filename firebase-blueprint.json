@@ -168,6 +168,73 @@
         "updatedAt"
       ]
     },
+    "BackupModuleChunk": {
+      "title": "BackupModuleChunk",
+      "description": "Overflow snapshot chunk allowing unlimited ERP records (>250 per module) under a user's private cloud backup.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent userAccount.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkId": {
+          "type": "string",
+          "description": "Deterministic chunk identifier such as invoices_c1.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "moduleName": {
+          "type": "string",
+          "enum": [
+            "branches",
+            "employees",
+            "products",
+            "customers",
+            "suppliers",
+            "invoices",
+            "quotations",
+            "transactions",
+            "purchases",
+            "transfers",
+            "notifications",
+            "audit"
+          ],
+          "maxLength": 32
+        },
+        "chunkIndex": {
+          "type": "integer",
+          "description": "1-based overflow chunk index."
+        },
+        "totalChunks": {
+          "type": "integer",
+          "description": "Total chunk count (including base module document at index 0)."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded slice of sanitized native Firestore objects (max 250 items per chunk)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "chunkId",
+        "moduleName",
+        "chunkIndex",
+        "totalChunks",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "IssuedLicenseRecord": {
       "title": "IssuedLicenseRecord",
       "description": "Administrator-issued customer license record with associated client email and phone number for Master Key Generator tracking.",
@@ -328,6 +395,59 @@
         "maxBranches",
         "revoked",
         "revokedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LicenseBindingRecord": {
+      "title": "LicenseBindingRecord",
+      "description": "Zero-PII activation lock binding a customer license key to a single registered owner/device.",
+      "type": "object",
+      "properties": {
+        "keyHash": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "boundOwnerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "boundDeviceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "boundShopId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "boundShopLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "activatedAtClient": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "keyHash",
+        "boundOwnerUid",
+        "boundDeviceId",
+        "boundShopId",
+        "boundShopLabel",
+        "activatedAtClient",
         "createdAt",
         "updatedAt"
       ]
@@ -591,6 +711,10 @@
       "schema": { "$ref": "#/entities/BackupModule" },
       "description": "Encrypted/structured ERP backup module snapshots owned exclusively by userId."
     },
+    "/userAccounts/{userId}/backupChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/BackupModuleChunk" },
+      "description": "Overflow backup chunks supporting unlimited records across products, invoices, customers, and transactions."
+    },
     "/issuedLicenses/{licenseId}": {
       "schema": { "$ref": "#/entities/IssuedLicenseRecord" },
       "description": "Administrator-only issued license registry linking client emails, phones, and tiers."
@@ -598,6 +722,10 @@
     "/licenseStatuses/{keyHash}": {
       "schema": { "$ref": "#/entities/LicenseStatusRecord" },
       "description": "Zero-PII live license status and revocation check keyed by SHA-256 key hash."
+    },
+    "/licenseBindings/{keyHash}": {
+      "schema": { "$ref": "#/entities/LicenseBindingRecord" },
+      "description": "Zero-PII activation binding preventing one customer key from being shared across unrelated shops."
     },
     "/shops/{shopId}": {
       "schema": { "$ref": "#/entities/ShopWorkspace" },

@@ -74,6 +74,9 @@ import {
   recordAdminLicenseAudit,
   buildDevTekRenewalWhatsAppUrl,
   buildDevTekRenewalMailtoUrl,
+  isClockTampered,
+  syncTrustedServerTime,
+  sha256Hex,
   GeneratedLicenseRecord,
   LicenseAuditEntry
 } from '../utils/licenseManager';
@@ -87,9 +90,13 @@ import {
   reactivateIssuedLicenseInCloud,
   updateIssuedLicenseInCloud,
   verifyLicenseWithCloud,
+  claimOrVerifyLicenseBindingOnline,
+  resetLicenseBindingInCloud,
+  fetchBoundKeyHashesForAdmin,
   fetchAdminCloudDirectory,
   CloudUserAccountSummary,
-  CloudIssuedLicenseRecord
+  CloudIssuedLicenseRecord,
+  CloudLicenseBindingRecord
 } from '../utils/firebaseSync';
 import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 
@@ -100,6 +107,7 @@ interface SubscriptionModalProps {
   onLicenseChange: (newLicense: LicenseInfo) => void;
   lockedFeatureName?: string | null;
   requiredTier?: LicenseTier | null;
+  language?: 'EN' | 'SW';
 }
 
 export default function SubscriptionModal({
@@ -108,8 +116,10 @@ export default function SubscriptionModal({
   activeLicense,
   onLicenseChange,
   lockedFeatureName,
-  requiredTier
+  requiredTier,
+  language
 }: SubscriptionModalProps) {
+  const isSw = (language || db.getLanguage()) === 'SW';
   const [activeView, setActiveView] = useState<'packages' | 'activate' | 'generator'>('packages');
   const [activationInput, setActivationInput] = useState('');
   const [activationError, setActivationError] = useState('');
@@ -161,6 +171,7 @@ export default function SubscriptionModal({
   // Cloud Email Usage & Accounts Tracker state
   const [cloudAccounts, setCloudAccounts] = useState<CloudUserAccountSummary[]>([]);
   const [cloudIssuedLicenses, setCloudIssuedLicenses] = useState<CloudIssuedLicenseRecord[]>([]);
+  const [boundKeyMap, setBoundKeyMap] = useState<Record<string, CloudLicenseBindingRecord>>({});
   const [cloudDirLoading, setCloudDirLoading] = useState(false);
   const [cloudDirError, setCloudDirError] = useState('');
   const [emailSearchQuery, setEmailSearchQuery] = useState('');
@@ -207,9 +218,13 @@ export default function SubscriptionModal({
     setCloudDirLoading(true);
     setCloudDirError('');
     try {
-      const { accounts, issuedLicenses } = await fetchAdminCloudDirectory();
+      const [{ accounts, issuedLicenses }, bindings] = await Promise.all([
+        fetchAdminCloudDirectory(),
+        fetchBoundKeyHashesForAdmin()
+      ]);
       setCloudAccounts(accounts);
       setCloudIssuedLicenses(issuedLicenses);
+      setBoundKeyMap(bindings);
     } catch (err) {
       setCloudDirError(
         err instanceof Error ? 'Unable to load cloud directory right now.' : 'Cloud sync error.'
@@ -249,19 +264,21 @@ export default function SubscriptionModal({
 
     const trimmed = activationInput.trim();
     if (!trimmed) {
-      setActivationError('Please enter a valid customer activation key.');
+      setActivationError(isSw ? 'Tafadhali weka kifunguo halali cha mteja.' : 'Please enter a valid customer activation key.');
       return;
     }
 
     const result = verifyActivationCode(trimmed);
     if (!result.valid || !result.license) {
-      setActivationError(result.error || 'Invalid activation key.');
+      setActivationError(result.error || (isSw ? 'Kifunguo si sahihi.' : 'Invalid activation key.'));
       return;
     }
 
     if (isLicenseExpired(result.license)) {
       setActivationError(
-        `This activation key expired on ${result.license.expiresAt}. Please contact your administrator for a renewal key.`
+        isSw
+          ? `Kifunguo hiki kiliisha muda wake tarehe ${result.license.expiresAt}. Tafadhali wasiliana na msimamizi kupata kifunguo kipya.`
+          : `This activation key expired on ${result.license.expiresAt}. Please contact your administrator for a renewal key.`
       );
       return;
     }
@@ -269,10 +286,26 @@ export default function SubscriptionModal({
     if (typeof navigator !== 'undefined' && navigator.onLine) {
       setIsVerifyingCloud(true);
       try {
+        await syncTrustedServerTime();
         const cloudCheck = await verifyLicenseWithCloud(result.license.key);
         if (cloudCheck.revoked) {
           setActivationError(
-            'This activation key has been revoked online by the administrator and cannot be activated.'
+            cloudCheck.bindingConflict ||
+              (isSw
+                ? 'Kifunguo hiki kimefutwa na msimamizi mtandaoni na hakiwezi kuwashwa.'
+                : 'This activation key has been revoked online by the administrator and cannot be activated.')
+          );
+          setIsVerifyingCloud(false);
+          return;
+        }
+        const shopLabel = db.getProfile()?.name || result.license.clientName || 'Duka OS Shop';
+        const bindingCheck = await claimOrVerifyLicenseBindingOnline(result.license.key, shopLabel);
+        if (!bindingCheck.allowed) {
+          setActivationError(
+            bindingCheck.reason ||
+              (isSw
+                ? 'Kifunguo hiki tayari kimefungwa kwenye duka jingine lililosajiliwa.'
+                : 'This activation key is already locked to another registered shop.')
           );
           setIsVerifyingCloud(false);
           return;
@@ -302,7 +335,9 @@ export default function SubscriptionModal({
       'System License Gate'
     );
     setActivationSuccess(
-      `Package Activated: ${TIER_CONFIGS[result.license.tier].name} is now active for ${result.license.clientName}.`
+      isSw
+        ? `Kifurushi Kimewashwa: ${TIER_CONFIGS[result.license.tier].name} sasa kipo hai kwa ${result.license.clientName}.`
+        : `Package Activated: ${TIER_CONFIGS[result.license.tier].name} is now active for ${result.license.clientName}.`
     );
     setActivationInput('');
   };
@@ -311,7 +346,11 @@ export default function SubscriptionModal({
     setActivationError('');
     setActivationSuccess('');
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setActivationError('Device is currently offline. Connect to the internet to verify license status online.');
+      setActivationError(
+        isSw
+          ? 'Kifaa hakina intaneti sasa. Unganisha intaneti ili kuhakiki hali ya leseni mtandaoni.'
+          : 'Device is currently offline. Connect to the internet to verify license status online.'
+      );
       return;
     }
     setIsVerifyingCloud(true);
@@ -327,12 +366,24 @@ export default function SubscriptionModal({
         onLicenseChange(updated);
       }
       if (res.revoked) {
-        setActivationError('Cloud Verification: This license has been revoked by the administrator.');
+        setActivationError(
+          isSw
+            ? 'Uhakiki wa Mtandaoni: Leseni hii imefutwa na msimamizi.'
+            : 'Cloud Verification: This license has been revoked by the administrator.'
+        );
       } else {
-        setActivationSuccess('Cloud Verification Passed: Your active subscription license is valid and active.');
+        setActivationSuccess(
+          isSw
+            ? 'Uhakiki Umefaulu: Leseni yako ya kifurushi ni halali na ipo hai.'
+            : 'Cloud Verification Passed: Your active subscription license is valid and active.'
+        );
       }
     } catch {
-      setActivationError('Could not reach cloud licensing server right now. Offline verification remains active.');
+      setActivationError(
+        isSw
+          ? 'Imeshindikana kufikia seva ya leseni mtandaoni sasa. Uhakiki wa offline unaendelea kufanya kazi.'
+          : 'Could not reach cloud licensing server right now. Offline verification remains active.'
+      );
     } finally {
       setIsVerifyingCloud(false);
     }
@@ -826,9 +877,23 @@ export default function SubscriptionModal({
   const totalActivationsLast30Days = last30DaysTrendData.reduce((sum, d) => sum + d.activations, 0);
   const totalIssuedLast30Days = last30DaysTrendData.reduce((sum, d) => sum + d.issued, 0);
 
+  const isFullScreenGenerator = activeView === 'generator';
+
   return (
-    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[9999] flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in">
-      <div className="bg-white border border-slate-200 rounded-2xl max-w-5xl w-full shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+    <div
+      className={`fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[9999] flex animate-fade-in ${
+        isFullScreenGenerator
+          ? 'p-0 items-stretch justify-stretch overflow-hidden'
+          : 'items-center justify-center p-3 sm:p-6 overflow-y-auto'
+      }`}
+    >
+      <div
+        className={`bg-white flex flex-col overflow-hidden ${
+          isFullScreenGenerator
+            ? 'w-screen h-[100dvh] max-w-none max-h-none rounded-none border-0 m-0 shadow-none'
+            : 'border border-slate-200 rounded-2xl max-w-5xl w-full shadow-2xl my-auto max-h-[92vh]'
+        }`}
+      >
         {/* Top Modal Header */}
         <div className="p-5 bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3">
@@ -838,14 +903,16 @@ export default function SubscriptionModal({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base font-bold tracking-tight text-white">
-                  Subscription Packages & License Activation
+                  {isSw ? 'Vifurushi vya Usajili & Kifunguo cha Leseni' : 'Subscription Packages & License Activation'}
                 </h2>
                 <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30">
                   Powered by DEV TEK INNOVATION
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
-                Offline & Online Hybrid PWA Licensing • Activate your customer package key or manage issued licenses.
+                {isSw
+                  ? 'Leseni ya PWA Inayofanya Kazi Mtandaoni na Offline • Washa kifurushi chako au simamia leseni.'
+                  : 'Offline & Online Hybrid PWA Licensing • Activate your customer package key or manage issued licenses.'}
               </p>
             </div>
           </div>
@@ -855,7 +922,7 @@ export default function SubscriptionModal({
               type="button"
               onClick={onClose}
               className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer self-end sm:self-auto"
-              title="Close Window"
+              title={isSw ? 'Funga Dirisha' : 'Close Window'}
             >
               <X className="h-4 w-4" />
             </button>
@@ -865,7 +932,7 @@ export default function SubscriptionModal({
         {/* Active License Summary Banner */}
         <div className="bg-slate-50 border-b border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0 text-xs">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-slate-500 font-medium">Current Active Plan:</span>
+            <span className="text-slate-500 font-medium">{isSw ? 'Kifurushi cha Sasa:' : 'Current Active Plan:'}</span>
             <span
               className={`px-2.5 py-1 rounded-md font-bold border text-xs flex items-center gap-1.5 ${
                 TIER_CONFIGS[activeLicense.tier].badgeColor
@@ -879,14 +946,14 @@ export default function SubscriptionModal({
 
             {activeLicense.isTrial && !expired && (
               <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold uppercase tracking-wider">
-                7-Day Free Trial
+                {isSw ? 'Majaribio ya Siku 7' : '7-Day Free Trial'}
               </span>
             )}
 
             <span className="text-slate-400">•</span>
             <span className="text-slate-600 font-medium flex items-center gap-1">
               <Building2 className="h-3.5 w-3.5 text-slate-400" />
-              <span>Licensed to:</span>
+              <span>{isSw ? 'Imetolewa kwa:' : 'Licensed to:'}</span>
               <strong className="text-slate-900">{activeLicense.clientName}</strong>
             </span>
 
@@ -894,14 +961,15 @@ export default function SubscriptionModal({
             <span className="text-slate-600 font-medium flex items-center gap-1">
               <Calendar className="h-3.5 w-3.5 text-slate-400" />
               {currentEffectiveStatus === 'Revoked' ? (
-                <strong className="text-rose-600">License Revoked</strong>
+                <strong className="text-rose-600">{isSw ? 'Leseni Imefutwa' : 'License Revoked'}</strong>
               ) : expired ? (
-                <strong className="text-rose-600">Expired ({activeLicense.expiresAt})</strong>
+                <strong className="text-rose-600">{isSw ? `Imeisha Muda (${activeLicense.expiresAt})` : `Expired (${activeLicense.expiresAt})`}</strong>
               ) : activeLicense.expiresAt === 'LIFETIME' ? (
-                <strong className="text-emerald-700">Lifetime License</strong>
+                <strong className="text-emerald-700">{isSw ? 'Leseni ya Maisha' : 'Lifetime License'}</strong>
               ) : (
                 <span>
-                  Expires <strong className="text-slate-900">{activeLicense.expiresAt}</strong> ({daysRemaining} days left)
+                  {isSw ? 'Mwisho' : 'Expires'} <strong className="text-slate-900">{activeLicense.expiresAt}</strong>{' '}
+                  ({isSw ? `Siku ${daysRemaining} zimebaki` : `${daysRemaining} days left`})
                 </span>
               )}
             </span>
@@ -909,7 +977,7 @@ export default function SubscriptionModal({
 
           <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
             <HardDrive className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Works Online & Offline</span>
+            <span>{isSw ? 'Inafanya Kazi Mtandaoni & Offline' : 'Works Online & Offline'}</span>
           </div>
         </div>
 
@@ -919,8 +987,11 @@ export default function SubscriptionModal({
             <div className="flex items-center gap-2.5">
               <Lock className="h-4 w-4 text-amber-600 shrink-0" />
               <span>
-                The <strong>{lockedFeatureName}</strong> module requires the{' '}
-                <strong>{TIER_CONFIGS[requiredTier].name}</strong> (or higher). Enter a customer activation code to upgrade.
+                {isSw ? (
+                  <>Moduli ya <strong>{lockedFeatureName}</strong> inahitaji kifurushi cha <strong>{TIER_CONFIGS[requiredTier].name}</strong> (au zaidi). Weka kifunguo cha mteja kupandisha daraja.</>
+                ) : (
+                  <>The <strong>{lockedFeatureName}</strong> module requires the <strong>{TIER_CONFIGS[requiredTier].name}</strong> (or higher). Enter a customer activation code to upgrade.</>
+                )}
               </span>
             </div>
             <button
@@ -928,25 +999,38 @@ export default function SubscriptionModal({
               onClick={() => setActiveView('activate')}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shrink-0 cursor-pointer transition-colors"
             >
-              Enter Activation Code
+              {isSw ? 'Weka Kifunguo' : 'Enter Activation Code'}
             </button>
           </div>
         )}
 
-        {/* Expired or Revoked Lock Alert Banner */}
+        {/* Expired, Clock Tampering, or Revoked Lock Alert Banner */}
         {expired && (
           <div className="bg-rose-50 border-b border-rose-200 px-5 py-3 flex items-center justify-between gap-3 text-xs text-rose-900 shrink-0">
             <div className="flex items-center gap-2.5">
               <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
               <span>
                 <strong>
-                  {currentEffectiveStatus === 'Revoked' ? 'Subscription License Revoked:' : 'Subscription Expired:'}
+                  {isClockTampered()
+                    ? (isSw ? 'Tarehe ya Kifaa Imebadilishwa Nyuma:' : 'System Clock Rollback Detected:')
+                    : currentEffectiveStatus === 'Revoked'
+                    ? (isSw ? 'Leseni Imefutwa:' : 'Subscription License Revoked:')
+                    : (isSw ? 'Muda wa Kifurushi Umeisha:' : 'Subscription Expired:')}
                 </strong>{' '}
-                {currentEffectiveStatus === 'Revoked'
-                  ? 'The active license on this terminal has been revoked by an administrator.'
-                  : `Your package expired on ${activeLicense.expiresAt}.`}{' '}
-                All your business records, inventory, and accounting data are safely stored on this device. Enter a valid
-                customer activation code to resume operations.
+                {isClockTampered()
+                  ? (isSw
+                      ? 'Tarehe au saa ya kifaa imerudishwa nyuma. Rejesha saa/tarehe sahihi au unganisha intaneti ili kuendelea.'
+                      : 'The device date or time was moved backward. Restore your accurate date/time or reconnect online to continue.')
+                  : currentEffectiveStatus === 'Revoked'
+                  ? (isSw
+                      ? 'Leseni ya kifaa hiki imefutwa au imefungwa kutokana na matumizi ya maduka mengi.'
+                      : 'The active license on this terminal has been revoked or locked due to multi-shop sharing.')
+                  : (isSw
+                      ? `Kifurushi chako kiliisha tarehe ${activeLicense.expiresAt}.`
+                      : `Your package expired on ${activeLicense.expiresAt}.`)}{' '}
+                {isSw
+                  ? 'Data zako zote za biashara, stoki na mahesabu zipo salama kwenye kifaa hiki. Weka kifunguo halali kuendelea.'
+                  : 'All your business records, inventory, and accounting data are safely stored on this device. Enter a valid customer activation code to resume operations.'}
               </span>
             </div>
           </div>
@@ -964,7 +1048,7 @@ export default function SubscriptionModal({
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
-            <span>Customer Packages & Tiers</span>
+            <span>{isSw ? 'Vifurushi & Daraja' : 'Customer Packages & Tiers'}</span>
           </button>
 
           <button
@@ -977,7 +1061,7 @@ export default function SubscriptionModal({
             }`}
           >
             <KeyRound className="h-3.5 w-3.5" />
-            <span>Enter Activation Code</span>
+            <span>{isSw ? 'Weka Kifunguo (Activation Code)' : 'Enter Activation Code'}</span>
           </button>
 
           <button
@@ -990,12 +1074,16 @@ export default function SubscriptionModal({
             }`}
           >
             <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-            <span>Pro Master Key Generator</span>
+            <span>{isSw ? 'Jenereta ya Msimamizi' : 'Pro Master Key Generator'}</span>
           </button>
         </div>
 
         {/* Scrollable Body */}
-        <div className="p-5 overflow-y-auto flex-1 space-y-5 text-xs">
+        <div
+          className={`overflow-y-auto flex-1 space-y-5 text-xs ${
+            isFullScreenGenerator ? 'p-4 sm:p-6 lg:px-8 bg-slate-50/40' : 'p-5'
+          }`}
+        >
           {activationSuccess && (
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-semibold">
@@ -1041,12 +1129,12 @@ export default function SubscriptionModal({
                           </span>
                           {isPaidCurrent && (
                             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                              Active Plan
+                              {isSw ? 'Kifurushi Hai' : 'Active Plan'}
                             </span>
                           )}
                           {isTrialCurrent && (
                             <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                              7-Day Trial
+                              {isSw ? 'Majaribio Siku 7' : '7-Day Trial'}
                             </span>
                           )}
                         </div>
@@ -1058,7 +1146,7 @@ export default function SubscriptionModal({
 
                         <div className="pt-2 border-t border-slate-100 space-y-2">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Included Capabilities ({cfg.allowedTabs.length} Modules)
+                            {isSw ? `Uwezo Uliojumuishwa (Moduli ${cfg.allowedTabs.length})` : `Included Capabilities (${cfg.allowedTabs.length} Modules)`}
                           </span>
                           <ul className="space-y-1.5">
                             {cfg.features.map((feat, idx) => (
@@ -1081,7 +1169,9 @@ export default function SubscriptionModal({
                               : 'bg-slate-900 hover:bg-slate-800 text-white'
                           }`}
                         >
-                          {isPaidCurrent ? 'Extend / Enter New Code' : `Activate ${cfg.id} Code`}
+                          {isPaidCurrent
+                            ? (isSw ? 'Ongeza Muda / Weka Kifunguo Kipya' : 'Extend / Enter New Code')
+                            : (isSw ? `Washa Kifunguo cha ${cfg.id}` : `Activate ${cfg.id} Code`)}
                         </button>
                         <a
                           href={buildDevTekRenewalWhatsAppUrl(activeLicense, db.getProfile()?.name, cfg.id)}
@@ -1090,7 +1180,7 @@ export default function SubscriptionModal({
                           className="w-full py-1.5 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors"
                         >
                           <Send className="h-3 w-3 text-emerald-600" />
-                          <span>Request {cfg.id} Key on WhatsApp</span>
+                          <span>{isSw ? `Omba Kifunguo cha ${cfg.id} WhatsApp` : `Request ${cfg.id} Key on WhatsApp`}</span>
                         </a>
                       </div>
                     </div>
@@ -1106,12 +1196,12 @@ export default function SubscriptionModal({
                   </div>
                   <div>
                     <h4 className="font-bold text-slate-900 text-xs">
-                      100% Offline & Online Hybrid Operation (PWA Enabled)
+                      {isSw ? 'Mfumo Unafanya Kazi 100% Mtandaoni na Offline (PWA)' : '100% Offline & Online Hybrid Operation (PWA Enabled)'}
                     </h4>
                     <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                      Once activated, your Duka OS package works both <strong>Offline</strong> (POS sales, stock updates,
-                      invoicing, accounting ledgers, and PDF downloads run locally without internet) and{' '}
-                      <strong>Online</strong> (WhatsApp sharing, email dispatch, and cloud backup sync).
+                      {isSw
+                        ? <>Mara baada ya kuweka kifunguo, Duka OS inafanya kazi <strong>Offline</strong> (mauzo ya POS, kusasisha stoki, ankara, leja za fedha na PDF bila intaneti) na <strong>Online</strong> (kutuma WhatsApp, email, na hifadhi ya mtandaoni).</>
+                        : <>Once activated, your Duka OS package works both <strong>Offline</strong> (POS sales, stock updates, invoicing, accounting ledgers, and PDF downloads run locally without internet) and <strong>Online</strong> (WhatsApp sharing, email dispatch, and cloud backup sync).</>}
                     </p>
                   </div>
                 </div>
@@ -1130,9 +1220,13 @@ export default function SubscriptionModal({
                     <KeyRound className="h-5 w-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-slate-900">Enter Customer Activation Code</h3>
+                    <h3 className="font-bold text-sm text-slate-900">
+                      {isSw ? 'Weka Kifunguo cha Mteja (Activation Code)' : 'Enter Customer Activation Code'}
+                    </h3>
                     <p className="text-[11px] text-slate-500">
-                      Enter the unique customer activation key issued for your business to unlock or renew your package.
+                      {isSw
+                        ? 'Weka kifunguo maalum kilichotolewa kwa biashara yako ili kufungua au kuongeza muda wa kifurushi.'
+                        : 'Enter the unique customer activation key issued for your business to unlock or renew your package.'}
                     </p>
                   </div>
                 </div>
@@ -1140,7 +1234,7 @@ export default function SubscriptionModal({
                 <form onSubmit={handleActivateSubmit} className="space-y-3">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
-                      Customer Activation Key
+                      {isSw ? 'Kifunguo cha Kuwasha Kifurushi' : 'Customer Activation Key'}
                     </label>
                     <input
                       type="text"
@@ -1167,25 +1261,33 @@ export default function SubscriptionModal({
                       className="w-full sm:w-auto px-3.5 py-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${isVerifyingCloud ? 'animate-spin' : ''}`} />
-                      <span>{isVerifyingCloud ? 'Checking Cloud...' : 'Verify Current License Online'}</span>
+                      <span>
+                        {isVerifyingCloud
+                          ? (isSw ? 'Inahakiki Mtandaoni...' : 'Checking Cloud...')
+                          : (isSw ? 'Hakiki Leseni ya Sasa Mtandaoni' : 'Verify Current License Online')}
+                      </span>
                     </button>
                     <button
                       type="submit"
                       disabled={isVerifyingCloud}
                       className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer transition-colors shadow-xs disabled:opacity-60"
                     >
-                      {isVerifyingCloud ? 'Verifying Online...' : 'Verify & Activate Package'}
+                      {isVerifyingCloud
+                        ? (isSw ? 'Inahakiki...' : 'Verifying Online...')
+                        : (isSw ? 'Hakiki & Washa Kifurushi' : 'Verify & Activate Package')}
                     </button>
                   </div>
                 </form>
               </div>
 
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
-                <div className="font-bold text-slate-800 text-xs">Need a Customer Activation Key or Package Upgrade?</div>
+                <div className="font-bold text-slate-800 text-xs">
+                  {isSw ? 'Unahitaji Kifunguo au Kupandisha Kifurushi?' : 'Need a Customer Activation Key or Package Upgrade?'}
+                </div>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Contact <strong>DEV TEK INNOVATION</strong> with your business name and preferred subscription tier (
-                  <em>Starter</em>, <em>Professional</em>, or <em>Enterprise</em>) to receive your unique activation key.
-                  Your activation key works both online and offline.
+                  {isSw
+                    ? <>Wasiliana na <strong>DEV TEK INNOVATION</strong> ukiwa na jina la biashara yako na kifurushi unachohitaji (<em>Starter</em>, <em>Professional</em>, au <em>Enterprise</em>) kupokea kifunguo chako. Kinafanya kazi mtandaoni na offline.</>
+                    : <>Contact <strong>DEV TEK INNOVATION</strong> with your business name and preferred subscription tier (<em>Starter</em>, <em>Professional</em>, or <em>Enterprise</em>) to receive your unique activation key. Your activation key works both online and offline.</>}
                 </p>
                 <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center gap-2.5 text-[11px]">
                   <a
@@ -1199,7 +1301,7 @@ export default function SubscriptionModal({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors shadow-2xs"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    <span>1-Click WhatsApp Request (+255620617098)</span>
+                    <span>{isSw ? 'Omba kwa WhatsApp (+255620617098)' : '1-Click WhatsApp Request (+255620617098)'}</span>
                   </a>
                   <a
                     href="tel:+255620617098"
@@ -1230,63 +1332,74 @@ export default function SubscriptionModal({
           {activeView === 'generator' && (
             <div className="space-y-5">
               {!isDistributorUnlocked ? (
-                <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-xl p-6 space-y-4 shadow-2xs my-4">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
-                      <Lock className="h-5 w-5" />
+                <div className="min-h-[60vh] flex items-center justify-center py-6">
+                  <div className="max-w-lg w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-7 space-y-4 shadow-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
+                        <Lock className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-sm text-slate-900">
+                          {isSw ? 'Jenereta ya Msimamizi (Pro Master Key)' : 'Pro Master Key Generator'}
+                        </h3>
+                        <p className="text-[11px] text-slate-500">
+                          {isSw
+                            ? 'Eneo Maalumu la Msimamizi • Weka Kifunguo cha Msimamizi kuendelea.'
+                            : 'Restricted Administrator Portal • Enter your Administrator Access Key to continue.'}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="font-bold text-sm text-slate-900">Pro Master Key Generator</h3>
-                      <p className="text-[11px] text-slate-500">
-                        Restricted Administrator Portal • Enter your Administrator Access Key to continue.
-                      </p>
-                    </div>
+
+                    <form onSubmit={handleUnlockGenerator} className="space-y-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          {isSw ? 'Kifunguo cha Kuingia Msimamizi *' : 'Administrator Access Key *'}
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showAdminAccessInput ? 'text' : 'password'}
+                            value={adminAccessInput}
+                            onChange={e => setAdminAccessInput(e.target.value)}
+                            placeholder={isSw ? 'Weka Kifunguo cha Msimamizi' : 'Enter Administrator Access Key'}
+                            autoComplete="off"
+                            className="w-full bg-slate-50 border border-slate-300 rounded-lg pl-3 pr-9 py-2.5 font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                            required
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowAdminAccessInput(!showAdminAccessInput)}
+                            className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                            title={
+                              showAdminAccessInput
+                                ? (isSw ? 'Ficha Kifunguo' : 'Hide Access Key')
+                                : (isSw ? 'Onyesha Kifunguo' : 'Reveal Access Key')
+                            }
+                          >
+                            {showAdminAccessInput ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
+                        <span className="text-[10px] text-slate-400 block mt-1.5">
+                          {isSw
+                            ? 'Kwa wasimamizi walioidhinishwa wa DEV TEK INNOVATION pekee. Kifunguo hiki ni cha kufungua jenereta tu na ni tofauti na vifunguo vya wateja.'
+                            : 'Authorized DEV TEK INNOVATION administrators only. This entry key is strictly for unlocking the generator and is separate from customer activation keys.'}
+                        </span>
+                      </div>
+
+                      {adminAccessError && (
+                        <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold flex items-start gap-2">
+                          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+                          <span>{adminAccessError}</span>
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        className="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer transition-colors shadow-xs"
+                      >
+                        {isSw ? 'Thibitisha na Fungua Jenereta' : 'Verify Administrator Access'}
+                      </button>
+                    </form>
                   </div>
-
-                  <form onSubmit={handleUnlockGenerator} className="space-y-3">
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">
-                        Administrator Access Key *
-                      </label>
-                      <div className="relative">
-                        <input
-                          type={showAdminAccessInput ? 'text' : 'password'}
-                          value={adminAccessInput}
-                          onChange={e => setAdminAccessInput(e.target.value)}
-                          placeholder="Enter Administrator Access Key"
-                          autoComplete="off"
-                          className="w-full bg-slate-50 border border-slate-300 rounded-lg pl-3 pr-9 py-2.5 font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                          required
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowAdminAccessInput(!showAdminAccessInput)}
-                          className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
-                          title={showAdminAccessInput ? 'Hide Access Key' : 'Reveal Access Key'}
-                        >
-                          {showAdminAccessInput ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </button>
-                      </div>
-                      <span className="text-[10px] text-slate-400 block mt-1.5">
-                        Authorized DEV TEK INNOVATION administrators only. This entry key is strictly for unlocking the
-                        generator and is separate from customer activation keys.
-                      </span>
-                    </div>
-
-                    {adminAccessError && (
-                      <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold flex items-start gap-2">
-                        <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-                        <span>{adminAccessError}</span>
-                      </div>
-                    )}
-
-                    <button
-                      type="submit"
-                      className="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer transition-colors shadow-xs"
-                    >
-                      Verify Administrator Access
-                    </button>
-                  </form>
                 </div>
               ) : (
                 <div className="space-y-5">
@@ -2126,7 +2239,7 @@ export default function SubscriptionModal({
                               No customer licenses issued yet. Use the generator above to create a customer activation key.
                             </div>
                           ) : (
-                            <div className="overflow-x-auto max-h-72">
+                            <div className="overflow-x-auto">
                               <table className="w-full text-left border-collapse">
                                 <thead>
                                   <tr className="border-b border-slate-200 bg-slate-50/50 text-[10px] font-bold uppercase text-slate-500">
@@ -2204,15 +2317,45 @@ export default function SubscriptionModal({
                                         {licenseColCtrl.isVisible('actions') && (
                                           <td className="py-2.5 px-3 text-right">
                                             <div className="inline-flex items-center gap-1.5">
-                                              <button
-                                                type="button"
-                                                onClick={() => handleOpenEditLicense(item)}
-                                                className="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                                                title="Edit Tier, Expiry Date or Branches"
-                                              >
-                                                <Pencil className="h-3 w-3" />
-                                                <span>Edit</span>
-                                              </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleOpenEditLicense(item)}
+                                                  className="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                                  title="Edit Tier, Expiry Date or Branches"
+                                                >
+                                                  <Pencil className="h-3 w-3" />
+                                                  <span>Edit</span>
+                                                </button>
+                                                {(() => {
+                                                  const resolvedHash =
+                                                    item.keyHash ||
+                                                    (item.key ? sha256Hex(item.key.trim().toUpperCase()) : '');
+                                                  const activeBinding = resolvedHash ? boundKeyMap[resolvedHash] : undefined;
+                                                  if (!activeBinding) return null;
+                                                  return (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => {
+                                                        void resetLicenseBindingInCloud({
+                                                          rawKey: item.key || undefined,
+                                                          keyHash: resolvedHash
+                                                        }).then(ok => {
+                                                          if (ok) {
+                                                            setGenSuccessMessage(
+                                                              `Device/shop lock reset for "${item.clientName}". They can now re-activate on a new device.`
+                                                            );
+                                                            void refreshCloudDirectory();
+                                                          }
+                                                        });
+                                                      }}
+                                                      className="px-2 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                                      title={`Locked to "${activeBinding.boundShopLabel}". Click to release lock for device transfer.`}
+                                                    >
+                                                      <Lock className="h-3 w-3" />
+                                                      <span>Reset Lock</span>
+                                                    </button>
+                                                  );
+                                                })()}
                                               {item.key && (
                                                 <>
                                                   <button
@@ -2341,7 +2484,7 @@ export default function SubscriptionModal({
                                 No client emails tracked yet. Client emails appear here as users sign in for Cloud Backup or when you issue a key with an email.
                               </div>
                             ) : (
-                              <div className="overflow-x-auto max-h-72 border border-slate-200 rounded-xl">
+                              <div className="overflow-x-auto border border-slate-200 rounded-xl">
                                 <table className="w-full text-left border-collapse">
                                   <thead>
                                     <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
@@ -2419,7 +2562,7 @@ export default function SubscriptionModal({
                             here.
                           </div>
                         ) : (
-                          <div className="overflow-x-auto max-h-72">
+                          <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                               <thead>
                                 <tr className="border-b border-slate-200 bg-slate-50/50 text-[10px] font-bold uppercase text-slate-500">

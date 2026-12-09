@@ -5,6 +5,7 @@
  * Duka OS Enterprise Suite — Subscription, Cryptographic Random Token & Offline License Engine
  * Powered by DEV TEK INNOVATION
  */
+import { vaultPut } from './indexedDbVault';
 
 export type LicenseTier = 'Starter' | 'Professional' | 'Enterprise';
 export type LicenseStatus = 'Active' | 'Expired' | 'Revoked';
@@ -127,6 +128,18 @@ const STORAGE_KEY = 'SmartERP_ActiveLicense_v1';
 const GENERATED_HISTORY_KEY = 'SmartERP_DevTekGeneratedLicenses_v1';
 const REVOKED_KEYS_STORAGE = 'SmartERP_RevokedLicenseHashes_v1';
 const ADMIN_AUDIT_STORAGE = 'SmartERP_AdminLicenseAudit_v1';
+const DEVICE_ID_STORAGE = 'SmartERP_DeviceInstallId_v1';
+const TRUSTED_CLOCK_STORAGE = 'SmartERP_TrustedClockMs_v1';
+const TRUSTED_CLOCK_SEAL_STORAGE = 'SmartERP_TrustedClockSeal_v1';
+const CLOCK_TAMPER_STORAGE = 'SmartERP_ClockTamperFlag_v1';
+
+export const TRIAL_MAX_PRODUCTS = 25;
+export const TRIAL_MAX_BRANCHES = 1;
+const CLOCK_ROLLBACK_TOLERANCE_MS = 6 * 60 * 60 * 1000; // 6h tolerance for legitimate timezone/DST changes
+
+// In-memory server clock offset (never relies solely on device local clock when online)
+let serverClockOffsetMs: number | null = null;
+let lastVerifiedServerMs: number | null = null;
 
 // Precomputed SHA-256 digest of the administrator entry key (never stored in plain text)
 const ADMIN_ENTRY_KEY_SHA256 = '25a92b69e2cfeec4ed5e4d870be0c4f2ea56627af1b52306fe4377552f15da87';
@@ -304,7 +317,7 @@ export function generateActivationCode(
   clientName: string
 ): LicenseInfo {
   const cleanClient = (clientName || 'Valued Client').trim().substring(0, 48);
-  const now = new Date();
+  const now = new Date(getEffectiveNowMs());
   const issuedAt = now.toISOString().split('T')[0];
 
   let expiresAt = 'LIFETIME';
@@ -572,7 +585,7 @@ export function verifyActivationCode(rawKey: string): {
     const durBucket = c1Idx % 6;
     const durationDays = DURATION_BUCKETS[durBucket];
 
-    const now = new Date();
+    const now = new Date(getEffectiveNowMs());
     const issuedAt = now.toISOString().split('T')[0];
     let expiresAt = 'LIFETIME';
     if (durationDays !== 'LIFETIME') {
@@ -650,13 +663,196 @@ export function verifyActivationCode(rawKey: string): {
   };
 }
 
+function computeClockSeal(ms: number): string {
+  return sha256Hex(`DUKAOS-TRUSTED-CLOCK-V1::${Math.floor(ms)}`);
+}
+
+function readTrustedClockMs(): { maxMs: number; sealInvalid: boolean } {
+  try {
+    const raw = localStorage.getItem(TRUSTED_CLOCK_STORAGE);
+    const seal = localStorage.getItem(TRUSTED_CLOCK_SEAL_STORAGE);
+    if (!raw) return { maxMs: 0, sealInvalid: false };
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      return { maxMs: 0, sealInvalid: true };
+    }
+    if (seal !== computeClockSeal(parsed)) {
+      return { maxMs: parsed, sealInvalid: true };
+    }
+    return { maxMs: parsed, sealInvalid: false };
+  } catch {
+    return { maxMs: 0, sealInvalid: false };
+  }
+}
+
+function persistTrustedClockMs(ms: number): void {
+  try {
+    const floored = Math.floor(ms);
+    localStorage.setItem(TRUSTED_CLOCK_STORAGE, String(floored));
+    localStorage.setItem(TRUSTED_CLOCK_SEAL_STORAGE, computeClockSeal(floored));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
- * Calculates remaining days for a license. Returns 99999 for LIFETIME, or negative if expired.
+ * Records a trusted timestamp (from server or monotonic device check) and flags rollback tampering.
+ */
+export function recordTrustedTimestamp(candidateMs: number, fromServer = false): void {
+  if (!Number.isFinite(candidateMs) || candidateMs <= 0) return;
+  const localNow = Date.now();
+  const { maxMs, sealInvalid } = readTrustedClockMs();
+
+  if (fromServer) {
+    lastVerifiedServerMs = candidateMs;
+    serverClockOffsetMs = candidateMs - localNow;
+    const nextMax = Math.max(maxMs, candidateMs);
+    persistTrustedClockMs(nextMax);
+
+    if (localNow < candidateMs - CLOCK_ROLLBACK_TOLERANCE_MS) {
+      localStorage.setItem(CLOCK_TAMPER_STORAGE, '1');
+      window.dispatchEvent(new Event('license-updated'));
+    } else if (localStorage.getItem(CLOCK_TAMPER_STORAGE) === '1') {
+      localStorage.removeItem(CLOCK_TAMPER_STORAGE);
+      window.dispatchEvent(new Event('license-updated'));
+    }
+    return;
+  }
+
+  if (sealInvalid) {
+    localStorage.setItem(CLOCK_TAMPER_STORAGE, '1');
+    return;
+  }
+
+  if (maxMs > 0 && localNow < maxMs - CLOCK_ROLLBACK_TOLERANCE_MS) {
+    localStorage.setItem(CLOCK_TAMPER_STORAGE, '1');
+    return;
+  }
+
+  if (localNow >= maxMs) {
+    persistTrustedClockMs(localNow);
+    if (localStorage.getItem(CLOCK_TAMPER_STORAGE) === '1') {
+      localStorage.removeItem(CLOCK_TAMPER_STORAGE);
+    }
+  }
+}
+
+/**
+ * Syncs authoritative UTC time from backend /api/health to defeat local system clock rollbacks.
+ */
+export async function syncTrustedServerTime(): Promise<number | null> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    recordTrustedTimestamp(Date.now(), false);
+    return null;
+  }
+  try {
+    const res = await fetch('/api/health', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { time?: string };
+    if (data?.time) {
+      const serverMs = Date.parse(data.time);
+      if (Number.isFinite(serverMs) && serverMs > 0) {
+        recordTrustedTimestamp(serverMs, true);
+        return serverMs;
+      }
+    }
+  } catch {
+    // Offline-safe
+  }
+  recordTrustedTimestamp(Date.now(), false);
+  return null;
+}
+
+export function isClockTampered(): boolean {
+  const localNow = Date.now();
+  const { maxMs, sealInvalid } = readTrustedClockMs();
+  if (sealInvalid) return true;
+  if (lastVerifiedServerMs !== null && serverClockOffsetMs !== null) {
+    const expectedNow = localNow + serverClockOffsetMs;
+    if (localNow < expectedNow - CLOCK_ROLLBACK_TOLERANCE_MS) {
+      return true;
+    }
+  }
+  if (maxMs > 0 && localNow < maxMs - CLOCK_ROLLBACK_TOLERANCE_MS) {
+    return true;
+  }
+  return localStorage.getItem(CLOCK_TAMPER_STORAGE) === '1';
+}
+
+export function getEffectiveNowMs(): number {
+  const localNow = Date.now();
+  recordTrustedTimestamp(localNow, false);
+  const { maxMs } = readTrustedClockMs();
+  if (lastVerifiedServerMs !== null && serverClockOffsetMs !== null) {
+    return Math.max(localNow + serverClockOffsetMs, maxMs);
+  }
+  return Math.max(localNow, maxMs);
+}
+
+/**
+ * Returns a persistent installation identifier for binding an activation key to a shop terminal.
+ */
+export function getOrCreateDeviceInstallationId(): string {
+  try {
+    const existing = localStorage.getItem(DEVICE_ID_STORAGE);
+    if (existing && /^[a-zA-Z0-9_\-]{8,128}$/.test(existing)) {
+      return existing;
+    }
+  } catch {
+    // ignore storage read error
+  }
+  const randBytes = getCryptoRandomBytes(8);
+  const hex = Array.from(randBytes)
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+  const created = `dev-${Date.now().toString(36)}-${hex}`;
+  try {
+    localStorage.setItem(DEVICE_ID_STORAGE, created);
+  } catch {
+    // ignore storage write error
+  }
+  return created;
+}
+
+export function getEffectiveMaxProducts(license: LicenseInfo): number {
+  if (license.isTrial) return TRIAL_MAX_PRODUCTS;
+  return TIER_CONFIGS[license.tier].maxProducts;
+}
+
+export function getEffectiveMaxBranches(license: LicenseInfo): number {
+  if (license.isTrial) return TRIAL_MAX_BRANCHES;
+  return license.maxBranches || TIER_CONFIGS[license.tier].maxBranches;
+}
+
+/**
+ * Enforces 1 Free Trial per Google Cloud account using the immutable server-side account createdAt timestamp.
+ */
+export function enforceCloudTrialAge(accountCreatedAtMs: number): boolean {
+  if (!Number.isFinite(accountCreatedAtMs) || accountCreatedAtMs <= 0) return false;
+  const active = getActiveLicense();
+  if (!active.isTrial) return false;
+
+  const trialEndMs = accountCreatedAtMs + 7 * 24 * 60 * 60 * 1000;
+  const cloudTrialExpDate = new Date(trialEndMs).toISOString().split('T')[0];
+  if (active.expiresAt !== cloudTrialExpDate && cloudTrialExpDate < active.expiresAt) {
+    saveActiveLicense({
+      ...active,
+      expiresAt: cloudTrialExpDate
+    });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Calculates remaining days for a license using monotonic/server-verified time.
+ * Returns -1 if revoked or clock-tampered, 99999 for LIFETIME, or negative if expired.
  */
 export function getLicenseDaysRemaining(license: LicenseInfo): number {
   if (license.revoked || isLicenseKeyRevoked(license.key)) return -1;
+  if (isClockTampered()) return -1;
   if (license.expiresAt === 'LIFETIME') return 99999;
-  const today = new Date();
+  const today = new Date(getEffectiveNowMs());
   today.setHours(0, 0, 0, 0);
   const exp = new Date(license.expiresAt + 'T23:59:59');
   const diffMs = exp.getTime() - today.getTime();
@@ -664,13 +860,13 @@ export function getLicenseDaysRemaining(license: LicenseInfo): number {
 }
 
 export function isLicenseExpired(license: LicenseInfo): boolean {
-  if (license.revoked || isLicenseKeyRevoked(license.key)) return true;
+  if (license.revoked || isLicenseKeyRevoked(license.key) || isClockTampered()) return true;
   return getLicenseDaysRemaining(license) < 0;
 }
 
 export function getLicenseEffectiveStatus(license: LicenseInfo): LicenseStatus {
   if (license.revoked || isLicenseKeyRevoked(license.key)) return 'Revoked';
-  if (getLicenseDaysRemaining(license) < 0) return 'Expired';
+  if (isClockTampered() || getLicenseDaysRemaining(license) < 0) return 'Expired';
   return 'Active';
 }
 
@@ -709,7 +905,13 @@ export function getActiveLicense(): LicenseInfo {
 }
 
 export function saveActiveLicense(license: LicenseInfo): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(license));
+  const json = JSON.stringify(license);
+  try {
+    localStorage.setItem(STORAGE_KEY, json);
+  } catch {
+    // Fallback preserved in IndexedDB vault
+  }
+  void vaultPut(STORAGE_KEY, json);
   window.dispatchEvent(new Event('license-updated'));
 }
 

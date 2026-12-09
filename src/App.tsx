@@ -23,7 +23,14 @@ import GuidedTour from './components/GuidedTour';
 import ReorderToast from './components/ReorderToast';
 import QuickUploadHub from './components/QuickUploadHub';
 import CommandPalette from './components/CommandPalette';
-import { PWAInstallPrompt } from './components/PWAInstallPrompt';
+import {
+  PWAInstallPrompt,
+  PWAInstallHeaderButton,
+  PWAInstallBanner
+} from './components/PWAInstallPrompt';
+import { usePWAInstall } from './utils/pwaInstall';
+import { OnboardingChecklistCard } from './components/OnboardingChecklistCard';
+import ZReportModal from './components/ZReportModal';
 import QRCodeGeneratorModal from './components/QRCodeGeneratorModal';
 import SubscriptionModal from './components/SubscriptionModal';
 import UniversalQRVerifierModal from './components/UniversalQRVerifierModal';
@@ -36,6 +43,9 @@ import {
   TIER_CONFIGS,
   getActiveLicense,
   getLicenseDaysRemaining,
+  getEffectiveMaxBranches,
+  syncTrustedServerTime,
+  isClockTampered,
   isTabAllowedForTier,
   getRequiredTierForTab,
   openSubscriptionUpgrade,
@@ -88,12 +98,12 @@ import {
   UserPlus,
   Trash2,
   Copy,
-  Send
+  Send,
+  Receipt
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
   subscribeToCloudAuth,
-  signInWithGoogleEmail,
   signOutCloudEmail,
   syncWorkspaceToCloud,
   restoreWorkspaceFromCloud,
@@ -101,6 +111,8 @@ import {
   hasLocalWorkspaceData,
   hasPendingCloudSync,
   markPendingCloudSync,
+  markDirtyCloudModuleByStorageKey,
+  getDirtyCloudModules,
   getLastCloudSyncMeta,
   getLastRestoredUid,
   verifyLicenseWithCloud,
@@ -116,22 +128,60 @@ import {
   joinShopWorkspace,
   pushShopWorkspaceModules,
   subscribeToShopLiveSync,
+  SHOP_SYNC_MODULE_IDS,
+  ShopSyncModuleId,
   SharedShopMeta,
   ShopInviteRecord,
   ShopMemberRecord,
   ShopRole,
-  CloudUserAccountSummary
+  CloudUserAccountSummary,
+  firebaseAuth
 } from './utils/firebaseSync';
+import { CloudAuthForm } from './components/CloudAuthForm';
+import { detectPrivateBrowsingRisk } from './utils/indexedDbVault';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [language, setLanguage] = useState<LanguageCode>('EN');
+  const [language, setLanguage] = useState<LanguageCode>(() => db.getLanguage());
+  const sw = language === 'SW';
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [currentBranch, setCurrentBranch] = useState('branch-main');
   const [currentUser, setCurrentUser] = useState<{ email: string; role: UserRole }>({
     email: 'admin@enterprise-erp.com',
     role: 'Super Admin'
   });
+
+  const { isInstalled: isPwaInstalled } = usePWAInstall();
+  const [showDashboardZReport, setShowDashboardZReport] = useState(false);
+  const [checklistDismissed, setChecklistDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('DukaOS_OnboardingDismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleLanguageChange = (newLang: LanguageCode) => {
+    db.setLanguage(newLang);
+    setLanguage(newLang);
+  };
+
+  useEffect(() => {
+    document.documentElement.lang = language === 'SW' ? 'sw' : 'en';
+  }, [language]);
+
+  useEffect(() => {
+    const onLangEvent = (ev: Event) => {
+      const nextLang = (ev as CustomEvent<{ language?: LanguageCode }>).detail?.language;
+      if (nextLang === 'SW' || nextLang === 'EN') {
+        setLanguage(nextLang);
+      } else {
+        setLanguage(db.getLanguage());
+      }
+    };
+    window.addEventListener('app-language-changed', onLangEvent);
+    return () => window.removeEventListener('app-language-changed', onLangEvent);
+  }, []);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -140,6 +190,7 @@ export default function App() {
   const [syncToast, setSyncToast] = useState<string | null>(null);
   const [syncErrorToast, setSyncErrorToast] = useState<string | null>(null);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudEmailVerified, setCloudEmailVerified] = useState(false);
   const [cloudAuthReady, setCloudAuthReady] = useState(false);
   const [showCloudModal, setShowCloudModal] = useState(false);
   const [cloudSyncMeta, setCloudSyncMeta] = useState(() => getLastCloudSyncMeta());
@@ -154,6 +205,30 @@ export default function App() {
   const [joinShopIdInput, setJoinShopIdInput] = useState('');
   const [joinInviteIdInput, setJoinInviteIdInput] = useState('');
   const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
+  const [isPrivateModeRisk, setIsPrivateModeRisk] = useState(false);
+  const [privateWarningDismissed, setPrivateWarningDismissed] = useState(false);
+  const [storageQuotaWarning, setStorageQuotaWarning] = useState<string | null>(null);
+  const [cloudPromptDismissed, setCloudPromptDismissed] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('DukaOS_CloudPromptDismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [jsonReminderDismissed, setJsonReminderDismissed] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('DukaOS_JsonReminderDismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [lastJsonBackupAt, setLastJsonBackupAt] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('SmartERP_LastJsonBackupAt');
+    } catch {
+      return null;
+    }
+  });
 
   const showTimedSyncToast = (msg: string) => {
     setSyncErrorToast(null);
@@ -161,7 +236,7 @@ export default function App() {
     setTimeout(() => setSyncToast(null), 5000);
   };
 
-  const runCloudSync = async (targetUser: User | null, silent = false) => {
+  const runCloudSync = async (targetUser: User | null, silent = false, opts?: { fullSync?: boolean }) => {
     if (!targetUser) {
       if (!silent) {
         setShowCloudModal(true);
@@ -172,25 +247,69 @@ export default function App() {
       markPendingCloudSync();
       setCloudSyncMeta(getLastCloudSyncMeta());
       if (!silent) {
-        setSyncErrorToast('Device is offline. Changes are safely saved locally and will auto-backup as soon as you reconnect.');
+        setSyncErrorToast(
+          db.getLanguage() === 'SW'
+            ? 'Kifaa hakina intaneti. Mabadiliko yamehifadhiwa salama kwenye simu/PC na yatasawazishwa mtandao ukirudi.'
+            : 'Device is offline. Changes are safely saved locally and will auto-backup as soon as you reconnect.'
+        );
         setTimeout(() => setSyncErrorToast(null), 5000);
       }
       return;
     }
     setIsSyncing(true);
     try {
-      const res = await syncWorkspaceToCloud(targetUser);
+      const dirtyBefore = getDirtyCloudModules();
+      const res = await syncWorkspaceToCloud(
+        targetUser,
+        opts?.fullSync
+          ? { fullSync: true }
+          : dirtyBefore.length > 0
+          ? { onlyModules: dirtyBefore }
+          : undefined
+      );
       if (joinedShop?.shopId) {
-        await pushShopWorkspaceModules(targetUser, joinedShop.shopId);
+        const dirtyShopMods = opts?.fullSync
+          ? undefined
+          : dirtyBefore.filter((m): m is ShopSyncModuleId =>
+              SHOP_SYNC_MODULE_IDS.includes(m as ShopSyncModuleId)
+            );
+        if (opts?.fullSync || (dirtyShopMods && dirtyShopMods.length > 0)) {
+          await pushShopWorkspaceModules(targetUser, joinedShop.shopId, dirtyShopMods);
+        }
       }
       setCloudSyncMeta(getLastCloudSyncMeta());
       if (!silent) {
-        showTimedSyncToast(`Cloud backup synced to ${res.email} (${res.recordsCount} records backed up).`);
+        const isSwNow = db.getLanguage() === 'SW';
+        if (res.modulesSynced === 0) {
+          showTimedSyncToast(
+            isSwNow
+              ? `Nakala ya mtandao iko sawa kwa ${res.email}.`
+              : `Cloud backup up to date for ${res.email}.`
+          );
+        } else {
+          showTimedSyncToast(
+            isSwNow
+              ? `Nakala imetumwa kwenda ${res.email} (sehemu ${res.modulesSynced}, rekodi ${res.recordsCount}).`
+              : `Cloud backup synced to ${res.email} (${res.modulesSynced} module${res.modulesSynced === 1 ? '' : 's'}, ${res.recordsCount} records).`
+          );
+        }
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Cloud backup failed. Data remains safely stored offline.';
+      const isSwNow = db.getLanguage() === 'SW';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : isSwNow
+          ? 'Backup ya mtandao imeshindikana. Data zako ziko salama kwenye kifaa.'
+          : 'Cloud backup failed. Data remains safely stored offline.';
       if (!silent) {
-        setSyncErrorToast(msg.startsWith('{') ? 'Cloud permission or connection error while syncing.' : msg);
+        setSyncErrorToast(
+          msg.startsWith('{')
+            ? isSwNow
+              ? 'Hitilafu ya mtandao au ruhusa wakati wa kusawazisha.'
+              : 'Cloud permission or connection error while syncing.'
+            : msg
+        );
         setTimeout(() => setSyncErrorToast(null), 6000);
       }
     } finally {
@@ -205,65 +324,89 @@ export default function App() {
     return () => window.removeEventListener('shop-sync-meta', syncShopMeta);
   }, []);
 
-  // Subscribe to Firebase Auth & check for cross-device cloud recovery & staff shop invites upon email sign-in
+  const runVerifiedCloudSessionInit = async (user: User) => {
+    if (!user || !user.emailVerified || !navigator.onLine) return;
+    try {
+      if (!getJoinedShopMeta()) {
+        const foundInvites = await findPendingInvitesForEmail(user);
+        setPendingShopInvites(foundInvites);
+        if (foundInvites.length > 0) {
+          showTimedSyncToast(
+            db.getLanguage() === 'SW'
+              ? `Mwaliko wa timu unapatikana: Jiunge na "${foundInvites[0].shopName}" kwenye Cloud Backup.`
+              : `Team invite available: Join "${foundInvites[0].shopName}" in Cloud Backup.`
+          );
+        }
+      }
+
+      const cloudSummary = await inspectCloudBackup(user);
+      if (cloudSummary) {
+        const alreadyRestoredThisDevice = getLastRestoredUid() === user.uid;
+        if (!hasLocalWorkspaceData()) {
+          // Brand-new or wiped device: recover automatically!
+          setIsRestoringCloud(true);
+          const restored = await restoreWorkspaceFromCloud(user);
+          setIsRestoringCloud(false);
+          setCloudSyncMeta(getLastCloudSyncMeta());
+          if (restored.restored) {
+            showTimedSyncToast(
+              db.getLanguage() === 'SW'
+                ? `Data za "${restored.shopName}" zimerejeshwa (bidhaa ${restored.counts.products}, ankara ${restored.counts.invoices}) kutoka ${user.email}.`
+                : `Recovered "${restored.shopName}" (${restored.counts.products} products, ${restored.counts.invoices} invoices) from ${user.email}.`
+            );
+          }
+        } else if (!alreadyRestoredThisDevice) {
+          // Existing local data + existing cloud backup on another device: let user choose cleanly
+          setPendingCloudRecovery(cloudSummary);
+          setShowCloudModal(true);
+        } else if (hasPendingCloudSync()) {
+          await runCloudSync(user, true);
+        }
+      } else {
+        // First time this email connects: immediately create initial cloud backup
+        await runCloudSync(user, true);
+      }
+    } catch {
+      // Non-fatal offline or transient error; local storage stays intact
+    }
+  };
+
+  // Subscribe to Firebase Auth & check for cross-device cloud recovery & staff shop invites upon verified email sign-in
   useEffect(() => {
     const unsub = subscribeToCloudAuth(async user => {
       setCloudUser(user);
+      setCloudEmailVerified(Boolean(user?.emailVerified));
       setCloudAuthReady(true);
       setCloudSyncMeta(getLastCloudSyncMeta());
 
-      if (user && navigator.onLine) {
-        try {
-          if (!getJoinedShopMeta()) {
-            const foundInvites = await findPendingInvitesForEmail(user);
-            setPendingShopInvites(foundInvites);
-            if (foundInvites.length > 0) {
-              showTimedSyncToast(
-                `Team invite available: Join "${foundInvites[0].shopName}" in Cloud Backup.`
-              );
-            }
-          }
-
-          const cloudSummary = await inspectCloudBackup(user);
-          if (cloudSummary) {
-            const alreadyRestoredThisDevice = getLastRestoredUid() === user.uid;
-            if (!hasLocalWorkspaceData()) {
-              // Brand-new or wiped device: recover automatically!
-              setIsRestoringCloud(true);
-              const restored = await restoreWorkspaceFromCloud(user);
-              setIsRestoringCloud(false);
-              setCloudSyncMeta(getLastCloudSyncMeta());
-              if (restored.restored) {
-                showTimedSyncToast(
-                  `Recovered "${restored.shopName}" (${restored.counts.products} products, ${restored.counts.invoices} invoices) from ${user.email}.`
-                );
-              }
-            } else if (!alreadyRestoredThisDevice) {
-              // Existing local data + existing cloud backup on another device: let user choose cleanly
-              setPendingCloudRecovery(cloudSummary);
-              setShowCloudModal(true);
-            } else if (hasPendingCloudSync()) {
-              await runCloudSync(user, true);
-            }
-          } else {
-            // First time this email connects: immediately create initial cloud backup
-            await runCloudSync(user, true);
-          }
-        } catch {
-          // Non-fatal offline or transient error; local storage stays intact
-        }
+      if (user && user.emailVerified && navigator.onLine) {
+        await runVerifiedCloudSessionInit(user);
       } else if (!user) {
         setPendingShopInvites([]);
         setShopMembers([]);
         setShopInvites([]);
       }
     });
-    return () => unsub();
+
+    const onVerifiedEvent = () => {
+      const refreshed = firebaseAuth.currentUser;
+      setCloudUser(refreshed);
+      setCloudEmailVerified(Boolean(refreshed?.emailVerified));
+      if (refreshed && refreshed.emailVerified) {
+        void runVerifiedCloudSessionInit(refreshed);
+      }
+    };
+    window.addEventListener('cloud-auth-verified', onVerifiedEvent);
+
+    return () => {
+      unsub();
+      window.removeEventListener('cloud-auth-verified', onVerifiedEvent);
+    };
   }, []);
 
   // Real-time multi-device shop synchronization listener when connected to a shared shop
   useEffect(() => {
-    if (!cloudUser || !joinedShop?.shopId || !isOnline) return;
+    if (!cloudUser || !cloudEmailVerified || !joinedShop?.shopId || !isOnline) return;
 
     let cancelled = false;
     void fetchShopDirectory(joinedShop.shopId)
@@ -279,7 +422,11 @@ export default function App() {
 
     const unsub = subscribeToShopLiveSync(cloudUser, joinedShop.shopId, {
       onRemoteSyncApplied: (actorName, count) => {
-        showTimedSyncToast(`Live shop sync: updated ${count} module(s) from ${actorName}.`);
+        showTimedSyncToast(
+          db.getLanguage() === 'SW'
+            ? `Usawazishaji wa moja kwa moja: sehemu ${count} zimesasishwa na ${actorName}.`
+            : `Live shop sync: updated ${count} module(s) from ${actorName}.`
+        );
       },
       onMembersChanged: members => {
         setShopMembers(members);
@@ -288,7 +435,11 @@ export default function App() {
         setJoinedShop(null);
         setShopMembers([]);
         setShopInvites([]);
-        setSyncErrorToast('Access to the shared multi-device shop was removed by the shop owner.');
+        setSyncErrorToast(
+          db.getLanguage() === 'SW'
+            ? 'Ruhusa yako ya duka la pamoja imesitishwa na mmiliki wa duka.'
+            : 'Access to the shared multi-device shop was removed by the shop owner.'
+        );
       }
     });
 
@@ -296,13 +447,17 @@ export default function App() {
       cancelled = true;
       unsub();
     };
-  }, [cloudUser, joinedShop?.shopId, isOnline]);
+  }, [cloudUser, cloudEmailVerified, joinedShop?.shopId, isOnline]);
 
   // Network online/offline tracking + automatic cloud reconciliation on reconnect
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      if (cloudUser && (hasPendingCloudSync() || !getLastCloudSyncMeta().lastSyncedAt || joinedShop?.shopId)) {
+      if (
+        cloudUser &&
+        cloudEmailVerified &&
+        (hasPendingCloudSync() || !getLastCloudSyncMeta().lastSyncedAt || joinedShop?.shopId)
+      ) {
         void runCloudSync(cloudUser, false);
       }
     };
@@ -320,58 +475,170 @@ export default function App() {
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('cloud-sync-status', handleSyncMetaEvent);
     };
-  }, [cloudUser, joinedShop?.shopId]);
+  }, [cloudUser, cloudEmailVerified, joinedShop?.shopId]);
 
-  // Debounced auto-backup & multi-device push whenever local data or license changes
+  // Debounced auto-backup + immediate flush on tab hide/exit + beforeunload safety guard
   useEffect(() => {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const scheduleAutoBackup = () => {
+
+    const flushCloudImmediately = () => {
+      if (debounceTimer) {
+        clearTimeout(debounceTimer);
+        debounceTimer = null;
+      }
+      if (
+        cloudUser &&
+        cloudEmailVerified &&
+        navigator.onLine &&
+        (hasPendingCloudSync() || getDirtyCloudModules().length > 0)
+      ) {
+        void runCloudSync(cloudUser, true);
+      }
+    };
+
+    const scheduleAutoBackup = (ev: Event) => {
       if (isCurrentlyApplyingRemoteShopSync()) {
         return;
       }
-      markPendingCloudSync();
+      const changedStorageKey =
+        ev.type === 'license-updated'
+          ? 'SmartERP_ActiveLicense_v1'
+          : (ev as CustomEvent<{ key?: string }>).detail?.key;
+      markDirtyCloudModuleByStorageKey(changedStorageKey);
       setCloudSyncMeta(getLastCloudSyncMeta());
       if (debounceTimer) clearTimeout(debounceTimer);
-      if (cloudUser && navigator.onLine) {
+      if (cloudUser && cloudEmailVerified && navigator.onLine) {
         debounceTimer = setTimeout(() => {
           void runCloudSync(cloudUser, true);
-          if (joinedShop?.shopId) {
-            void pushShopWorkspaceModules(cloudUser, joinedShop.shopId).catch(() => {
-              // Offline-safe
-            });
-          }
-        }, 2500);
+        }, 1800);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushCloudImmediately();
+      }
+    };
+
+    const handlePageHide = () => {
+      flushCloudImmediately();
+    };
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      const unsavedPending =
+        hasPendingCloudSync() ||
+        isSyncing ||
+        ((!cloudUser || !cloudEmailVerified) && hasLocalWorkspaceData());
+      if (unsavedPending) {
+        flushCloudImmediately();
+        e.preventDefault();
+        e.returnValue = '';
       }
     };
 
     window.addEventListener('db-update', scheduleAutoBackup);
     window.addEventListener('license-updated', scheduleAutoBackup);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
       window.removeEventListener('db-update', scheduleAutoBackup);
       window.removeEventListener('license-updated', scheduleAutoBackup);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       if (debounceTimer) clearTimeout(debounceTimer);
     };
-  }, [cloudUser, joinedShop?.shopId]);
+  }, [cloudUser, cloudEmailVerified, joinedShop?.shopId, isSyncing]);
+
+  // Detect Incognito/Private browsing risk, local storage quota warnings, and JSON backup events
+  useEffect(() => {
+    void detectPrivateBrowsingRisk().then(risk => {
+      if (risk) setIsPrivateModeRisk(true);
+    });
+
+    const onQuotaWarn = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ message?: string }>).detail;
+      setStorageQuotaWarning(
+        detail?.message ||
+          (db.getLanguage() === 'SW'
+            ? 'Nafasi ya kivinjari kwenye kifaa inakaribia kujaa. Tafadhali unganisha Cloud Backup au pakua faili la akiba (.JSON).'
+            : 'Device browser storage is nearly full. Please connect Google Cloud Backup or export a safety backup.')
+      );
+    };
+    const onJsonBackupUpdated = () => {
+      setLastJsonBackupAt(localStorage.getItem('SmartERP_LastJsonBackupAt'));
+    };
+
+    window.addEventListener('storage-quota-warning', onQuotaWarn);
+    window.addEventListener('json-backup-updated', onJsonBackupUpdated);
+    return () => {
+      window.removeEventListener('storage-quota-warning', onQuotaWarn);
+      window.removeEventListener('json-backup-updated', onJsonBackupUpdated);
+    };
+  }, []);
+
+  const handleQuickDownloadSafetyJson = () => {
+    const prof = db.getProfile();
+    const nowIso = new Date().toISOString();
+    const dateStamp = nowIso.split('T')[0];
+    const snapshot = {
+      format: 'DUKA_OS_ENTERPRISE_BACKUP_V2',
+      poweredBy: 'DEV TEK INNOVATION',
+      exportedAt: nowIso,
+      exportedBy: currentUser.email,
+      shopName: prof?.name || 'DUKA OS ENTERPRISE',
+      data: {
+        profile: prof,
+        branches: db.getBranches(),
+        employees: db.getEmployees(),
+        products: db.getProducts(),
+        customers: db.getCustomers(),
+        suppliers: db.getSuppliers(),
+        invoices: db.getInvoices(),
+        quotations: db.getQuotations ? db.getQuotations() : [],
+        transactions: db.getTransactions(),
+        purchases: db.getPurchases(),
+        transfers: db.getTransfers(),
+        notifications: db.getNotifications(),
+        audit: db.getAuditLog(),
+        qrLogs: db.getQRLogs ? db.getQRLogs() : [],
+        printLogs: db.getPrintLogs ? db.getPrintLogs() : []
+      }
+    };
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const cleanShop = (prof?.name || 'DUKA_OS').replace(/[^a-zA-Z0-9_-]/g, '_');
+    a.href = url;
+    a.download = `${cleanShop}_FULL_BACKUP_${dateStamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    localStorage.setItem('SmartERP_LastJsonBackupAt', nowIso);
+    setLastJsonBackupAt(nowIso);
+    window.dispatchEvent(new Event('json-backup-updated'));
+    db.logAudit('CREATE', 'SystemBackupJSON', 'Downloaded quick full safety JSON backup from alert bar', currentUser.email);
+    showTimedSyncToast(
+      sw
+        ? 'Faili la akiba kamili (.JSON) limepakuliwa salama kwenye kifaa chako.'
+        : 'Full Safety Backup (.JSON) downloaded safely to your device.'
+    );
+  };
 
   const handleManualSync = async () => {
-    if (!cloudUser) {
+    if (!cloudUser || !cloudEmailVerified) {
       setShowCloudModal(true);
       return;
     }
-    await runCloudSync(cloudUser, false);
+    await runCloudSync(cloudUser, false, { fullSync: true });
   };
 
-  const handleCloudGoogleSignIn = async () => {
+  const handleOpenCloudAuth = () => {
     setSyncErrorToast(null);
-    try {
-      const signedUser = await signInWithGoogleEmail();
-      setCloudUser(signedUser);
-      showTimedSyncToast(`Signed in with ${signedUser.email} for automatic cloud backup.`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to sign in with Google email.';
-      setSyncErrorToast(msg);
-      setTimeout(() => setSyncErrorToast(null), 5000);
-    }
+    setShowCloudModal(true);
   };
 
   const handleCloudRestoreNow = async () => {
@@ -384,14 +651,26 @@ export default function App() {
       setCloudSyncMeta(getLastCloudSyncMeta());
       if (res.restored) {
         showTimedSyncToast(
-          `Restored "${res.shopName}" (${res.counts.products} products, ${res.counts.invoices} invoices) from ${cloudUser.email}.`
+          sw
+            ? `Imerejesha "${res.shopName}" (bidhaa ${res.counts.products}, ankara ${res.counts.invoices}) kutoka ${cloudUser.email}.`
+            : `Restored "${res.shopName}" (${res.counts.products} products, ${res.counts.invoices} invoices) from ${cloudUser.email}.`
         );
       } else {
-        setSyncErrorToast('No prior cloud backup was found for this email yet. Click Backup Now to save current data.');
+        setSyncErrorToast(
+          sw
+            ? 'Hakuna nakala ya mtandao iliyopatikana kwa barua pepe hii bado. Bonyeza Hifadhi Mtandaoni Sasa.'
+            : 'No prior cloud backup was found for this email yet. Click Backup Now to save current data.'
+        );
         setTimeout(() => setSyncErrorToast(null), 5000);
       }
     } catch (err) {
-      setSyncErrorToast(err instanceof Error ? err.message : 'Failed to restore backup from cloud.');
+      setSyncErrorToast(
+        err instanceof Error
+          ? err.message
+          : sw
+          ? 'Imeshindikana kurejesha data kutoka mtandaoni.'
+          : 'Failed to restore backup from cloud.'
+      );
       setTimeout(() => setSyncErrorToast(null), 5000);
     } finally {
       setIsRestoringCloud(false);
@@ -411,15 +690,25 @@ export default function App() {
   const handleSelectTab = (targetTab: string) => {
     if (!isTabAllowedForTier(targetTab, activeLicense.tier)) {
       const reqTier = getRequiredTierForTab(targetTab);
-      const tabTitleMap: Record<string, string> = {
-        invoices: 'Commercial Invoices & Billing',
-        documents: 'Document Center (PDF / WhatsApp / Email)',
-        crm: 'Customers & CRM',
-        suppliers: 'Suppliers, Purchase Orders & Staff HR',
-        accounting: 'Double-Entry Reports & Accounting',
-        ecommerce: 'Online Storefront (B2B / B2C)',
-        aiAssistant: 'Business Intelligence & Analytics'
-      };
+      const tabTitleMap: Record<string, string> = sw
+        ? {
+            invoices: 'Ankara & Malipo ya Kibiashara',
+            documents: 'Kituo cha Nyaraka (PDF / WhatsApp / Barua Pepe)',
+            crm: 'Wateja & Madeni (CRM)',
+            suppliers: 'Wasambazaji, Oda & Mishahara ya Wafanyakazi',
+            accounting: 'Ripoti & Uhasibu wa Double-Entry',
+            ecommerce: 'Duka la Mtandaoni (B2B / B2C)',
+            aiAssistant: 'Uchambuzi wa Biashara (BI)'
+          }
+        : {
+            invoices: 'Commercial Invoices & Billing',
+            documents: 'Document Center (PDF / WhatsApp / Email)',
+            crm: 'Customers & CRM',
+            suppliers: 'Suppliers, Purchase Orders & Staff HR',
+            accounting: 'Double-Entry Reports & Accounting',
+            ecommerce: 'Online Storefront (B2B / B2C)',
+            aiAssistant: 'Business Intelligence & Analytics'
+          };
       setLockedFeaturePrompt({
         name: tabTitleMap[targetTab] || targetTab,
         tier: reqTier
@@ -452,7 +741,31 @@ export default function App() {
     };
   }, []);
 
-  // Live Cloud License Lock & real-time revocation enforcement when online
+  // Authoritative server clock synchronization to defeat system clock rollback
+  useEffect(() => {
+    const checkClock = () => {
+      void syncTrustedServerTime().then(() => {
+        if (isClockTampered()) {
+          setActiveLicense(getActiveLicense());
+          setSubscriptionModalOpen(true);
+          setSyncErrorToast(
+            db.getLanguage() === 'SW'
+              ? 'Mabadiliko ya tarehe/saa ya kifaa yamegunduliwa. Rekebisha saa sahihi ya kifaa kuendelea.'
+              : 'System date/time rollback detected. Restore accurate date & time to continue.'
+          );
+        }
+      });
+    };
+    checkClock();
+    const timer = setInterval(checkClock, 5 * 60 * 1000);
+    window.addEventListener('online', checkClock);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', checkClock);
+    };
+  }, []);
+
+  // Live Cloud License Lock & real-time revocation / 1-shop key-sharing enforcement when online
   useEffect(() => {
     if (!isOnline || !activeLicense?.key) return;
     let active = true;
@@ -463,7 +776,12 @@ export default function App() {
           setActiveLicense(getActiveLicense());
           if (res.revoked) {
             setSubscriptionModalOpen(true);
-            setSyncErrorToast('Your terminal license key was revoked online. Please enter an active key.');
+            setSyncErrorToast(
+              res.bindingConflict ||
+                (db.getLanguage() === 'SW'
+                  ? 'Kifunguo cha leseni kimesitishwa mtandaoni. Tafadhali ingiza kifunguo hai.'
+                  : 'Your terminal license key was revoked online. Please enter an active key.')
+            );
           }
         }
       })
@@ -476,9 +794,17 @@ export default function App() {
       setActiveLicense(getActiveLicense());
       if (revoked) {
         setSubscriptionModalOpen(true);
-        setSyncErrorToast('Administrator revoked this subscription license online.');
+        setSyncErrorToast(
+          db.getLanguage() === 'SW'
+            ? 'Msimamizi amesitisha leseni hii ya kifurushi mtandaoni.'
+            : 'Administrator revoked this subscription license online.'
+        );
       } else {
-        showTimedSyncToast('Your subscription license status was updated from the cloud.');
+        showTimedSyncToast(
+          db.getLanguage() === 'SW'
+            ? 'Hali ya leseni ya kifurushi chako imesasishwa kutoka mtandaoni.'
+            : 'Your subscription license status was updated from the cloud.'
+        );
       }
     });
 
@@ -493,7 +819,7 @@ export default function App() {
     if (!isTabAllowedForTier(activeTab, activeLicense.tier)) {
       setActiveTab('dashboard');
     }
-    if (activeLicense.maxBranches === 1 && currentBranch !== 'branch-main') {
+    if (getEffectiveMaxBranches(activeLicense) === 1 && currentBranch !== 'branch-main') {
       db.setCurrentBranch('branch-main');
       setCurrentBranch('branch-main');
     }
@@ -537,13 +863,13 @@ export default function App() {
   const getKpiTitle = (id: string) => {
     switch (id) {
       case 'grossIncome':
-        return 'Total Revenue';
+        return sw ? 'Jumla ya Mapato' : 'Total Revenue';
       case 'registeredCustomers':
-        return 'Registered Customers';
+        return sw ? 'Wateja Waliosajiliwa' : 'Registered Customers';
       case 'pendingBills':
-        return 'Pending Invoices';
+        return sw ? 'Ankara Zinazosubiri' : 'Pending Invoices';
       case 'stockAlerts':
-        return 'Inventory Alerts';
+        return sw ? 'Tahadhari za Stoki' : 'Inventory Alerts';
       default:
         return id;
     }
@@ -681,7 +1007,7 @@ export default function App() {
     setInvoices(db.getInvoices());
     setTransactions(db.getTransactions());
 
-    setLanguage('EN');
+    setLanguage(db.getLanguage());
     setTheme(db.getThemeMode());
     setCurrentBranch(db.getCurrentBranch());
 
@@ -891,7 +1217,7 @@ export default function App() {
       const sales = dayTxns.filter(tx => tx.type === 'Sale').reduce((sum, tx) => sum + tx.amount, 0);
       const expenses = dayTxns.filter(tx => tx.type === 'Expense').reduce((sum, tx) => sum + tx.amount, 0);
 
-      const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const label = d.toLocaleDateString(sw ? 'sw-KE' : 'en-US', { month: 'short', day: 'numeric' });
       days.push({ label, sales, expenses });
     }
     return days;
@@ -899,45 +1225,86 @@ export default function App() {
 
   const activeBranchObj = branches.find(b => b.id === currentBranch);
   const activeBranchName =
-    currentBranch === 'branch-main' ? 'HQ / Main Branch' : activeBranchObj?.name || currentBranch;
+    currentBranch === 'branch-main'
+      ? sw
+        ? 'Makao Makuu / Tawi Kuu'
+        : 'HQ / Main Branch'
+      : activeBranchObj?.name || currentBranch;
   const profile = db.getProfile();
+  const hasCustomBusinessProfile = Boolean(
+    profile?.name?.trim() &&
+      (profile.name !== 'DUKA OS ENTERPRISE' || profile.phone !== '+255 754 000 111' || Boolean(profile.logoUrl))
+  );
 
   const renderTabContent = () => {
     switch (activeTab) {
       case 'pos':
-        return <POS language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <POS language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'prices':
-        return <PriceCatalog language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <PriceCatalog language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'inventory':
-        return <Inventory language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <Inventory language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'invoices':
-        return <Invoicing language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <Invoicing language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'documents':
-        return <DocumentCenter language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <DocumentCenter language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'crm':
-        return <CRM language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <CRM language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'suppliers':
-        return <SupplierStaff language="EN" currentBranch={currentBranch} userEmail={currentUser.email} />;
+        return <SupplierStaff language={language} currentBranch={currentBranch} userEmail={currentUser.email} />;
       case 'accounting':
-        return <Accounting language="EN" currentBranch={currentBranch} />;
+        return <Accounting language={language} currentBranch={currentBranch} />;
       case 'ecommerce':
-        return <EcommerceStore language="EN" currentBranch={currentBranch} />;
+        return <EcommerceStore language={language} currentBranch={currentBranch} />;
       case 'aiAssistant':
-        return <AIAssistant language="EN" />;
+        return <AIAssistant language={language} />;
       case 'settings':
-        return <SettingsAudit language="EN" userEmail={currentUser.email} />;
+        return <SettingsAudit language={language} userEmail={currentUser.email} />;
       case 'backup':
-        return <BackupHub language="EN" userEmail={currentUser.email} />;
+        return <BackupHub language={language} userEmail={currentUser.email} />;
       default:
         return (
           <div className="space-y-6 animate-fade-in text-xs">
+            {!checklistDismissed && (
+              <OnboardingChecklistCard
+                language={language}
+                hasBusinessProfile={hasCustomBusinessProfile}
+                productsCount={products.length}
+                hasCloudBackup={Boolean(cloudUser && cloudEmailVerified)}
+                isAppInstalled={isPwaInstalled}
+                onGoToSettings={() => handleSelectTab('settings')}
+                onGoToInventory={() => handleSelectTab('inventory')}
+                onOpenCloudBackup={handleOpenCloudAuth}
+                onOpenInstallApp={() => window.dispatchEvent(new Event('open-pwa-install-guide'))}
+                onDismiss={() => {
+                  setChecklistDismissed(true);
+                  try {
+                    localStorage.setItem('DukaOS_OnboardingDismissed', '1');
+                  } catch {
+                    // ignore
+                  }
+                }}
+              />
+            )}
+
             {/* Workspace Page Title & Quick Actions Bar */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white border border-slate-200 p-5 rounded-xl gap-4">
               <div>
-                <h1 className="text-lg font-bold text-slate-900 tracking-tight">Business Overview</h1>
+                <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+                  {sw ? 'Muhtasari wa Biashara' : 'Business Overview'}
+                </h1>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Real-time summary of sales revenue, customer accounts, pending invoices, and inventory levels for{' '}
-                  <span className="font-semibold text-slate-700">{activeBranchName}</span>.
+                  {sw ? (
+                    <>
+                      Mwenendo wa mauzo ya moja kwa moja, akaunti za wateja, ankara zinazosubiri, na viwango vya stoki kwa{' '}
+                      <span className="font-semibold text-slate-700">{activeBranchName}</span>.
+                    </>
+                  ) : (
+                    <>
+                      Real-time summary of sales revenue, customer accounts, pending invoices, and inventory levels for{' '}
+                      <span className="font-semibold text-slate-700">{activeBranchName}</span>.
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -947,7 +1314,16 @@ export default function App() {
                   onClick={() => setActiveTab('pos')}
                   className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Open Point of Sale
+                  {sw ? 'Fungua Mauzo (POS)' : 'Open Point of Sale'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDashboardZReport(true)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  title={sw ? 'Funga siku, hesabu fedha mkononi na toa Z-Report' : 'Close shift, reconcile drawer cash & print Z-Report'}
+                >
+                  <Receipt className="h-3.5 w-3.5 text-indigo-600" />
+                  <span>{sw ? 'Funga Siku / Z-Report' : 'Close Day / Z-Report'}</span>
                 </button>
                 <button
                   type="button"
@@ -989,10 +1365,10 @@ export default function App() {
                     );
                   }}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                  title="Download current KPI Summary metrics as a PDF report"
+                  title={sw ? 'Pakua muhtasari wa KPI kama ripoti ya PDF' : 'Download current KPI Summary metrics as a PDF report'}
                 >
                   <Download className="h-3.5 w-3.5 text-blue-600" />
-                  <span>Export</span>
+                  <span>{sw ? 'Pakua PDF' : 'Export'}</span>
                 </button>
                 {(() => {
                   const todayStr = new Date().toISOString().split('T')[0];
@@ -1002,17 +1378,29 @@ export default function App() {
                     .filter((tx) => tx.type === 'Expense' && tx.date === todayStr)
                     .reduce((sum, tx) => sum + tx.amount, 0);
                   const netToday = todaySalesTotal - todayExpensesTotal;
-                  const dailyText = [
-                    `*${profile?.name || 'Duka OS'} - DAILY BUSINESS REPORT*`,
-                    `Branch: ${activeBranchName}`,
-                    `Date: ${todayStr}`,
-                    '',
-                    `• Today Sales (${todaySalesTx.length} receipts): TZS ${todaySalesTotal.toLocaleString()}`,
-                    `• Today Expenses: TZS ${todayExpensesTotal.toLocaleString()}`,
-                    `• Net Daily Cashflow: TZS ${netToday.toLocaleString()}`,
-                    `• Pending Invoices (${totalPendingBills}): TZS ${pendingInvoicesTotal.toLocaleString()}`,
-                    `• Low-Stock SKUs: ${lowStockCount} / ${products.length}`,
-                  ].join('\n');
+                  const dailyText = sw
+                    ? [
+                        `*${profile?.name || 'Duka OS'} - RIPOTI YA BIASHARA YA LEO*`,
+                        `Tawi: ${activeBranchName}`,
+                        `Tarehe: ${todayStr}`,
+                        '',
+                        `• Mauzo ya Leo (risiti ${todaySalesTx.length}): TZS ${todaySalesTotal.toLocaleString()}`,
+                        `• Matumizi ya Leo: TZS ${todayExpensesTotal.toLocaleString()}`,
+                        `• Fedha Halisi Iliyobaki Leo: TZS ${netToday.toLocaleString()}`,
+                        `• Ankara Zinazosubiri (${totalPendingBills}): TZS ${pendingInvoicesTotal.toLocaleString()}`,
+                        `• Bidhaa Chache Ghalani: ${lowStockCount} / ${products.length}`,
+                      ].join('\n')
+                    : [
+                        `*${profile?.name || 'Duka OS'} - DAILY BUSINESS REPORT*`,
+                        `Branch: ${activeBranchName}`,
+                        `Date: ${todayStr}`,
+                        '',
+                        `• Today Sales (${todaySalesTx.length} receipts): TZS ${todaySalesTotal.toLocaleString()}`,
+                        `• Today Expenses: TZS ${todayExpensesTotal.toLocaleString()}`,
+                        `• Net Daily Cashflow: TZS ${netToday.toLocaleString()}`,
+                        `• Pending Invoices (${totalPendingBills}): TZS ${pendingInvoicesTotal.toLocaleString()}`,
+                        `• Low-Stock SKUs: ${lowStockCount} / ${products.length}`,
+                      ].join('\n');
 
                   const rawPhone = (profile?.whatsapp || profile?.phone || '').replace(/\D/g, '');
                   const cleanPhone = rawPhone.startsWith('0') && rawPhone.length >= 9 ? `255${rawPhone.slice(1)}` : rawPhone;
@@ -1025,10 +1413,10 @@ export default function App() {
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
-                      title="Share today's revenue, expenses, receivables, and stock summary on WhatsApp"
+                      title={sw ? 'Tuma muhtasari wa mauzo na matumizi ya leo kwa WhatsApp' : "Share today's revenue, expenses, receivables, and stock summary on WhatsApp"}
                     >
                       <Send className="h-3.5 w-3.5" />
-                      <span>Daily WhatsApp</span>
+                      <span>{sw ? 'Ripoti WhatsApp' : 'Daily WhatsApp'}</span>
                     </a>
                   );
                 })()}
@@ -1042,7 +1430,7 @@ export default function App() {
                   }`}
                 >
                   <Settings className="h-3.5 w-3.5" />
-                  <span>Customize Cards</span>
+                  <span>{sw ? 'Panga Kadi' : 'Customize Cards'}</span>
                 </button>
               </div>
             </div>
@@ -1052,9 +1440,13 @@ export default function App() {
               <div className="bg-white p-4 border border-slate-200 rounded-xl animate-fade-in space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                   <div>
-                    <span className="text-xs font-bold text-slate-900 block">Summary Card Visibility & Order</span>
+                    <span className="text-xs font-bold text-slate-900 block">
+                      {sw ? 'Mwonekano na Mpangilio wa Kadi za Muhtasari' : 'Summary Card Visibility & Order'}
+                    </span>
                     <span className="text-[11px] text-slate-500">
-                      Drag cards to reorder them, or toggle checkboxes below to show or hide metrics.
+                      {sw
+                        ? 'Buruta kadi kubadilisha mpangilio au chagua tiki kuonyesha au kuficha.'
+                        : 'Drag cards to reorder them, or toggle checkboxes below to show or hide metrics.'}
                     </span>
                   </div>
                   <button
@@ -1075,7 +1467,7 @@ export default function App() {
                     }}
                     className="text-blue-600 hover:text-blue-700 font-semibold text-xs hover:underline cursor-pointer self-start sm:self-auto"
                   >
-                    Reset Default Layout
+                    {sw ? 'Rejesha Mpangilio wa Mwanzo' : 'Reset Default Layout'}
                   </button>
                 </div>
 
@@ -1086,8 +1478,12 @@ export default function App() {
                         <TrendingUp className="h-3.5 w-3.5" />
                       </div>
                       <div>
-                        <span className="text-xs font-semibold text-slate-800 block leading-tight">Total Revenue</span>
-                        <span className="text-[10px] text-slate-500">Paid sales & invoices</span>
+                        <span className="text-xs font-semibold text-slate-800 block leading-tight">
+                          {sw ? 'Jumla ya Mapato' : 'Total Revenue'}
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          {sw ? 'Mauzo na ankara zilizolipwa' : 'Paid sales & invoices'}
+                        </span>
                       </div>
                     </div>
                     <input
@@ -1109,9 +1505,11 @@ export default function App() {
                       </div>
                       <div>
                         <span className="text-xs font-semibold text-slate-800 block leading-tight">
-                          Registered Customers
+                          {sw ? 'Wateja Waliosajiliwa' : 'Registered Customers'}
                         </span>
-                        <span className="text-[10px] text-slate-500">Active CRM accounts</span>
+                        <span className="text-[10px] text-slate-500">
+                          {sw ? 'Akaunti hai za CRM' : 'Active CRM accounts'}
+                        </span>
                       </div>
                     </div>
                     <input
@@ -1133,9 +1531,11 @@ export default function App() {
                       </div>
                       <div>
                         <span className="text-xs font-semibold text-slate-800 block leading-tight">
-                          Pending Invoices
+                          {sw ? 'Ankara Zinazosubiri' : 'Pending Invoices'}
                         </span>
-                        <span className="text-[10px] text-slate-500">Awaiting settlement</span>
+                        <span className="text-[10px] text-slate-500">
+                          {sw ? 'Zinazosubiri kulipwa' : 'Awaiting settlement'}
+                        </span>
                       </div>
                     </div>
                     <input
@@ -1157,9 +1557,11 @@ export default function App() {
                       </div>
                       <div>
                         <span className="text-xs font-semibold text-slate-800 block leading-tight">
-                          Inventory Alerts
+                          {sw ? 'Tahadhari za Stoki' : 'Inventory Alerts'}
                         </span>
-                        <span className="text-[10px] text-slate-500">Items at or below reorder limit</span>
+                        <span className="text-[10px] text-slate-500">
+                          {sw ? 'Bidhaa chini ya kiwango cha chini' : 'Items at or below reorder limit'}
+                        </span>
                       </div>
                     </div>
                     <input
@@ -1192,15 +1594,15 @@ export default function App() {
               const renderActiveFeedback = (isDragging: boolean, isOver: boolean) => (
                 <>
                   {isDragging && (
-                    <div className="absolute -top-3 left-4 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider shadow-sm flex items-center gap-1.5 z-30 pointer-events-none">
+                    <div className="absolute -top-3 left-4 px-2.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider shadow-sm flex items-center gap-1.5 z-30 pointer-events-none">
                       <Move className="h-3 w-3" />
-                      <span>Moving...</span>
+                      <span>{sw ? 'Inahamishwa...' : 'Moving...'}</span>
                     </div>
                   )}
                   {isOver && (
-                    <div className="absolute -top-3 left-4 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider shadow-md flex items-center gap-1.5 z-40 pointer-events-none">
+                    <div className="absolute -top-3 left-4 px-2.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider shadow-md flex items-center gap-1.5 z-40 pointer-events-none">
                       <ArrowDownUp className="h-3 w-3" />
-                      <span>Drop Here to Swap</span>
+                      <span>{sw ? 'Achia Hapa Kubadili' : 'Drop Here to Swap'}</span>
                     </div>
                   )}
                 </>
@@ -1217,8 +1619,8 @@ export default function App() {
                       }}
                       disabled={visibleKpiIds.indexOf(cardId) === 0}
                       className="p-1 text-slate-500 hover:text-blue-600 disabled:opacity-25 disabled:hover:text-slate-500 transition-colors cursor-pointer disabled:cursor-not-allowed"
-                      title="Move card left"
-                      aria-label="Move KPI card left"
+                      title={sw ? 'Sogeza kushoto' : 'Move card left'}
+                      aria-label={sw ? 'Sogeza kadi kushoto' : 'Move KPI card left'}
                     >
                       <ChevronLeft className="h-3 w-3" />
                     </button>
@@ -1230,8 +1632,8 @@ export default function App() {
                       }}
                       disabled={visibleKpiIds.indexOf(cardId) === visibleKpiIds.length - 1}
                       className="p-1 text-slate-500 hover:text-blue-600 disabled:opacity-25 disabled:hover:text-slate-500 transition-colors cursor-pointer disabled:cursor-not-allowed"
-                      title="Move card right"
-                      aria-label="Move KPI card right"
+                      title={sw ? 'Sogeza kulia' : 'Move card right'}
+                      aria-label={sw ? 'Sogeza kadi kulia' : 'Move KPI card right'}
                     >
                       <ChevronRight className="h-3 w-3" />
                     </button>
@@ -1245,8 +1647,8 @@ export default function App() {
                         ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                         : 'bg-slate-50 hover:bg-blue-50 text-slate-400 hover:text-blue-600 border-slate-200/80'
                     }`}
-                    title="Drag or tap to reorder on desktop or mobile"
-                    aria-label="Reorder KPI handle"
+                    title={sw ? 'Buruta au gusa kupanga upya' : 'Drag or tap to reorder on desktop or mobile'}
+                    aria-label={sw ? 'Panga kadi upya' : 'Reorder KPI handle'}
                     onClick={e => {
                       e.stopPropagation();
                       if (draggedKpiId === cardId) {
@@ -1304,30 +1706,33 @@ export default function App() {
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        Key Performance Indicators
+                        {sw ? 'Vipimo Muhimu vya Utendaji (KPI)' : 'Key Performance Indicators'}
                       </span>
                       <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">
-                        • Drag cards to reorder or hover for detailed breakdowns
+                        {sw
+                          ? '• Buruta kadi kubadili mpangilio au weka kipanya kuona uchambuzi'
+                          : '• Drag cards to reorder or hover for detailed breakdowns'}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={handleExportKpiReport}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs text-xs font-semibold transition-colors cursor-pointer"
-                      title="Download current KPI Summary metrics as a PDF report"
+                      title={sw ? 'Pakua muhtasari wa KPI kama PDF' : 'Download current KPI Summary metrics as a PDF report'}
                     >
                       <Download className="h-3.5 w-3.5 text-blue-600" />
-                      <span>Export</span>
+                      <span>{sw ? 'Pakua PDF' : 'Export'}</span>
                     </button>
                   </div>
 
                   {draggedKpiId && (
                     <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs text-blue-900 animate-fade-in">
                       <div className="flex items-center gap-2.5">
-                        <span className="h-2 w-2 rounded-full bg-blue-600" />
+                        <span className="h-2 w-2 rounded-sm bg-blue-600" />
                         <span className="font-semibold">
-                          Reordering: Drag over or tap another card to swap positions with &ldquo;
-                          {getKpiTitle(draggedKpiId)}&rdquo;
+                          {sw
+                            ? `Kupanga Upya: Buruta au gusa kadi nyingine kubadilishana na "${getKpiTitle(draggedKpiId)}"`
+                            : `Reordering: Drag over or tap another card to swap positions with "${getKpiTitle(draggedKpiId)}"`}
                         </span>
                       </div>
                       <button
@@ -1338,7 +1743,7 @@ export default function App() {
                         }}
                         className="px-2.5 py-1 rounded-md bg-white border border-blue-200 text-blue-700 font-semibold hover:bg-blue-100 text-xs cursor-pointer shrink-0 transition-colors"
                       >
-                        Cancel
+                        {sw ? 'Ghairi' : 'Cancel'}
                       </button>
                     </div>
                   )}
@@ -1401,33 +1806,39 @@ export default function App() {
                                     <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
                                       <span className="font-bold text-slate-100 flex items-center gap-1.5">
                                         <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
-                                        Revenue Breakdown
+                                        {sw ? 'Mchanganuo wa Mapato' : 'Revenue Breakdown'}
                                       </span>
                                       <span className="text-[10px] text-emerald-400 font-mono font-semibold">
-                                        All-Time
+                                        {sw ? 'Muda Wote' : 'All-Time'}
                                       </span>
                                     </div>
                                     <div className="space-y-1 text-[11px]">
                                       <div className="flex justify-between text-slate-300">
-                                        <span>Completed Sales:</span>
-                                        <strong className="font-mono text-white">{totalSalesCount} transactions</strong>
+                                        <span>{sw ? 'Mauzo Yaliyokamilika:' : 'Completed Sales:'}</span>
+                                        <strong className="font-mono text-white">
+                                          {totalSalesCount} {sw ? 'miamala' : 'transactions'}
+                                        </strong>
                                       </div>
                                       <div className="flex justify-between text-slate-300">
-                                        <span>Average Sale:</span>
+                                        <span>{sw ? 'Wastani wa Mauzo:' : 'Average Sale:'}</span>
                                         <strong className="font-mono text-emerald-300">
                                           TZS {avgTicketValue.toLocaleString()}
                                         </strong>
                                       </div>
                                       <div className="flex justify-between text-slate-300">
-                                        <span>Total Invoices:</span>
-                                        <strong className="font-mono text-white">{invoices.length} records</strong>
+                                        <span>{sw ? 'Jumla ya Ankara:' : 'Total Invoices:'}</span>
+                                        <strong className="font-mono text-white">
+                                          {invoices.length} {sw ? 'rekodi' : 'records'}
+                                        </strong>
                                       </div>
                                     </div>
                                   </div>
 
                                   <div className="space-y-2">
                                     <div className="flex items-center gap-1.5">
-                                      <span className="font-semibold text-xs text-slate-500 block">Total Revenue</span>
+                                      <span className="font-semibold text-xs text-slate-500 block">
+                                        {sw ? 'Jumla ya Mapato' : 'Total Revenue'}
+                                      </span>
                                       <Info className="h-3.5 w-3.5 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
                                     </div>
                                     <strong className="metric-number text-xl sm:text-2xl block">
@@ -1435,7 +1846,7 @@ export default function App() {
                                     </strong>
                                     <div className="flex items-center gap-2 pt-0.5">
                                       <span className="text-[11px] font-medium text-emerald-700">
-                                        {totalSalesCount} recorded sales
+                                        {sw ? `Mauzo ${totalSalesCount} yamerekodiwa` : `${totalSalesCount} recorded sales`}
                                       </span>
                                       <span className="text-slate-300">•</span>
                                       <button
@@ -1446,7 +1857,7 @@ export default function App() {
                                         }}
                                         className="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5 cursor-pointer"
                                       >
-                                        <span>Ledger</span>
+                                        <span>{sw ? 'Leja' : 'Ledger'}</span>
                                         <ArrowUpRight className="h-3 w-3" />
                                       </button>
                                     </div>
@@ -1468,25 +1879,25 @@ export default function App() {
                                     <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
                                       <span className="font-bold text-slate-100 flex items-center gap-1.5">
                                         <Users className="h-3.5 w-3.5 text-blue-400" />
-                                        Customer Summary
+                                        {sw ? 'Muhtasari wa Wateja' : 'Customer Summary'}
                                       </span>
                                       <span className="text-[10px] text-blue-300 font-mono font-semibold">CRM</span>
                                     </div>
                                     <div className="space-y-1 text-[11px]">
                                       <div className="flex justify-between text-slate-300">
-                                        <span>Total Registered:</span>
+                                        <span>{sw ? 'Wote Waliosajiliwa:' : 'Total Registered:'}</span>
                                         <strong className="font-mono text-white">
-                                          {totalRegisteredClients} accounts
+                                          {totalRegisteredClients} {sw ? 'akaunti' : 'accounts'}
                                         </strong>
                                       </div>
                                       <div className="flex justify-between text-slate-300">
-                                        <span>Active Buyers:</span>
+                                        <span>{sw ? 'Wanunuzi Hai:' : 'Active Buyers:'}</span>
                                         <strong className="font-mono text-blue-300">
-                                          {activeCustomersCount} customers
+                                          {activeCustomersCount} {sw ? 'wateja' : 'customers'}
                                         </strong>
                                       </div>
                                       <div className="flex justify-between text-slate-300">
-                                        <span>Avg Revenue / Client:</span>
+                                        <span>{sw ? 'Wastani / Mteja:' : 'Avg Revenue / Client:'}</span>
                                         <strong className="font-mono text-white">
                                           TZS {avgRevenuePerCustomer.toLocaleString()}
                                         </strong>
@@ -1497,7 +1908,7 @@ export default function App() {
                                   <div className="space-y-2">
                                     <div className="flex items-center gap-1.5">
                                       <span className="font-semibold text-xs text-slate-500 block">
-                                        Registered Customers
+                                        {sw ? 'Wateja Waliosajiliwa' : 'Registered Customers'}
                                       </span>
                                       <Info className="h-3.5 w-3.5 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
                                     </div>
@@ -1505,7 +1916,9 @@ export default function App() {
                                       {totalRegisteredClients.toLocaleString()}
                                     </strong>
                                     <div className="flex items-center gap-2 pt-0.5">
-                                      <span className="text-[11px] font-medium text-slate-500">Customer accounts</span>
+                                      <span className="text-[11px] font-medium text-slate-500">
+                                        {sw ? 'Akaunti za wateja' : 'Customer accounts'}
+                                      </span>
                                       <span className="text-slate-300">•</span>
                                       <button
                                         type="button"
@@ -1515,7 +1928,7 @@ export default function App() {
                                         }}
                                         className="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5 cursor-pointer"
                                       >
-                                        <span>View CRM</span>
+                                        <span>{sw ? 'Fungua CRM' : 'View CRM'}</span>
                                         <ArrowUpRight className="h-3 w-3" />
                                       </button>
                                     </div>
@@ -1537,17 +1950,21 @@ export default function App() {
                                     <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
                                       <span className="font-bold text-slate-100 flex items-center gap-1.5">
                                         <FileSpreadsheet className="h-3.5 w-3.5 text-amber-400" />
-                                        Accounts Receivable
+                                        {sw ? 'Madeni Yanayodaiwa' : 'Accounts Receivable'}
                                       </span>
-                                      <span className="text-[10px] text-amber-300 font-mono font-semibold">Open</span>
+                                      <span className="text-[10px] text-amber-300 font-mono font-semibold">
+                                        {sw ? 'Wazi' : 'Open'}
+                                      </span>
                                     </div>
                                     <div className="space-y-1 text-[11px]">
                                       <div className="flex justify-between text-slate-300">
-                                        <span>Open Invoices:</span>
-                                        <strong className="font-mono text-amber-300">{totalPendingBills} bills</strong>
+                                        <span>{sw ? 'Ankara Wazi:' : 'Open Invoices:'}</span>
+                                        <strong className="font-mono text-amber-300">
+                                          {totalPendingBills} {sw ? 'bili' : 'bills'}
+                                        </strong>
                                       </div>
                                       <div className="flex justify-between text-slate-300">
-                                        <span>Balance Due:</span>
+                                        <span>{sw ? 'Salio Linalodaiwa:' : 'Balance Due:'}</span>
                                         <strong className="font-mono text-white">
                                           TZS {pendingInvoicesTotal.toLocaleString()}
                                         </strong>
@@ -1558,16 +1975,16 @@ export default function App() {
                                   <div className="space-y-2">
                                     <div className="flex items-center gap-1.5">
                                       <span className="font-semibold text-xs text-slate-500 block">
-                                        Pending Invoices
+                                        {sw ? 'Ankara Zinazosubiri' : 'Pending Invoices'}
                                       </span>
                                       <Info className="h-3.5 w-3.5 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
                                     </div>
                                     <strong className="metric-number text-xl sm:text-2xl block">
-                                      {totalPendingBills} {totalPendingBills === 1 ? 'Invoice' : 'Invoices'}
+                                      {totalPendingBills} {sw ? 'Ankara' : totalPendingBills === 1 ? 'Invoice' : 'Invoices'}
                                     </strong>
                                     <div className="flex items-center gap-2 pt-0.5">
                                       <span className="text-[11px] font-medium text-amber-700 font-mono">
-                                        TZS {pendingInvoicesTotal.toLocaleString()} due
+                                        TZS {pendingInvoicesTotal.toLocaleString()} {sw ? 'bado' : 'due'}
                                       </span>
                                       <span className="text-slate-300">•</span>
                                       <button
@@ -1578,7 +1995,7 @@ export default function App() {
                                         }}
                                         className="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5 cursor-pointer"
                                       >
-                                        <span>Invoices</span>
+                                        <span>{sw ? 'Ankara' : 'Invoices'}</span>
                                         <ArrowUpRight className="h-3 w-3" />
                                       </button>
                                     </div>
@@ -1600,28 +2017,38 @@ export default function App() {
                                     <div className="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
                                       <span className="font-bold text-slate-100 flex items-center gap-1.5">
                                         <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
-                                        Inventory Health
+                                        {sw ? 'Afya ya Stoki' : 'Inventory Health'}
                                       </span>
                                       <span
                                         className={`text-[10px] font-mono font-semibold ${
                                           lowStockCount > 0 ? 'text-rose-400' : 'text-emerald-400'
                                         }`}
                                       >
-                                        {lowStockCount > 0 ? 'Action Needed' : 'Healthy'}
+                                        {lowStockCount > 0
+                                          ? sw
+                                            ? 'Inahitaji Hatua'
+                                            : 'Action Needed'
+                                          : sw
+                                          ? 'Iko Sawa'
+                                          : 'Healthy'}
                                       </span>
                                     </div>
                                     <div className="space-y-1 text-[11px]">
                                       <div className="flex justify-between text-slate-300">
-                                        <span>At / Below Reorder Limit:</span>
+                                        <span>{sw ? 'Chini ya Kiwango:' : 'At / Below Reorder Limit:'}</span>
                                         <strong className="font-mono text-rose-400">{lowStockCount} SKUs</strong>
                                       </div>
                                       <div className="flex justify-between text-slate-300">
-                                        <span>Out of Stock (0 units):</span>
-                                        <strong className="font-mono text-rose-300">{zeroStockCount} items</strong>
+                                        <span>{sw ? 'Zimeisha Kabisa (0):' : 'Out of Stock (0 units):'}</span>
+                                        <strong className="font-mono text-rose-300">
+                                          {zeroStockCount} {sw ? 'bidhaa' : 'items'}
+                                        </strong>
                                       </div>
                                       <div className="flex justify-between text-slate-300">
-                                        <span>Total Catalog Products:</span>
-                                        <strong className="font-mono text-white">{products.length} products</strong>
+                                        <span>{sw ? 'Bidhaa Zote Katalogi:' : 'Total Catalog Products:'}</span>
+                                        <strong className="font-mono text-white">
+                                          {products.length} {sw ? 'bidhaa' : 'products'}
+                                        </strong>
                                       </div>
                                     </div>
                                   </div>
@@ -1629,7 +2056,7 @@ export default function App() {
                                   <div className="space-y-2">
                                     <div className="flex items-center gap-1.5">
                                       <span className="font-semibold text-xs text-slate-500 block">
-                                        Inventory Alerts
+                                        {sw ? 'Tahadhari za Stoki' : 'Inventory Alerts'}
                                       </span>
                                       <Info className="h-3.5 w-3.5 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity" />
                                     </div>
@@ -1638,7 +2065,7 @@ export default function App() {
                                         lowStockCount > 0 ? 'text-rose-600' : 'text-slate-900'
                                       }`}
                                     >
-                                      {lowStockCount} {lowStockCount === 1 ? 'Item' : 'Items'}
+                                      {lowStockCount} {sw ? 'Bidhaa' : lowStockCount === 1 ? 'Item' : 'Items'}
                                     </strong>
                                     <div className="flex items-center gap-2 pt-0.5">
                                       <span
@@ -1646,7 +2073,13 @@ export default function App() {
                                           lowStockCount > 0 ? 'text-rose-600' : 'text-slate-500'
                                         }`}
                                       >
-                                        {lowStockCount > 0 ? 'Requires restock' : 'Stock levels healthy'}
+                                        {lowStockCount > 0
+                                          ? sw
+                                            ? 'Inahitaji kuongeza mzigo'
+                                            : 'Requires restock'
+                                          : sw
+                                          ? 'Stoki iko sawa'
+                                          : 'Stock levels healthy'}
                                       </span>
                                       <span className="text-slate-300">•</span>
                                       <button
@@ -1657,7 +2090,7 @@ export default function App() {
                                         }}
                                         className="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5 cursor-pointer"
                                       >
-                                        <span>Inventory</span>
+                                        <span>{sw ? 'Stoki' : 'Inventory'}</span>
                                         <ArrowUpRight className="h-3 w-3" />
                                       </button>
                                     </div>
@@ -1684,10 +2117,12 @@ export default function App() {
                       <div className="col-span-1 sm:col-span-2 lg:col-span-4 p-8 bg-white border border-slate-200 rounded-xl text-center text-slate-500 flex flex-col items-center justify-center py-10 w-full">
                         <EyeOff className="h-7 w-7 text-slate-400 mb-2" />
                         <strong className="text-xs font-bold text-slate-800 mb-1">
-                          All Summary Cards Are Hidden
+                          {sw ? 'Kadi Zote za Muhtasari Zimefichwa' : 'All Summary Cards Are Hidden'}
                         </strong>
                         <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
-                          Open &ldquo;Customize Cards&rdquo; above to re-enable your dashboard summary metrics.
+                          {sw
+                            ? 'Fungua "Panga Kadi" hapo juu ili kuwasha tena kadi zako za dashibodi.'
+                            : 'Open "Customize Cards" above to re-enable your dashboard summary metrics.'}
                         </p>
                       </div>
                     )}
@@ -1708,29 +2143,39 @@ export default function App() {
                         <div>
                           <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                             <TrendingUp className="h-4 w-4 text-emerald-600" />
-                            <span>5-Day Financial Trend (Sales vs. Expenses)</span>
+                            <span>
+                              {sw
+                                ? 'Mwenendo wa Fedha wa Siku 5 (Mauzo dhidi ya Matumizi)'
+                                : '5-Day Financial Trend (Sales vs. Expenses)'}
+                            </span>
                           </h2>
                           <p className="text-[11px] text-slate-500 mt-0.5">
-                            Daily revenue and expenditure comparison in TZS
+                            {sw
+                              ? 'Ulinganisho wa mapato na matumizi ya kila siku kwa TZS'
+                              : 'Daily revenue and expenditure comparison in TZS'}
                           </p>
                         </div>
                         <div className="flex items-center gap-4 text-xs font-semibold">
                           <span className="flex items-center gap-1.5 text-slate-700">
                             <span className="w-2.5 h-2.5 bg-emerald-500 rounded-xs" />
-                            <span>Sales Revenue</span>
+                            <span>{sw ? 'Mapato ya Mauzo' : 'Sales Revenue'}</span>
                           </span>
                           <span className="flex items-center gap-1.5 text-slate-700">
                             <span className="w-2.5 h-2.5 bg-rose-500 rounded-xs" />
-                            <span>Operating Expenses</span>
+                            <span>{sw ? 'Matumizi' : 'Operating Expenses'}</span>
                           </span>
                         </div>
                       </div>
 
                       {transactions.length === 0 ? (
                         <div className="py-14 text-center text-slate-500 my-auto space-y-2">
-                          <p className="text-xs font-medium text-slate-700">No transaction data recorded yet</p>
+                          <p className="text-xs font-medium text-slate-700">
+                            {sw ? 'Hakuna miamala iliyorekodiwa bado' : 'No transaction data recorded yet'}
+                          </p>
                           <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
-                            Complete a sale in Point of Sale or record a purchase order to view your 5-day financial trend.
+                            {sw
+                              ? 'Kamilisha mauzo kwenye POS au rekodi manunuzi kuona mwenendo wa siku 5.'
+                              : 'Complete a sale in Point of Sale or record a purchase order to view your 5-day financial trend.'}
                           </p>
                         </div>
                       ) : (
@@ -1757,19 +2202,25 @@ export default function App() {
                                     <div className="flex items-center justify-between border-b border-slate-700 pb-1 mb-0.5">
                                       <span className="font-bold text-slate-100">{day.label}</span>
                                       <span className="text-[10px] text-slate-400 font-mono">
-                                        {day.sales >= day.expenses ? 'Net Surplus' : 'Net Deficit'}
+                                        {day.sales >= day.expenses
+                                          ? sw
+                                            ? 'Faida'
+                                            : 'Net Surplus'
+                                          : sw
+                                          ? 'Hasara'
+                                          : 'Net Deficit'}
                                       </span>
                                     </div>
                                     <div className="flex justify-between items-center text-emerald-400 font-mono font-semibold">
-                                      <span>Sales:</span>
+                                      <span>{sw ? 'Mauzo:' : 'Sales:'}</span>
                                       <span>TZS {day.sales.toLocaleString()}</span>
                                     </div>
                                     <div className="flex justify-between items-center text-rose-400 font-mono font-semibold">
-                                      <span>Expenses:</span>
+                                      <span>{sw ? 'Matumizi:' : 'Expenses:'}</span>
                                       <span>TZS {day.expenses.toLocaleString()}</span>
                                     </div>
                                     <div className="flex justify-between items-center pt-1 border-t border-slate-700 font-mono font-bold text-white">
-                                      <span>Net:</span>
+                                      <span>{sw ? 'Halisi:' : 'Net:'}</span>
                                       <span className={day.sales >= day.expenses ? 'text-emerald-300' : 'text-rose-300'}>
                                         {day.sales >= day.expenses ? '+' : ''}TZS{' '}
                                         {(day.sales - day.expenses).toLocaleString()}
@@ -1809,7 +2260,7 @@ export default function App() {
 
               <div className="lg:col-span-5">
                 <QuickUploadHub
-                  language="EN"
+                  language={language}
                   userEmail={currentUser.email}
                   currentBranch={currentBranch}
                   onRefreshData={loadData}
@@ -1825,18 +2276,20 @@ export default function App() {
                   <div>
                     <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                       <BookOpen className="h-4 w-4 text-blue-600" />
-                      <span>Recent General Ledger Transactions</span>
+                      <span>{sw ? 'Miamala ya Hivi Karibuni (Leja Kuu)' : 'Recent General Ledger Transactions'}</span>
                     </h2>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Latest recorded sales receipts, invoice payments, and expenses
+                      {sw
+                        ? 'Risiti za mauzo, malipo ya ankara, na matumizi ya karibuni'
+                        : 'Latest recorded sales receipts, invoice payments, and expenses'}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <ExportButton
-                      onExportPDF={() => exportLedgerToPDF(transactions, 'EN')}
-                      onExportCSV={() => exportLedgerToCSV(transactions, 'EN')}
-                      language="EN"
-                      label="Export Ledger"
+                      onExportPDF={() => exportLedgerToPDF(transactions, language)}
+                      onExportCSV={() => exportLedgerToCSV(transactions, language)}
+                      language={language}
+                      label={sw ? 'Pakua Leja' : 'Export Ledger'}
                     />
                     <button
                       onClick={() => {
@@ -1845,10 +2298,10 @@ export default function App() {
                         setTimeout(() => setIsDataLoading(false), 350);
                       }}
                       className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50"
-                      title="Refresh Ledger Data"
+                      title={sw ? 'Onyesha upya taarifa za leja' : 'Refresh Ledger Data'}
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${isDataLoading ? 'animate-spin text-blue-600' : ''}`} />
-                      <span>{isDataLoading ? 'Refreshing...' : 'Refresh'}</span>
+                      <span>{isDataLoading ? (sw ? 'Inapakia...' : 'Refreshing...') : sw ? 'Onyesha Upya' : 'Refresh'}</span>
                     </button>
                   </div>
                 </div>
@@ -1870,9 +2323,13 @@ export default function App() {
                   </div>
                 ) : transactions.length === 0 ? (
                   <div className="text-center py-12 space-y-2">
-                    <p className="text-xs font-semibold text-slate-700">No ledger transactions recorded yet</p>
+                    <p className="text-xs font-semibold text-slate-700">
+                      {sw ? 'Hakuna miamala ya leja bado' : 'No ledger transactions recorded yet'}
+                    </p>
                     <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
-                      Transactions appear automatically when you process sales in Point of Sale, collect invoice payments, or receive purchase orders.
+                      {sw
+                        ? 'Miamala itaonekana hapa moja kwa moja unapouza kwenye POS, kulipa ankara au kuingiza manunuzi.'
+                        : 'Transactions appear automatically when you process sales in Point of Sale, collect invoice payments, or receive purchase orders.'}
                     </p>
                   </div>
                 ) : (
@@ -1887,8 +2344,8 @@ export default function App() {
                             {tx.description || tx.categoryId}
                           </strong>
                           <span className="text-[11px] text-slate-500 font-mono">
-                            {tx.date} • {tx.paymentMethod || 'Cash'} • Branch:{' '}
-                            {tx.branchId === 'branch-main' ? 'HQ / Main' : tx.branchId}
+                            {tx.date} • {tx.paymentMethod || (sw ? 'Taslimu' : 'Cash')} • {sw ? 'Tawi:' : 'Branch:'}{' '}
+                            {tx.branchId === 'branch-main' ? (sw ? 'Tawi Kuu' : 'HQ / Main') : tx.branchId}
                           </span>
                         </div>
 
@@ -1910,23 +2367,31 @@ export default function App() {
                 <div className="widget-card p-6 space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <div>
-                      <h2 className="font-bold text-sm text-slate-900">Branch Stock Levels</h2>
-                      <p className="text-[11px] text-slate-500 mt-0.5">Current availability & reorder thresholds</p>
+                      <h2 className="font-bold text-sm text-slate-900">
+                        {sw ? 'Viwango vya Stoki ya Tawi' : 'Branch Stock Levels'}
+                      </h2>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {sw ? 'Idadi iliyopo na viwango vya kuagiza tena' : 'Current availability & reorder thresholds'}
+                      </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setActiveTab('inventory')}
                       className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
                     >
-                      Manage
+                      {sw ? 'Dhibiti' : 'Manage'}
                     </button>
                   </div>
 
                   {products.length === 0 ? (
                     <div className="text-center py-10 space-y-2">
-                      <p className="text-xs font-semibold text-slate-700">No products in catalog</p>
+                      <p className="text-xs font-semibold text-slate-700">
+                        {sw ? 'Hakuna bidhaa kwenye katalogi' : 'No products in catalog'}
+                      </p>
                       <p className="text-[11px] text-slate-500">
-                        Add products in Inventory & Transfers or import a CSV spreadsheet.
+                        {sw
+                          ? 'Ongeza bidhaa kwenye Stoki & Uhamisho au pakia faili la CSV.'
+                          : 'Add products in Inventory & Transfers or import a CSV spreadsheet.'}
                       </p>
                     </div>
                   ) : (
@@ -1942,7 +2407,7 @@ export default function App() {
                             <div className="flex-1 min-w-0">
                               <span className="font-semibold text-slate-900 block truncate">{p.name}</span>
                               <span className="text-[11px] font-mono text-slate-500 block mt-0.5">
-                                SKU: {p.sku} • Reorder at {p.reorderLevel} {p.unit || 'pcs'}
+                                SKU: {p.sku} • {sw ? 'Kikomo' : 'Reorder at'} {p.reorderLevel} {p.unit || 'pcs'}
                               </span>
                             </div>
 
@@ -1971,23 +2436,39 @@ export default function App() {
   };
 
   const getBreadcrumbInfo = (tab: string) => {
-    const map: Record<string, { category: string; label: string }> = {
-      dashboard: { category: 'Sales & Commerce', label: 'Dashboard' },
-      pos: { category: 'Sales & Commerce', label: 'Point of Sale' },
-      prices: { category: 'Sales & Commerce', label: 'Price Catalog' },
-      invoices: { category: 'Sales & Commerce', label: 'Invoices & Billing' },
-      documents: { category: 'Sales & Commerce', label: 'Document Center' },
-      ecommerce: { category: 'Sales & Commerce', label: 'Online Storefront' },
-      inventory: { category: 'Inventory & Relationships', label: 'Inventory & Transfers' },
-      crm: { category: 'Inventory & Relationships', label: 'Customers & CRM' },
-      suppliers: { category: 'Inventory & Relationships', label: 'Suppliers & Staff' },
-      accounting: { category: 'Finance & Administration', label: 'Reports & Accounting' },
-      aiAssistant: { category: 'Finance & Administration', label: 'Business Intelligence' },
-      settings: { category: 'Finance & Administration', label: 'Settings & Audit Log' },
-      backup: { category: 'Finance & Administration', label: 'Backup & Data' }
-    };
+    const map: Record<string, { category: string; label: string }> = sw
+      ? {
+          dashboard: { category: 'Mauzo & Biashara', label: 'Dashibodi' },
+          pos: { category: 'Mauzo & Biashara', label: 'Sehemu ya Mauzo (POS)' },
+          prices: { category: 'Mauzo & Biashara', label: 'Orodha ya Bei' },
+          invoices: { category: 'Mauzo & Biashara', label: 'Ankara & Malipo' },
+          documents: { category: 'Mauzo & Biashara', label: 'Kituo cha Nyaraka' },
+          ecommerce: { category: 'Mauzo & Biashara', label: 'Duka la Mtandaoni' },
+          inventory: { category: 'Stoki & Mahusiano', label: 'Stoki & Uhamisho' },
+          crm: { category: 'Stoki & Mahusiano', label: 'Wateja & CRM' },
+          suppliers: { category: 'Stoki & Mahusiano', label: 'Wasambazaji & Wafanyakazi' },
+          accounting: { category: 'Fedha & Utawala', label: 'Ripoti & Uhasibu' },
+          aiAssistant: { category: 'Fedha & Utawala', label: 'Uchambuzi wa Biashara' },
+          settings: { category: 'Fedha & Utawala', label: 'Mipangilio & Kumbukumbu' },
+          backup: { category: 'Fedha & Utawala', label: 'Nakala & Backup' }
+        }
+      : {
+          dashboard: { category: 'Sales & Commerce', label: 'Dashboard' },
+          pos: { category: 'Sales & Commerce', label: 'Point of Sale' },
+          prices: { category: 'Sales & Commerce', label: 'Price Catalog' },
+          invoices: { category: 'Sales & Commerce', label: 'Invoices & Billing' },
+          documents: { category: 'Sales & Commerce', label: 'Document Center' },
+          ecommerce: { category: 'Sales & Commerce', label: 'Online Storefront' },
+          inventory: { category: 'Inventory & Relationships', label: 'Inventory & Transfers' },
+          crm: { category: 'Inventory & Relationships', label: 'Customers & CRM' },
+          suppliers: { category: 'Inventory & Relationships', label: 'Suppliers & Staff' },
+          accounting: { category: 'Finance & Administration', label: 'Reports & Accounting' },
+          aiAssistant: { category: 'Finance & Administration', label: 'Business Intelligence' },
+          settings: { category: 'Finance & Administration', label: 'Settings & Audit Log' },
+          backup: { category: 'Finance & Administration', label: 'Backup & Data' }
+        };
 
-    return map[tab] || { category: 'Workspace', label: 'Dashboard' };
+    return map[tab] || { category: sw ? 'Eneo la Kazi' : 'Workspace', label: sw ? 'Dashibodi' : 'Dashboard' };
   };
 
   const currentBreadcrumb = getBreadcrumbInfo(activeTab);
@@ -1995,17 +2476,17 @@ export default function App() {
   return verifyType ? (
     <div className="min-h-screen bg-slate-900 border-t-4 border-blue-600 flex flex-col items-center justify-center p-4 font-sans text-xs">
       <div className="max-w-md w-full bg-slate-950 rounded-2xl border border-slate-800 p-6 space-y-5 shadow-2xl relative text-slate-200">
-        <div className="mx-auto h-12 w-12 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+        <div className="mx-auto h-12 w-12 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
           <CheckCircle2 className="h-7 w-7" />
         </div>
 
         <div className="text-center space-y-1">
           <h1 className="text-sm font-bold text-white uppercase tracking-wider">
-            Document Verification Record
+            {sw ? 'Rekodi ya Uhakiki wa Nyaraka' : 'Document Verification Record'}
           </h1>
           <p className="text-[11px] text-emerald-400 font-semibold uppercase tracking-wider flex items-center gap-1.5 justify-center">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            <span>Verified & Authentic</span>
+            <span className="h-2 w-2 rounded-sm bg-emerald-400" />
+            <span>{sw ? 'Imethibitishwa & Halisi' : 'Verified & Authentic'}</span>
           </p>
         </div>
 
@@ -2019,7 +2500,7 @@ export default function App() {
                 : 'bg-slate-900 text-slate-400 hover:text-slate-300'
             }`}
           >
-            Structured View
+            {sw ? 'Mwonekano wa Jedwali' : 'Structured View'}
           </button>
           <button
             type="button"
@@ -2030,7 +2511,7 @@ export default function App() {
                 : 'bg-slate-900 text-slate-400 hover:text-slate-300'
             }`}
           >
-            Plain Text Summary
+            {sw ? 'Muhtasari wa Maandishi' : 'Plain Text Summary'}
           </button>
         </div>
 
@@ -2043,15 +2524,25 @@ export default function App() {
                 </span>
                 <span className="font-bold text-white text-xs uppercase font-sans">
                   {verifyType === 'receipt'
-                    ? 'POS Sales Receipt'
+                    ? sw
+                      ? 'Risiti ya Mauzo (POS)'
+                      : 'POS Sales Receipt'
                     : verifyType === 'invoice'
-                      ? 'Commercial Invoice'
+                      ? sw
+                        ? 'Ankara ya Kibiashara'
+                        : 'Commercial Invoice'
                       : verifyType === 'quotation'
-                        ? 'Proforma Quotation'
+                        ? sw
+                          ? 'Nukuu ya Bei (Proforma)'
+                          : 'Proforma Quotation'
                         : verifyType === 'product'
-                          ? 'Verified Product Record'
+                          ? sw
+                            ? 'Rekodi Halisi ya Bidhaa'
+                            : 'Verified Product Record'
                           : verifyType === 'backupReport'
-                            ? 'System Audit Backup'
+                            ? sw
+                              ? 'Nakala ya Ukaguzi wa Mfumo'
+                              : 'System Audit Backup'
                             : verifyType}
                 </span>
                 {verifyExtra.tin && (
@@ -2076,9 +2567,15 @@ export default function App() {
                   {verifyType === 'product'
                     ? 'SKU'
                     : verifyType === 'quotation'
-                      ? 'Quotation No'
+                      ? sw
+                        ? 'Namba ya Nukuu'
+                        : 'Quotation No'
                       : verifyType === 'receipt'
-                        ? 'Receipt No'
+                        ? sw
+                          ? 'Namba ya Risiti'
+                          : 'Receipt No'
+                        : sw
+                        ? 'Namba ya Ankara / Kumbukumbu'
                         : 'Invoice / Reference'}
                 </span>
                 <span className="font-bold text-white text-right select-all">{verifyRef}</span>
@@ -2087,14 +2584,14 @@ export default function App() {
 
             {verifyExtra.barcode && verifyExtra.barcode !== verifyRef && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                <span className="text-slate-400 font-medium">Barcode</span>
+                <span className="text-slate-400 font-medium">{sw ? 'Msimbo (Barcode)' : 'Barcode'}</span>
                 <span className="font-bold text-white text-right select-all">{verifyExtra.barcode}</span>
               </div>
             )}
 
             {verifyId && verifyId !== verifyRef && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                <span className="text-slate-400 font-medium">Document ID</span>
+                <span className="text-slate-400 font-medium">{sw ? 'Kitambulisho cha Nyaraka' : 'Document ID'}</span>
                 <span className="font-bold text-white text-right font-mono text-[11px] truncate max-w-[180px]">
                   {verifyId}
                 </span>
@@ -2104,7 +2601,13 @@ export default function App() {
             {verifyClient && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
                 <span className="text-slate-400 font-medium">
-                  {verifyType === 'product' ? 'Product Name' : 'Customer / Client'}
+                  {verifyType === 'product'
+                    ? sw
+                      ? 'Jina la Bidhaa'
+                      : 'Product Name'
+                    : sw
+                    ? 'Mteja'
+                    : 'Customer / Client'}
                 </span>
                 <span className="font-bold text-amber-400 text-right">
                   {decodeURIComponent(verifyClient)}
@@ -2116,7 +2619,13 @@ export default function App() {
             {verifyAmount && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
                 <span className="text-slate-400 font-medium">
-                  {verifyType === 'product' ? 'Retail Price' : 'Total Amount'}
+                  {verifyType === 'product'
+                    ? sw
+                      ? 'Bei ya Reja Reja'
+                      : 'Retail Price'
+                    : sw
+                    ? 'Jumla ya Kiasi'
+                    : 'Total Amount'}
                 </span>
                 <span className="font-bold text-emerald-400 text-right">
                   TZS {Number(verifyAmount).toLocaleString()}
@@ -2126,7 +2635,7 @@ export default function App() {
 
             {verifyExtra.wholesale && verifyType === 'product' && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                <span className="text-slate-400 font-medium">Wholesale Price</span>
+                <span className="text-slate-400 font-medium">{sw ? 'Bei ya Jumla' : 'Wholesale Price'}</span>
                 <span className="font-bold text-blue-300 text-right">
                   TZS {Number(verifyExtra.wholesale).toLocaleString()}
                 </span>
@@ -2135,14 +2644,16 @@ export default function App() {
 
             {verifyExtra.stock && verifyType === 'product' && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                <span className="text-slate-400 font-medium">Available Stock</span>
+                <span className="text-slate-400 font-medium">{sw ? 'Stoki Iliyopo' : 'Available Stock'}</span>
                 <span className="font-bold text-white text-right">{verifyExtra.stock}</span>
               </div>
             )}
 
             {verifyExtra.paid !== undefined && verifyType === 'invoice' && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                <span className="text-slate-400 font-medium">Paid / Balance Due</span>
+                <span className="text-slate-400 font-medium">
+                  {sw ? 'Imelipwa / Salio' : 'Paid / Balance Due'}
+                </span>
                 <span className="font-bold text-white text-right">
                   TZS {Number(verifyExtra.paid).toLocaleString()} / TZS {Number(verifyExtra.balance || 0).toLocaleString()}
                 </span>
@@ -2152,24 +2663,30 @@ export default function App() {
             {(verifyExtra.status || verifyExtra.method || verifyExtra.tier) && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
                 <span className="text-slate-400 font-medium">
-                  {verifyType === 'quotation' ? 'Pricing Tier' : 'Payment Status'}
+                  {verifyType === 'quotation'
+                    ? sw
+                      ? 'Daraja la Bei'
+                      : 'Pricing Tier'
+                    : sw
+                    ? 'Hali ya Malipo'
+                    : 'Payment Status'}
                 </span>
                 <span className="font-bold text-emerald-400 text-right uppercase">
-                  {verifyExtra.tier || `${verifyExtra.status || 'VERIFIED'}${verifyExtra.method ? ` (${verifyExtra.method})` : ''}`}
+                  {verifyExtra.tier || `${verifyExtra.status || (sw ? 'IMEHAKIKIWA' : 'VERIFIED')}${verifyExtra.method ? ` (${verifyExtra.method})` : ''}`}
                 </span>
               </div>
             )}
 
             {verifyExtra.cashier && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                <span className="text-slate-400 font-medium">Served / Prepared By</span>
+                <span className="text-slate-400 font-medium">{sw ? 'Aliyehudumia' : 'Served / Prepared By'}</span>
                 <span className="font-bold text-white text-right">{verifyExtra.cashier}</span>
               </div>
             )}
 
             {verifySales && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
-                <span className="text-slate-400 font-medium">Weekly Revenue</span>
+                <span className="text-slate-400 font-medium">{sw ? 'Mapato ya Wiki' : 'Weekly Revenue'}</span>
                 <span className="font-bold text-emerald-400 text-right">
                   TZS {Number(verifySales).toLocaleString()}
                 </span>
@@ -2179,8 +2696,10 @@ export default function App() {
             {(verifyItems || verifyExtra.itemsList) && (
               <div className="border-b border-slate-800/40 pb-1.5 space-y-1">
                 <div className="flex justify-between">
-                  <span className="text-slate-400 font-medium">Items Count</span>
-                  <span className="font-bold text-white text-right">{verifyItems || '1'} Item(s)</span>
+                  <span className="text-slate-400 font-medium">{sw ? 'Idadi ya Bidhaa' : 'Items Count'}</span>
+                  <span className="font-bold text-white text-right">
+                    {verifyItems || '1'} {sw ? 'Bidhaa' : 'Item(s)'}
+                  </span>
                 </div>
                 {verifyExtra.itemsList && (
                   <div className="text-[10.5px] text-slate-300 bg-slate-950/70 p-2 rounded border border-slate-800/80">
@@ -2193,18 +2712,26 @@ export default function App() {
             {verifyDate && (
               <div className="flex justify-between border-b border-slate-800/40 pb-1.5">
                 <span className="text-slate-400 font-medium">
-                  {verifyType === 'product' ? 'Category' : 'Issue Date'}
+                  {verifyType === 'product'
+                    ? sw
+                      ? 'Kundi'
+                      : 'Category'
+                    : sw
+                    ? 'Tarehe ya Kutolewa'
+                    : 'Issue Date'}
                 </span>
                 <span className="font-bold text-blue-300 text-right">
                   {decodeURIComponent(verifyDate)}
-                  {verifyExtra.dueDate ? ` (Due: ${verifyExtra.dueDate})` : ''}
+                  {verifyExtra.dueDate ? ` (${sw ? 'Mwisho' : 'Due'}: ${verifyExtra.dueDate})` : ''}
                 </span>
               </div>
             )}
 
             <div className="flex justify-between pt-1">
-              <span className="text-slate-400 font-medium">Verification Status</span>
-              <span className="font-bold text-emerald-400 text-right uppercase">VERIFIED & AUTHENTIC</span>
+              <span className="text-slate-400 font-medium">{sw ? 'Hali ya Uhakiki' : 'Verification Status'}</span>
+              <span className="font-bold text-emerald-400 text-right uppercase">
+                {sw ? 'IMETHIBITISHWA & HALISI' : 'VERIFIED & AUTHENTIC'}
+              </span>
             </div>
           </div>
         ) : (
@@ -2245,14 +2772,20 @@ export default function App() {
                 `     DUKA OS ENTERPRISE SUITE     `}
             </pre>
             <p className="text-[11px] text-slate-400 text-center">
-              Select the text block above to copy the plain-text verification summary.
+              {sw
+                ? 'Chagua maandishi hapo juu kunakili muhtasari wa uhakiki.'
+                : 'Select the text block above to copy the plain-text verification summary.'}
             </p>
           </div>
         )}
 
         <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-slate-400 text-[11px] leading-relaxed">
-          <strong className="text-slate-200 block mb-0.5">Digital Verification Record</strong>
-          This record confirms the document or product label was generated by Duka OS Enterprise Suite — Powered by DEV TEK INNOVATION.
+          <strong className="text-slate-200 block mb-0.5">
+            {sw ? 'Rekodi ya Uhakiki wa Kidijitali' : 'Digital Verification Record'}
+          </strong>
+          {sw
+            ? 'Rekodi hii inathibitisha kuwa nyaraka au lebo ya bidhaa ilitolewa rasmi na Duka OS Enterprise Suite — Imewezeshwa na DEV TEK INNOVATION.'
+            : 'This record confirms the document or product label was generated by Duka OS Enterprise Suite — Powered by DEV TEK INNOVATION.'}
         </div>
 
         <div className="flex flex-col items-center gap-2">
@@ -2262,7 +2795,7 @@ export default function App() {
               className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs cursor-pointer transition-colors flex items-center gap-1.5"
             >
               <ShieldCheck className="h-4 w-4" />
-              <span>Verify Another QR / Receipt</span>
+              <span>{sw ? 'Hakiki QR / Risiti Nyingine' : 'Verify Another QR / Receipt'}</span>
             </button>
             <button
               onClick={() => {
@@ -2270,7 +2803,7 @@ export default function App() {
               }}
               className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs cursor-pointer transition-colors"
             >
-              Return to Duka OS Workspace
+              {sw ? 'Rudi Kwenye Mfumo wa Duka OS' : 'Return to Duka OS Workspace'}
             </button>
           </div>
           <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">
@@ -2284,6 +2817,7 @@ export default function App() {
         onClose={() => setUniversalVerifierOpen(false)}
         allProducts={products}
         allInvoices={db.getInvoices()}
+        language={language}
       />
     </div>
   ) : (
@@ -2291,8 +2825,8 @@ export default function App() {
       <Sidebar
         activeTab={activeTab}
         setActiveTab={handleSelectTab}
-        language="EN"
-        setLanguage={setLanguage}
+        language={language}
+        setLanguage={handleLanguageChange}
         theme={theme}
         setTheme={setTheme}
         currentBranch={currentBranch}
@@ -2322,7 +2856,7 @@ export default function App() {
               <button
                 onClick={() => setActiveTab('dashboard')}
                 className="flex items-center gap-1.5 hover:text-blue-600 transition-colors cursor-pointer text-slate-700 font-bold shrink-0"
-                title="Return to Dashboard"
+                title={sw ? 'Rudi Dashibodi' : 'Return to Dashboard'}
               >
                 <Home className="h-3.5 w-3.5 text-slate-600" />
                 <span>{profile?.name || 'Duka OS'}</span>
@@ -2336,7 +2870,33 @@ export default function App() {
             </div>
 
             {/* Right Workspace Context & Quick Tools */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div
+                className="flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold"
+                role="group"
+                aria-label={sw ? 'Chagua Lugha' : 'Select Language'}
+                title={sw ? 'Badilisha Lugha: Kiswahili / Kiingereza' : 'Switch Language: Swahili / English'}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleLanguageChange('SW')}
+                  className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                    sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  SW
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLanguageChange('EN')}
+                  className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                    !sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -2346,13 +2906,25 @@ export default function App() {
                 className={`px-2.5 py-1 rounded-md border text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
                   TIER_CONFIGS[activeLicense.tier].badgeColor
                 }`}
-                title="Manage Subscription Package, Enter Activation Code, or Generate Client Keys"
+                title={
+                  sw
+                    ? 'Dhibiti Kifurushi, Weka Kifunguo cha Leseni au Tengeneza Vifunguo'
+                    : 'Manage Subscription Package, Enter Activation Code, or Generate Client Keys'
+                }
               >
                 <KeyRound className="h-3.5 w-3.5" />
-                <span>{activeLicense.isTrial ? 'Free Trial' : `${activeLicense.tier} Plan`}</span>
+                <span>
+                  {activeLicense.isTrial
+                    ? sw
+                      ? 'Majaribio Bure'
+                      : 'Free Trial'
+                    : sw
+                    ? `Kifurushi cha ${activeLicense.tier}`
+                    : `${activeLicense.tier} Plan`}
+                </span>
                 {activeLicense.expiresAt !== 'LIFETIME' && (
                   <span className="hidden xl:inline text-[10px] opacity-80 font-mono">
-                    ({Math.max(0, getLicenseDaysRemaining(activeLicense))}d)
+                    ({Math.max(0, getLicenseDaysRemaining(activeLicense))}{sw ? 's' : 'd'})
                   </span>
                 )}
               </button>
@@ -2368,16 +2940,20 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-semibold bg-white">
-                <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                <span className={`w-2 h-2 rounded-sm ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                 <span className={isOnline ? 'text-emerald-700' : 'text-amber-700'}>
-                  {isOnline ? 'Online' : 'Offline'}
+                  {isOnline ? (sw ? 'Mtandaoni' : 'Online') : sw ? 'Offline' : 'Offline'}
                 </span>
                 {cloudSyncMeta.hasPending && (
                   <span
                     className="hidden xl:inline text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200"
-                    title="Saved locally on device — pending cloud sync"
+                    title={
+                      sw
+                        ? 'Imehifadhiwa kwenye kifaa — inasubiri kusawazishwa mtandaoni'
+                        : 'Saved locally on device — pending cloud sync'
+                    }
                   >
-                    Pending
+                    {sw ? 'Inasubiri' : 'Pending'}
                   </span>
                 )}
                 <button
@@ -2389,12 +2965,16 @@ export default function App() {
                   }`}
                   title={
                     cloudUser
-                      ? `Sync local changes to ${cloudUser.email}`
+                      ? sw
+                        ? `Sawazisha mabadiliko kwenda ${cloudUser.email}`
+                        : `Sync local changes to ${cloudUser.email}`
+                      : sw
+                      ? 'Ingia na Email kusawazisha Cloud Backup'
                       : 'Sign in with Email to sync cloud backup'
                   }
                 >
                   <RefreshCw className={`h-3 w-3 ${isSyncing ? 'animate-spin text-blue-600' : ''}`} />
-                  <span>{isSyncing ? 'Syncing...' : 'Sync Now'}</span>
+                  <span>{isSyncing ? (sw ? 'Inatuma...' : 'Syncing...') : sw ? 'Sawazisha' : 'Sync Now'}</span>
                 </button>
               </div>
 
@@ -2402,35 +2982,69 @@ export default function App() {
                 type="button"
                 onClick={() => setShowCloudModal(true)}
                 className={`px-2.5 py-1 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                  cloudUser
-                    ? 'bg-blue-50/80 hover:bg-blue-100/80 border-blue-200 text-blue-800'
-                    : 'bg-slate-900 hover:bg-slate-800 border-slate-900 text-white'
+                  cloudUser && cloudEmailVerified
+                    ? cloudSyncMeta.hasPending
+                      ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
+                      : 'bg-blue-50/80 hover:bg-blue-100/80 border-blue-200 text-blue-800'
+                    : cloudUser && !cloudEmailVerified
+                    ? 'bg-amber-500 hover:bg-amber-600 border-amber-600 text-white'
+                    : 'bg-rose-600 hover:bg-rose-700 border-rose-700 text-white'
                 }`}
                 title={
-                  cloudUser
-                    ? `Cloud Backup active: ${cloudUser.email}`
-                    : 'Sign in with Email for automatic backup, team sync & lost-device recovery'
+                  cloudUser && cloudEmailVerified
+                    ? cloudSyncMeta.hasPending
+                      ? sw
+                        ? `Mabadiliko hayajasawazishwa kwenda ${cloudUser.email}`
+                        : `Unsaved changes waiting to sync to ${cloudUser.email}`
+                      : sw
+                      ? `Imelindwa Mtandaoni: ${cloudUser.email}`
+                      : `Cloud Protected: ${cloudUser.email}`
+                    : cloudUser && !cloudEmailVerified
+                    ? sw
+                      ? `Thibitisha ${cloudUser.email} kuwasha Cloud Backup`
+                      : `Verify ${cloudUser.email} to activate Cloud Backup`
+                    : sw
+                    ? 'Hifadhi ya Kifaa Pekee — Bonyeza kuunganisha Cloud Backup ili data zisipotee kamwe'
+                    : 'Local Only — Click to sign in or create Cloud Backup account so data is never lost'
                 }
               >
-                {cloudUser ? <Cloud className="h-3.5 w-3.5 text-blue-600" /> : <Mail className="h-3.5 w-3.5" />}
-                <span className="hidden md:inline max-w-[130px] truncate">
-                  {cloudUser ? cloudUser.email : 'Email Backup'}
+                {cloudUser && cloudEmailVerified ? (
+                  <Cloud className={`h-3.5 w-3.5 ${cloudSyncMeta.hasPending ? 'text-amber-600' : 'text-blue-600'}`} />
+                ) : (
+                  <CloudOff className="h-3.5 w-3.5 text-amber-200" />
+                )}
+                <span className="hidden md:inline max-w-[140px] truncate">
+                  {cloudUser && cloudEmailVerified
+                    ? cloudSyncMeta.hasPending
+                      ? sw
+                        ? 'Haijatumwa Mtandaoni'
+                        : 'Unsaved to Cloud'
+                      : cloudUser.email
+                    : cloudUser && !cloudEmailVerified
+                    ? sw
+                      ? 'Thibitisha Email'
+                      : 'Verify Email'
+                    : sw
+                    ? 'Bila Backup Mtandaoni'
+                    : 'Not Backed Up'}
                 </span>
                 {joinedShop && (
                   <span className="px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-200">
-                    {Math.max(1, shopMembers.length)} live
+                    {Math.max(1, shopMembers.length)} {sw ? 'hai' : 'live'}
                   </span>
                 )}
               </button>
+
+              <PWAInstallHeaderButton language={language} />
 
               <button
                 type="button"
                 onClick={() => setCommandPaletteOpen(true)}
                 className="px-2.5 py-1 rounded-md bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 hover:text-slate-900 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Open Command Search (Ctrl+K)"
+                title={sw ? 'Fungua Utafutaji wa Haraka (Ctrl+K)' : 'Open Command Search (Ctrl+K)'}
               >
                 <Search className="h-3.5 w-3.5 text-slate-500" />
-                <span className="hidden sm:inline">Search</span>
+                <span className="hidden sm:inline">{sw ? 'Tafuta' : 'Search'}</span>
                 <kbd className="hidden md:inline text-[10px] font-mono bg-white px-1.5 py-0.2 rounded border border-slate-200 text-slate-500">
                   ⌘K
                 </kbd>
@@ -2440,26 +3054,37 @@ export default function App() {
                 type="button"
                 onClick={() => setUniversalVerifierOpen(true)}
                 className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
-                title="Verify any POS Receipt, Invoice, Quotation, or Product QR Code"
+                title={
+                  sw
+                    ? 'Hakiki Risiti ya POS, Ankara, Nukuu au QR ya Bidhaa'
+                    : 'Verify any POS Receipt, Invoice, Quotation, or Product QR Code'
+                }
               >
                 <ShieldCheck className="h-3.5 w-3.5 text-white" />
-                <span>Verify QR</span>
+                <span>{sw ? 'Hakiki QR' : 'Verify QR'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => {
                   if (!TIER_CONFIGS[activeLicense.tier].allowQRStudio) {
-                    openSubscriptionUpgrade('QR Code & Shelf Label Studio', 'Professional');
+                    openSubscriptionUpgrade(
+                      sw ? 'Studio ya QR Code na Lebo za Bidhaa' : 'QR Code & Shelf Label Studio',
+                      'Professional'
+                    );
                     return;
                   }
                   openQRGenerator();
                 }}
                 className="px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                title="QR Code Studio: Generate and print labels for products & invoices"
+                title={
+                  sw
+                    ? 'Studio ya QR Code: Tengeneza na chapisha lebo za bidhaa na ankara'
+                    : 'QR Code Studio: Generate and print labels for products & invoices'
+                }
               >
                 <QrCode className="h-3.5 w-3.5 text-slate-700" />
-                <span className="hidden sm:inline">QR Studio</span>
+                <span className="hidden sm:inline">{sw ? 'Studio QR' : 'QR Studio'}</span>
                 {!TIER_CONFIGS[activeLicense.tier].allowQRStudio && (
                   <span className="px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">PRO</span>
                 )}
@@ -2469,13 +3094,222 @@ export default function App() {
                 type="button"
                 onClick={() => setShowTour(true)}
                 className="px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                title="Open Interactive Workspace Tour"
+                title={sw ? 'Fungua Mwongozo wa Mfumo' : 'Open Interactive Workspace Tour'}
               >
                 <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
-                <span className="hidden sm:inline">Tour</span>
+                <span className="hidden sm:inline">{sw ? 'Mwongozo' : 'Tour'}</span>
               </button>
             </div>
           </header>
+
+          <PWAInstallBanner language={language} />
+
+          {isPrivateModeRisk && !privateWarningDismissed && (
+            <div className="bg-rose-50 border border-rose-300 text-rose-950 px-4 py-3 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in shadow-2xs">
+              <div className="flex items-start sm:items-center gap-2.5">
+                <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5 sm:mt-0" />
+                <div>
+                  <strong className="font-bold">
+                    {sw ? 'Tahadhari ya Hali ya Siri (Incognito): ' : 'Private / Incognito Mode Warning: '}
+                  </strong>
+                  <span>
+                    {sw
+                      ? 'Vivinjari hufuta data zote dirisha la Incognito likifungwa. Tumia kivinjari cha kawaida au unganisha Cloud Backup sasa ili taarifa za duka zibaki salama.'
+                      : 'Browsers automatically erase local data when an Incognito window closes. Switch to a regular browser window or connect Google Cloud Backup now so your shop records are kept safe.'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {(!cloudUser || !cloudEmailVerified) && (
+                  <button
+                    type="button"
+                    onClick={handleOpenCloudAuth}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] cursor-pointer"
+                  >
+                    {cloudUser
+                      ? sw
+                        ? 'Thibitisha Email Sasa'
+                        : 'Verify Email Now'
+                      : sw
+                      ? 'Unganisha Cloud Backup'
+                      : 'Connect Cloud Backup'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPrivateWarningDismissed(true)}
+                  className="px-2 py-1 text-rose-700 hover:text-rose-950 font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
+          {storageQuotaWarning && (
+            <div className="bg-amber-50 border border-amber-300 text-amber-950 px-4 py-3 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in shadow-2xs">
+              <div className="flex items-start sm:items-center gap-2.5">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+                <span>{storageQuotaWarning}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleQuickDownloadSafetyJson}
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer"
+                >
+                  {sw ? 'Pakua Backup (.JSON)' : 'Download Backup (.JSON)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStorageQuotaWarning(null)}
+                  className="px-2 py-1 text-amber-700 hover:text-amber-950 font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
+          {cloudAuthReady && (!cloudUser || !cloudEmailVerified) && !cloudPromptDismissed && (
+            <div className="bg-slate-900 text-white px-4 py-3 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in shadow-sm border border-slate-800">
+              <div className="flex items-start sm:items-center gap-2.5">
+                <CloudOff className="h-4 w-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+                <div>
+                  <strong className="font-bold text-amber-300">
+                    {cloudUser && !cloudEmailVerified
+                      ? sw
+                        ? 'Uthibitisho wa Email Unahitajika: '
+                        : 'Email Verification Required: '
+                      : sw
+                      ? 'Cloud Backup Haijaunganishwa: '
+                      : 'Cloud Backup Not Connected: '}
+                  </strong>
+                  {cloudUser && !cloudEmailVerified ? (
+                    sw ? (
+                      <span>
+                        Bonyeza kiungo cha uthibitisho kilichotumwa kwenda <strong>{cloudUser.email}</strong> (angalia
+                        Inbox au Spam), kisha bonyeza Thibitisha Email ili kuanza backup ya mtandaoni.
+                      </span>
+                    ) : (
+                      <span>
+                        Click the verification link we sent to <strong>{cloudUser.email}</strong> (check Inbox or Spam),
+                        then tap Verify Email to start automatic cloud backup.
+                      </span>
+                    )
+                  ) : hasLocalWorkspaceData() ? (
+                    sw ? (
+                      <span>
+                        Kwa sasa una <strong>bidhaa {products.length}</strong> na{' '}
+                        <strong>ankara {invoices.length}</strong> zilizohifadhiwa kwenye kifaa hiki pekee. Unganisha
+                        Email yako ili taarifa zisipotee hata simu au kompyuta ikiharibika.
+                      </span>
+                    ) : (
+                      <span>
+                        You currently have <strong>{products.length} products</strong> &amp;{' '}
+                        <strong>{invoices.length} invoices</strong> stored only on this device. Connect your Email
+                        account so your records can never be lost if your phone/PC is reset or cleared.
+                      </span>
+                    )
+                  ) : sw ? (
+                    <span>
+                      Ingia au fungua akaunti ya Cloud Backup bure (Email &amp; Password) mara moja ili kila bidhaa,
+                      mauzo, na ankara zihifadhiwe mtandaoni moja kwa moja.
+                    </span>
+                  ) : (
+                    <span>
+                      Sign in or create a free Cloud Backup account (Email &amp; Password) once so every product, sale,
+                      and invoice backs up automatically whenever online.
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleOpenCloudAuth}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span>
+                    {cloudUser && !cloudEmailVerified
+                      ? sw
+                        ? 'Thibitisha Email Sasa'
+                        : 'Verify Email Now'
+                      : sw
+                      ? 'Unganisha Cloud Backup'
+                      : 'Connect Cloud Backup'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCloudPromptDismissed(true);
+                    try {
+                      sessionStorage.setItem('DukaOS_CloudPromptDismissed', '1');
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-[11px] cursor-pointer"
+                >
+                  {sw ? 'Baadae' : 'Later'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {(() => {
+            const hasLocalData = products.length > 0 || invoices.length > 0 || transactions.length > 0;
+            const parsedLast = lastJsonBackupAt ? Date.parse(lastJsonBackupAt) : NaN;
+            const daysSinceBackup = Number.isFinite(parsedLast)
+              ? Math.floor((Date.now() - parsedLast) / 86400000)
+              : 999;
+            if (!hasLocalData || daysSinceBackup < 7 || jsonReminderDismissed) return null;
+
+            return (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-950 px-4 py-2.5 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-fade-in">
+                <div className="flex items-center gap-2">
+                  <Download className="h-4 w-4 text-emerald-700 shrink-0" />
+                  <span>
+                    <strong>
+                      {sw ? 'Nakala ya Usalama ya Kila Wiki (Offline): ' : 'Weekly Offline Safety Backup: '}
+                    </strong>
+                    {Number.isFinite(parsedLast)
+                      ? sw
+                        ? `Faili la mwisho la JSON lilipakuliwa siku ${daysSinceBackup} zilizopita.`
+                        : `Last JSON file backup was ${daysSinceBackup} day(s) ago.`
+                      : sw
+                      ? 'Pakua nakala kamili ya duka (.JSON) kwenye simu au kompyuta yako kama kinga ya ziada.'
+                      : 'Download a portable full shop backup (.JSON) to your phone or PC as an extra safety copy.'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleQuickDownloadSafetyJson}
+                    className="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] cursor-pointer whitespace-nowrap"
+                  >
+                    {sw ? 'Pakua Backup (.JSON)' : 'Download Backup (.JSON)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJsonReminderDismissed(true);
+                      try {
+                        sessionStorage.setItem('DukaOS_JsonReminderDismissed', '1');
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="px-2 py-1 text-emerald-800 hover:text-emerald-950 font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {syncToast && (
             <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between animate-fade-in shadow-2xs">
@@ -2533,15 +3367,31 @@ export default function App() {
                   <div>
                     <span className="font-bold">
                       {daysLeft <= 0
-                        ? `Subscription Expired (${activeLicense.expiresAt}): `
+                        ? sw
+                          ? `Kifurushi Kimeisha Muda (${activeLicense.expiresAt}): `
+                          : `Subscription Expired (${activeLicense.expiresAt}): `
                         : activeLicense.isTrial
-                        ? `Trial Package Notice (${daysLeft} day${daysLeft === 1 ? '' : 's'} remaining): `
+                        ? sw
+                          ? `Majaribio ya Bure (Siku ${daysLeft} zimebaki): `
+                          : `Trial Package Notice (${daysLeft} day${daysLeft === 1 ? '' : 's'} remaining): `
+                        : sw
+                        ? `Kikumbusho cha Kufufua Leseni (Siku ${daysLeft} zimebaki): `
                         : `Subscription Renewal Reminder (${daysLeft} day${daysLeft === 1 ? '' : 's'} left): `}
                     </span>
                     <span>
-                      Your <strong>{activeLicense.tier} Plan</strong> expires on{' '}
-                      <strong>{activeLicense.expiresAt}</strong>. Request your renewal or upgrade activation key from{' '}
-                      <strong>DEV TEK INNOVATION</strong> to ensure uninterrupted operations.
+                      {sw ? (
+                        <>
+                          Kifurushi chako cha <strong>{activeLicense.tier}</strong> kinaisha tarehe{' '}
+                          <strong>{activeLicense.expiresAt}</strong>. Omba kifunguo cha kuongeza muda kutoka{' '}
+                          <strong>DEV TEK INNOVATION</strong> ili biashara iendelee bila kukwama.
+                        </>
+                      ) : (
+                        <>
+                          Your <strong>{activeLicense.tier} Plan</strong> expires on{' '}
+                          <strong>{activeLicense.expiresAt}</strong>. Request your renewal or upgrade activation key from{' '}
+                          <strong>DEV TEK INNOVATION</strong> to ensure uninterrupted operations.
+                        </>
+                      )}
                     </span>
                   </div>
                 </div>
@@ -2553,13 +3403,15 @@ export default function App() {
                     rel="noopener noreferrer"
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap"
                   >
-                    <span>Renew on WhatsApp (+255620617098)</span>
+                    <span>
+                      {sw ? 'Lipia / Ongeza Muda WhatsApp (+255620617098)' : 'Renew on WhatsApp (+255620617098)'}
+                    </span>
                   </a>
                   <a
                     href={buildDevTekRenewalMailtoUrl(activeLicense, profile?.name, activeLicense.tier)}
                     className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold text-[11px] transition-colors whitespace-nowrap"
                   >
-                    Email Request
+                    {sw ? 'Omba kwa Email' : 'Email Request'}
                   </a>
                   <button
                     type="button"
@@ -2569,14 +3421,14 @@ export default function App() {
                     }}
                     className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer transition-colors whitespace-nowrap"
                   >
-                    Enter Key
+                    {sw ? 'Weka Kifunguo' : 'Enter Key'}
                   </button>
                   {daysLeft > 0 && (
                     <button
                       type="button"
                       onClick={() => setExpiryBannerDismissed(true)}
                       className="px-2 py-1 text-slate-400 hover:text-slate-700 font-bold text-xs cursor-pointer"
-                      title="Dismiss reminder for this session"
+                      title={sw ? 'Ficha ujumbe huu kwa muda' : 'Dismiss reminder for this session'}
                     >
                       ✕
                     </button>
@@ -2593,24 +3445,29 @@ export default function App() {
             <div className="flex items-center gap-2">
               <span className="font-semibold text-slate-700">{profile?.name || 'Duka OS Enterprise Suite'}</span>
               <span className="text-slate-300">•</span>
-              <span>All business operations & audit trails active</span>
+              <span>
+                {sw
+                  ? 'Shughuli zote za biashara & ukaguzi wa kumbukumbu ziko hai'
+                  : 'All business operations & audit trails active'}
+              </span>
             </div>
             <div className="text-[11px] font-semibold tracking-wider uppercase text-slate-500">
-              Powered by <span className="text-slate-900 font-bold">DEV TEK INNOVATION</span>
+              {sw ? 'Imewezeshwa na ' : 'Powered by '}
+              <span className="text-slate-900 font-bold">DEV TEK INNOVATION</span>
             </div>
           </footer>
         </div>
       </main>
 
       {/* Global Print Preview Modal */}
-      <PrintPreviewModal language="EN" theme={theme} />
+      <PrintPreviewModal language={language} theme={theme} />
 
       {/* Guided Tour Modal (Opened on user request) */}
       <GuidedTour
         show={showTour}
         onClose={() => setShowTour(false)}
         setActiveTab={handleSelectTab}
-        language="EN"
+        language={language}
       />
 
       {/* Low Stock Reorder Alert Toast */}
@@ -2623,7 +3480,7 @@ export default function App() {
         }}
         lowStockProducts={lowStockProducts}
         currentBranch={currentBranch}
-        language="EN"
+        language={language}
         onNavigateToInventory={() => handleSelectTab('inventory')}
       />
 
@@ -2633,8 +3490,8 @@ export default function App() {
         setIsOpen={setCommandPaletteOpen}
         activeTab={activeTab}
         setActiveTab={handleSelectTab}
-        language="EN"
-        setLanguage={setLanguage}
+        language={language}
+        setLanguage={handleLanguageChange}
         theme={theme}
         setTheme={setTheme}
         sidebarCollapsed={sidebarCollapsed}
@@ -2643,11 +3500,11 @@ export default function App() {
       />
 
       {/* Non-intrusive PWA Install Helper */}
-      <PWAInstallPrompt language="EN" />
+      <PWAInstallPrompt language={language} />
 
       {/* Global QR Code & Label Studio Modal */}
       <QRCodeGeneratorModal
-        language="EN"
+        language={language}
         allProducts={products}
         allInvoices={db.getInvoices()}
         currentBranch={currentBranch}
@@ -2659,6 +3516,7 @@ export default function App() {
         onClose={() => setUniversalVerifierOpen(false)}
         allProducts={products}
         allInvoices={db.getInvoices()}
+        language={language}
       />
 
       {/* Subscription Packages, Offline Activation Code Gate & DEV TEK Master Generator */}
@@ -2675,6 +3533,18 @@ export default function App() {
         }}
         lockedFeatureName={lockedFeaturePrompt?.name || null}
         requiredTier={lockedFeaturePrompt?.tier || null}
+        language={language}
+      />
+
+      {/* Dashboard Quick End-of-Day Z-Report & Shift Reconciliation Modal */}
+      <ZReportModal
+        isOpen={showDashboardZReport}
+        onClose={() => setShowDashboardZReport(false)}
+        language={language}
+        currentBranch={currentBranch}
+        activeCashier={currentUser.email}
+        activeShift={sw ? 'Zamu Kuu' : 'Main Shift'}
+        userEmail={currentUser.email}
       />
 
       {/* Cloud Email Backup, Auto-Sync & Multi-Device Team Sync Modal */}
@@ -2687,9 +3557,15 @@ export default function App() {
                   {cloudUser ? <Cloud className="h-5 w-5 text-blue-400" /> : <CloudOff className="h-5 w-5 text-amber-400" />}
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm">Cloud Email Backup &amp; Multi-Device Team Sync</h3>
+                  <h3 className="font-bold text-sm">
+                    {sw
+                      ? 'Backup ya Email Mtandaoni & Usawazishaji wa Vifaa Vingi'
+                      : 'Cloud Email Backup & Multi-Device Team Sync'}
+                  </h3>
                   <p className="text-[11px] text-slate-300">
-                    Offline-first storage + real-time multi-staff shop sync
+                    {sw
+                      ? 'Uhifadhi wa offline kwanza + usawazishaji wa papo hapo kwa wafanyakazi'
+                      : 'Offline-first storage + real-time multi-staff shop sync'}
                   </p>
                 </div>
               </div>
@@ -2708,25 +3584,31 @@ export default function App() {
             <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-600">Device Storage Status</span>
+                  <span className="font-semibold text-slate-600">
+                    {sw ? 'Hali ya Hifadhi ya Kifaa' : 'Device Storage Status'}
+                  </span>
                   <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                    Offline Safe (Power-Off Persistent)
+                    {sw ? 'Salama Offline (Hata Ukiwa Bila Chaji)' : 'Offline Safe (Power-Off Persistent)'}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                  All sales, inventory, and invoices stay saved permanently on this device even when offline or powered off.
+                  {sw
+                    ? 'Mauzo yote, bidhaa, na ankara hubaki zimehifadhiwa milele kwenye kifaa hiki hata bila intaneti au simu ikizima.'
+                    : 'All sales, inventory, and invoices stay saved permanently on this device even when offline or powered off.'}
                 </p>
               </div>
 
               {!cloudAuthReady ? (
-                <div className="py-6 text-center text-slate-500">Checking cloud session...</div>
-              ) : cloudUser ? (
+                <div className="py-6 text-center text-slate-500">
+                  {sw ? 'Inakagua akaunti ya mtandaoni...' : 'Checking cloud session...'}
+                </div>
+              ) : cloudUser && cloudEmailVerified ? (
                 <div className="space-y-4">
                   <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 block">
-                          Signed In Backup Email
+                          {sw ? 'Email Iliyounganishwa na Backup' : 'Signed In Backup Email'}
                         </span>
                         <strong className="text-sm text-slate-900 break-all">{cloudUser.email}</strong>
                       </div>
@@ -2737,15 +3619,23 @@ export default function App() {
                             : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         }`}
                       >
-                        {cloudSyncMeta.hasPending ? 'Pending Sync' : 'Cloud Synced'}
+                        {cloudSyncMeta.hasPending
+                          ? sw
+                            ? 'Inasubiri Kutumwa'
+                            : 'Pending Sync'
+                          : sw
+                          ? 'Imelindwa Mtandaoni'
+                          : 'Cloud Synced'}
                       </span>
                     </div>
 
                     <div className="text-[11px] text-slate-600 flex items-center justify-between border-t border-blue-200/60 pt-2">
-                      <span>Last Cloud Backup:</span>
+                      <span>{sw ? 'Backup ya Mwisho Mtandaoni:' : 'Last Cloud Backup:'}</span>
                       <span className="font-mono font-semibold text-slate-900">
                         {cloudSyncMeta.lastSyncedAt
                           ? new Date(cloudSyncMeta.lastSyncedAt).toLocaleString()
+                          : sw
+                          ? 'Haijasawazishwa bado'
                           : 'Not synced yet'}
                       </span>
                     </div>
@@ -2755,12 +3645,26 @@ export default function App() {
                     <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
                       <div className="font-bold text-amber-950 flex items-center gap-1.5">
                         <RotateCcw className="h-4 w-4 text-amber-700" />
-                        <span>Cloud Backup Found for {cloudUser.email}</span>
+                        <span>
+                          {sw
+                            ? `Backup ya Mtandao Imepatikana kwa ${cloudUser.email}`
+                            : `Cloud Backup Found for ${cloudUser.email}`}
+                        </span>
                       </div>
                       <p className="text-[11px] text-amber-900 leading-relaxed">
-                        Shop: <strong>{pendingCloudRecovery.shopName}</strong> ({pendingCloudRecovery.productsCount}{' '}
-                        products, {pendingCloudRecovery.invoicesCount} invoices). Recover your previous device data or keep
-                        current device records?
+                        {sw ? (
+                          <>
+                            Duka: <strong>{pendingCloudRecovery.shopName}</strong> (bidhaa{' '}
+                            {pendingCloudRecovery.productsCount}, ankara {pendingCloudRecovery.invoicesCount}). Rejesha
+                            data zako za zamani au ubaki na data zilizopo kwenye kifaa hiki?
+                          </>
+                        ) : (
+                          <>
+                            Shop: <strong>{pendingCloudRecovery.shopName}</strong> ({pendingCloudRecovery.productsCount}{' '}
+                            products, {pendingCloudRecovery.invoicesCount} invoices). Recover your previous device data or keep
+                            current device records?
+                          </>
+                        )}
                       </p>
                       <div className="flex gap-2 pt-1">
                         <button
@@ -2769,14 +3673,20 @@ export default function App() {
                           disabled={isRestoringCloud || !isOnline}
                           className="flex-1 py-2 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
                         >
-                          {isRestoringCloud ? 'Restoring...' : 'Restore My Cloud Data'}
+                          {isRestoringCloud
+                            ? sw
+                              ? 'Inarejesha...'
+                              : 'Restoring...'
+                            : sw
+                            ? 'Rejesha Data Zangu za Mtandao'
+                            : 'Restore My Cloud Data'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setPendingCloudRecovery(null)}
                           className="py-2 px-3 rounded-lg bg-white hover:bg-slate-100 border border-amber-300 text-amber-900 font-semibold text-xs cursor-pointer"
                         >
-                          Keep Current
+                          {sw ? 'Baki na za Sasa' : 'Keep Current'}
                         </button>
                       </div>
                     </div>
@@ -2790,7 +3700,15 @@ export default function App() {
                       className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                      <span>{isSyncing ? 'Backing Up...' : 'Backup to Cloud Now'}</span>
+                      <span>
+                        {isSyncing
+                          ? sw
+                            ? 'Inatuma...'
+                            : 'Backing Up...'
+                          : sw
+                          ? 'Hifadhi Mtandaoni Sasa'
+                          : 'Backup to Cloud Now'}
+                      </span>
                     </button>
 
                     <button
@@ -2800,7 +3718,15 @@ export default function App() {
                       className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <RotateCcw className={`h-3.5 w-3.5 ${isRestoringCloud ? 'animate-spin' : ''}`} />
-                      <span>{isRestoringCloud ? 'Restoring...' : 'Recover Data via Email'}</span>
+                      <span>
+                        {isRestoringCloud
+                          ? sw
+                            ? 'Inarejesha...'
+                            : 'Restoring...'
+                          : sw
+                          ? 'Rejesha Data kwa Email'
+                          : 'Recover Data via Email'}
+                      </span>
                     </button>
                   </div>
 
@@ -2811,16 +3737,18 @@ export default function App() {
                         <Users className="h-4 w-4 text-indigo-600 shrink-0" />
                         <div>
                           <span className="font-bold text-xs text-slate-900 block">
-                            Multi-Device Team Sync (Live Shop)
+                            {sw ? 'Usawazishaji wa Vifaa Vingi (Duka la Pamoja)' : 'Multi-Device Team Sync (Live Shop)'}
                           </span>
                           <span className="text-[10px] text-slate-500">
-                            Connect multiple cashiers &amp; phones to the same shop inventory &amp; sales in real time
+                            {sw
+                              ? 'Unganisha keshia na simu nyingi kutumia stoki na mauzo ya duka moja kwa wakati mmoja'
+                              : 'Connect multiple cashiers & phones to the same shop inventory & sales in real time'}
                           </span>
                         </div>
                       </div>
                       {joinedShop && (
                         <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[10px] whitespace-nowrap">
-                          {joinedShop.role} • {Math.max(1, shopMembers.length)} Live
+                          {joinedShop.role} • {Math.max(1, shopMembers.length)} {sw ? 'Hai' : 'Live'}
                         </span>
                       )}
                     </div>
@@ -2830,7 +3758,9 @@ export default function App() {
                         {pendingShopInvites.length > 0 && (
                           <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 space-y-2">
                             <span className="font-bold text-[11px] text-emerald-900 block">
-                              Pending Team Invite(s) for {cloudUser.email}:
+                              {sw
+                                ? `Mialiko ya Timu Inayosubiri kwa ${cloudUser.email}:`
+                                : `Pending Team Invite(s) for ${cloudUser.email}:`}
                             </span>
                             {pendingShopInvites.map(inv => (
                               <div
@@ -2839,7 +3769,9 @@ export default function App() {
                               >
                                 <div>
                                   <strong className="text-slate-900 block">{inv.shopName}</strong>
-                                  <span className="text-[10px] text-slate-500">Role: {inv.role}</span>
+                                  <span className="text-[10px] text-slate-500">
+                                    {sw ? 'Nafasi:' : 'Role:'} {inv.role}
+                                  </span>
                                 </div>
                                 <button
                                   type="button"
@@ -2850,16 +3782,26 @@ export default function App() {
                                       const meta = await joinShopWorkspace(cloudUser, inv.shopId, inv.id);
                                       setJoinedShop(meta);
                                       setPendingShopInvites([]);
-                                      showTimedSyncToast(`Joined shared shop "${meta.shopName}" as ${meta.role}.`);
+                                      showTimedSyncToast(
+                                        sw
+                                          ? `Umejiunga na duka "${meta.shopName}" kama ${meta.role}.`
+                                          : `Joined shared shop "${meta.shopName}" as ${meta.role}.`
+                                      );
                                     } catch (err) {
-                                      setSyncErrorToast(err instanceof Error ? err.message : 'Unable to join shop.');
+                                      setSyncErrorToast(
+                                        err instanceof Error
+                                          ? err.message
+                                          : sw
+                                          ? 'Imeshindikana kujiunga na duka.'
+                                          : 'Unable to join shop.'
+                                      );
                                     } finally {
                                       setShopSyncBusy(false);
                                     }
                                   }}
                                   className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
                                 >
-                                  Accept &amp; Join
+                                  {sw ? 'Kubali & Jiunge' : 'Accept & Join'}
                                 </button>
                               </div>
                             ))}
@@ -2877,35 +3819,53 @@ export default function App() {
                               const dir = await fetchShopDirectory(meta.shopId);
                               setShopMembers(dir.members);
                               setShopInvites(dir.invites.filter(i => i.active));
-                              showTimedSyncToast(`Live Multi-Device Sync enabled for "${meta.shopName}".`);
+                              showTimedSyncToast(
+                                sw
+                                  ? `Usawazishaji wa Vifaa Vingi umewashwa kwa "${meta.shopName}".`
+                                  : `Live Multi-Device Sync enabled for "${meta.shopName}".`
+                              );
                             } catch (err) {
-                              setSyncErrorToast(err instanceof Error ? err.message : 'Failed to enable team sync.');
+                              setSyncErrorToast(
+                                err instanceof Error
+                                  ? err.message
+                                  : sw
+                                  ? 'Imeshindikana kuwasha usawazishaji wa timu.'
+                                  : 'Failed to enable team sync.'
+                              );
                             } finally {
                               setShopSyncBusy(false);
                             }
                           }}
                           className="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
                         >
-                          {shopSyncBusy ? 'Enabling Shop Sync...' : 'Enable Multi-Device Sync as Shop Owner'}
+                          {shopSyncBusy
+                            ? sw
+                              ? 'Inawasha Usawazishaji...'
+                              : 'Enabling Shop Sync...'
+                            : sw
+                            ? 'Washa Usawazishaji wa Vifaa Vingi Kama Mmiliki'
+                            : 'Enable Multi-Device Sync as Shop Owner'}
                         </button>
 
                         <div className="pt-2 border-t border-slate-200 space-y-2">
                           <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                            Or Join Existing Shop Using Owner Invite Code
+                            {sw
+                              ? 'Au Jiunge na Duka Lililopo Kwa Msimbo wa Mmiliki'
+                              : 'Or Join Existing Shop Using Owner Invite Code'}
                           </span>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <input
                               type="text"
                               value={joinShopIdInput}
                               onChange={e => setJoinShopIdInput(e.target.value)}
-                              placeholder="Shop ID (shop-...)"
+                              placeholder={sw ? 'ID ya Duka (shop-...)' : 'Shop ID (shop-...)'}
                               className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 font-mono text-[11px]"
                             />
                             <input
                               type="text"
                               value={joinInviteIdInput}
                               onChange={e => setJoinInviteIdInput(e.target.value)}
-                              placeholder="Invite Code (inv-...)"
+                              placeholder={sw ? 'Msimbo wa Mwaliko (inv-...)' : 'Invite Code (inv-...)'}
                               className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 font-mono text-[11px]"
                             />
                           </div>
@@ -2919,16 +3879,26 @@ export default function App() {
                                 setJoinedShop(meta);
                                 setJoinShopIdInput('');
                                 setJoinInviteIdInput('');
-                                showTimedSyncToast(`Connected to "${meta.shopName}" (${meta.role}).`);
+                                showTimedSyncToast(
+                                  sw
+                                    ? `Imeunganishwa na "${meta.shopName}" (${meta.role}).`
+                                    : `Connected to "${meta.shopName}" (${meta.role}).`
+                                );
                               } catch (err) {
-                                setSyncErrorToast(err instanceof Error ? err.message : 'Failed to join shop.');
+                                setSyncErrorToast(
+                                  err instanceof Error
+                                    ? err.message
+                                    : sw
+                                    ? 'Imeshindikana kujiunga na duka.'
+                                    : 'Failed to join shop.'
+                                );
                               } finally {
                                 setShopSyncBusy(false);
                               }
                             }}
                             className="w-full py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] cursor-pointer disabled:opacity-50"
                           >
-                            Join Shop Workspace
+                            {sw ? 'Jiunge na Duka' : 'Join Shop Workspace'}
                           </button>
                         </div>
                       </div>
@@ -2937,7 +3907,9 @@ export default function App() {
                         <div className="bg-white p-2.5 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
                           <div>
                             <strong className="text-slate-900 block">{joinedShop.shopName}</strong>
-                            <span className="font-mono text-[10px] text-slate-500">Shop ID: {joinedShop.shopId}</span>
+                            <span className="font-mono text-[10px] text-slate-500">
+                              {sw ? 'ID ya Duka:' : 'Shop ID:'} {joinedShop.shopId}
+                            </span>
                           </div>
                           <button
                             type="button"
@@ -2949,7 +3921,15 @@ export default function App() {
                             className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px] flex items-center gap-1 cursor-pointer"
                           >
                             <Copy className="h-3 w-3" />
-                            <span>{copiedInviteId === 'shopId' ? 'Copied' : 'Copy ID'}</span>
+                            <span>
+                              {copiedInviteId === 'shopId'
+                                ? sw
+                                  ? 'Imenakiliwa'
+                                  : 'Copied'
+                                : sw
+                                ? 'Nakili ID'
+                                : 'Copy ID'}
+                            </span>
                           </button>
                         </div>
 
@@ -2957,7 +3937,7 @@ export default function App() {
                           <div className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200">
                             <span className="font-bold text-[11px] text-slate-800 flex items-center gap-1.5">
                               <UserPlus className="h-3.5 w-3.5 text-indigo-600" />
-                              <span>Invite Staff Device (Google Email)</span>
+                              <span>{sw ? 'Alika Kifaa cha Mfanyakazi (Email)' : 'Invite Staff Device (Email)'}</span>
                             </span>
                             <div className="flex flex-col sm:flex-row gap-1.5">
                               <input
@@ -2972,9 +3952,9 @@ export default function App() {
                                 onChange={e => setStaffInviteRole(e.target.value as Exclude<ShopRole, 'Owner'>)}
                                 className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-semibold"
                               >
-                                <option value="Cashier">Cashier</option>
-                                <option value="Manager">Manager</option>
-                                <option value="Inventory Clerk">Inventory Clerk</option>
+                                <option value="Cashier">{sw ? 'Keshia' : 'Cashier'}</option>
+                                <option value="Manager">{sw ? 'Meneja' : 'Manager'}</option>
+                                <option value="Inventory Clerk">{sw ? 'Mtunza Stoki' : 'Inventory Clerk'}</option>
                               </select>
                               <button
                                 type="button"
@@ -2991,23 +3971,35 @@ export default function App() {
                                     );
                                     setShopInvites(prev => [inv, ...prev]);
                                     setStaffInviteEmail('');
-                                    showTimedSyncToast(`Staff invite created for ${inv.invitedEmail} (${inv.role}).`);
+                                    showTimedSyncToast(
+                                      sw
+                                        ? `Mwaliko umetengenezwa kwa ${inv.invitedEmail} (${inv.role}).`
+                                        : `Staff invite created for ${inv.invitedEmail} (${inv.role}).`
+                                    );
                                   } catch (err) {
-                                    setSyncErrorToast(err instanceof Error ? err.message : 'Unable to send invite.');
+                                    setSyncErrorToast(
+                                      err instanceof Error
+                                        ? err.message
+                                        : sw
+                                        ? 'Imeshindikana kutuma mwaliko.'
+                                        : 'Unable to send invite.'
+                                    );
                                   } finally {
                                     setShopSyncBusy(false);
                                   }
                                 }}
                                 className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
                               >
-                                Invite
+                                {sw ? 'Alika' : 'Invite'}
                               </button>
                             </div>
 
                             {shopInvites.length > 0 && (
                               <div className="space-y-1.5 pt-1">
                                 <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                                  Active Staff Invites ({shopInvites.length})
+                                  {sw
+                                    ? `Mialiko Hai ya Wafanyakazi (${shopInvites.length})`
+                                    : `Active Staff Invites (${shopInvites.length})`}
                                 </span>
                                 {shopInvites.map(inv => (
                                   <div
@@ -3018,7 +4010,9 @@ export default function App() {
                                       <strong className="text-slate-800 block truncate">
                                         {inv.invitedEmail} ({inv.role})
                                       </strong>
-                                      <span className="font-mono text-slate-500">Code: {inv.id}</span>
+                                      <span className="font-mono text-slate-500">
+                                        {sw ? 'Msimbo:' : 'Code:'} {inv.id}
+                                      </span>
                                     </div>
                                     <div className="flex items-center gap-1 shrink-0">
                                       <button
@@ -3032,7 +4026,13 @@ export default function App() {
                                         }}
                                         className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-semibold cursor-pointer"
                                       >
-                                        {copiedInviteId === inv.id ? 'Copied' : 'Copy'}
+                                        {copiedInviteId === inv.id
+                                          ? sw
+                                            ? 'Imenakiliwa'
+                                            : 'Copied'
+                                          : sw
+                                          ? 'Nakili'
+                                          : 'Copy'}
                                       </button>
                                       <button
                                         type="button"
@@ -3041,7 +4041,7 @@ export default function App() {
                                           setShopInvites(prev => prev.filter(x => x.id !== inv.id));
                                         }}
                                         className="p-1 text-rose-600 hover:text-rose-800 cursor-pointer"
-                                        title="Deactivate Invite"
+                                        title={sw ? 'Zima Mwaliko' : 'Deactivate Invite'}
                                       >
                                         <Trash2 className="h-3 w-3" />
                                       </button>
@@ -3056,7 +4056,9 @@ export default function App() {
                         {shopMembers.length > 0 && (
                           <div className="space-y-1">
                             <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                              Connected Shop Devices ({shopMembers.length})
+                              {sw
+                                ? `Vifaa Vilivyounganishwa na Duka (${shopMembers.length})`
+                                : `Connected Shop Devices (${shopMembers.length})`}
                             </span>
                             <div className="max-h-28 overflow-y-auto space-y-1">
                               {shopMembers.map(mem => (
@@ -3080,7 +4082,7 @@ export default function App() {
                                         setShopMembers(prev => prev.filter(m => m.uid !== mem.uid));
                                       }}
                                       className="p-1 text-rose-600 hover:text-rose-800 cursor-pointer"
-                                      title="Remove Staff Device"
+                                      title={sw ? 'Ondoa Kifaa cha Mfanyakazi' : 'Remove Staff Device'}
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
                                     </button>
@@ -3101,7 +4103,9 @@ export default function App() {
                           }}
                           className="w-full py-1.5 px-3 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-rose-700 font-semibold text-[11px] cursor-pointer"
                         >
-                          Disconnect This Device From Live Shop Sync
+                          {sw
+                            ? 'Tenganisha Kifaa Hiki na Usawazishaji wa Duka'
+                            : 'Disconnect This Device From Live Shop Sync'}
                         </button>
                       </div>
                     )}
@@ -3116,25 +4120,35 @@ export default function App() {
                     className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <LogOut className="h-3.5 w-3.5" />
-                    <span>Sign Out Cloud Email</span>
+                    <span>{sw ? 'Toka kwenye Email ya Cloud' : 'Sign Out Cloud Email'}</span>
                   </button>
                 </div>
               ) : (
-                <div className="space-y-4">
-                  <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 text-[11px] text-slate-700 leading-relaxed">
-                    Sign in with your Google Email to automatically back up your business whenever online—and instantly
-                    recover all lost products, invoices, and customer records if your phone or computer is lost.
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleCloudGoogleSignIn()}
-                    className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-                  >
-                    <LogIn className="h-4 w-4 text-emerald-400" />
-                    <span>Sign In with Google Email</span>
-                  </button>
-                </div>
+                <CloudAuthForm
+                  user={cloudUser}
+                  emailVerified={cloudEmailVerified}
+                  language={language}
+                  onAuthenticated={signedUser => {
+                    setCloudUser(signedUser);
+                    setCloudEmailVerified(Boolean(signedUser.emailVerified));
+                    if (signedUser.emailVerified) {
+                      showTimedSyncToast(
+                        sw
+                          ? `Umeingia na ${signedUser.email} kwa backup ya mtandaoni.`
+                          : `Signed in with ${signedUser.email} for automatic cloud backup.`
+                      );
+                    }
+                  }}
+                  onVerified={verifiedUser => {
+                    setCloudUser(verifiedUser);
+                    setCloudEmailVerified(true);
+                    showTimedSyncToast(
+                      sw
+                        ? `Email imethibitishwa kwa ${verifiedUser.email}! Cloud backup imewashwa.`
+                        : `Email verified for ${verifiedUser.email}! Cloud backup active.`
+                    );
+                  }}
+                />
               )}
             </div>
           </div>

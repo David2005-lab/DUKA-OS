@@ -2,13 +2,14 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Staff PIN Lock, Role Elevation Guard & Owner 4-Digit Security PIN Manager
+ * Staff PIN Lock, Cashier PIN Verification & Owner 4-Digit Security PIN Manager
  * Powered by DEV TEK INNOVATION
  */
 
 import React, { useState, useEffect } from 'react';
-import { Lock, ShieldCheck, KeyRound, X, CheckCircle2, AlertTriangle, Delete } from 'lucide-react';
+import { Lock, KeyRound, X, CheckCircle2, AlertTriangle, Delete } from 'lucide-react';
 import { db } from '../db';
+import { LanguageCode } from '../types';
 
 const OWNER_PIN_STORAGE_KEY = 'SmartERP_OwnerSecurityPin_v1';
 
@@ -28,6 +29,8 @@ interface OwnerPinModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  language?: LanguageCode;
+  expectedPin?: string;
   actionTitle?: string;
   actionDescription?: string;
   allowChangePin?: boolean;
@@ -38,11 +41,14 @@ export default function OwnerPinModal({
   isOpen,
   onClose,
   onSuccess,
-  actionTitle = 'Owner / Manager PIN Required',
-  actionDescription = 'Enter the 4-digit Owner/Manager Security PIN to authorize this protected action.',
+  language = 'EN',
+  expectedPin,
+  actionTitle,
+  actionDescription,
   allowChangePin = true,
   userEmail = 'admin@enterprise-erp.com'
 }: OwnerPinModalProps) {
+  const sw = language === 'SW';
   const [pinInput, setPinInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [mode, setMode] = useState<'verify' | 'change'>('verify');
@@ -67,14 +73,46 @@ export default function OwnerPinModal({
 
   if (!isOpen) return null;
 
+  const resolvedTitle =
+    actionTitle ||
+    (expectedPin
+      ? sw
+        ? 'Weka PIN ya Mfanyakazi (Cashier)'
+        : 'Cashier Security PIN Required'
+      : sw
+      ? 'Weka PIN ya Mmiliki / Meneja'
+      : 'Owner / Manager PIN Required');
+
+  const resolvedDesc =
+    actionDescription ||
+    (expectedPin
+      ? sw
+        ? 'Ingiza namba yako ya siri ya tarakimu 4 (au PIN Kuu ya Mmiliki) ili kufungua zamu yako ya POS.'
+        : 'Enter your 4-digit Cashier PIN (or Master Owner PIN) to activate your POS shift.'
+      : sw
+      ? 'Ingiza namba ya siri ya tarakimu 4 ya Mmiliki au Meneja ili kuruhusu hatua hii.'
+      : 'Enter the 4-digit Owner/Manager Security PIN to authorize this protected action.');
+
   const verifyEnteredPin = (candidate: string) => {
-    const expected = getStoredOwnerPin();
-    if (candidate === expected) {
-      db.logAudit('LOGIN', 'SecurityPIN', `Authorized protected action: ${actionTitle}`, userEmail);
+    const ownerPin = getStoredOwnerPin();
+    const isMatch = expectedPin
+      ? candidate === expectedPin || candidate === ownerPin
+      : candidate === ownerPin;
+
+    if (isMatch) {
+      db.logAudit('LOGIN', 'SecurityPIN', `Authorized protected action: ${resolvedTitle}`, userEmail);
       onSuccess();
       onClose();
     } else {
-      setErrorMsg('Incorrect Owner PIN. Default PIN is 1234 unless changed by the Owner.');
+      setErrorMsg(
+        expectedPin
+          ? sw
+            ? 'PIN si sahihi. Ingiza PIN ya tarakimu 4 ya cashier au PIN kuu ya mmiliki.'
+            : 'Incorrect Cashier PIN. Enter your 4-digit Cashier PIN or Owner PIN.'
+          : sw
+          ? 'PIN ya Mmiliki si sahihi. PIN ya mwanzo ni 1234 kama bado hujabadilisha.'
+          : 'Incorrect Owner PIN. Default PIN is 1234 unless changed by the Owner.'
+      );
       setPinInput('');
     }
   };
@@ -102,21 +140,29 @@ export default function OwnerPinModal({
 
     const expected = getStoredOwnerPin();
     if (currentPinForChange.trim() !== expected) {
-      setErrorMsg('Current Owner PIN is incorrect.');
+      setErrorMsg(sw ? 'PIN ya sasa ya Mmiliki si sahihi.' : 'Current Owner PIN is incorrect.');
       return;
     }
     if (!/^\d{4}$/.test(newPin.trim())) {
-      setErrorMsg('New PIN must be exactly 4 numeric digits (e.g. 2580).');
+      setErrorMsg(
+        sw
+          ? 'PIN mpya lazima iwe tarakimu 4 za namba pekee (mfano 2580).'
+          : 'New PIN must be exactly 4 numeric digits (e.g. 2580).'
+      );
       return;
     }
     if (newPin.trim() !== confirmNewPin.trim()) {
-      setErrorMsg('New PIN and confirmation do not match.');
+      setErrorMsg(sw ? 'PIN mpya hazifanani.' : 'New PIN and confirmation do not match.');
       return;
     }
 
     setStoredOwnerPin(newPin.trim());
     db.logAudit('UPDATE', 'SecurityPIN', 'Owner/Manager updated the 4-digit security PIN', userEmail);
-    setChangeSuccess('Owner 4-Digit Security PIN updated successfully!');
+    setChangeSuccess(
+      sw
+        ? 'PIN ya siri ya tarakimu 4 imesasishwa kikamilifu!'
+        : 'Owner 4-Digit Security PIN updated successfully!'
+    );
     setCurrentPinForChange('');
     setNewPin('');
     setConfirmNewPin('');
@@ -132,8 +178,10 @@ export default function OwnerPinModal({
               <Lock className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h3 className="font-bold text-xs uppercase tracking-wider text-white">{actionTitle}</h3>
-              <p className="text-[10px] text-slate-400 mt-0.5">Staff Access Control • DUKA OS Security</p>
+              <h3 className="font-bold text-xs uppercase tracking-wider text-white">{resolvedTitle}</h3>
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                {sw ? 'Ulinzi wa Akaunti • DUKA OS Security' : 'Staff Access Control • DUKA OS Security'}
+              </p>
             </div>
           </div>
           <button
@@ -146,7 +194,7 @@ export default function OwnerPinModal({
         </div>
 
         {/* Mode Switcher */}
-        {allowChangePin && (
+        {allowChangePin && !expectedPin && (
           <div className="grid grid-cols-2 bg-slate-100 p-1 m-4 mb-0 rounded-xl border border-slate-200 text-xs font-bold">
             <button
               type="button"
@@ -158,7 +206,7 @@ export default function OwnerPinModal({
                 mode === 'verify' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Enter PIN
+              {sw ? 'Ingiza PIN' : 'Enter PIN'}
             </button>
             <button
               type="button"
@@ -170,14 +218,14 @@ export default function OwnerPinModal({
                 mode === 'change' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Change Owner PIN
+              {sw ? 'Badili PIN ya Mmiliki' : 'Change Owner PIN'}
             </button>
           </div>
         )}
 
         {mode === 'verify' ? (
           <div className="p-5 space-y-4 text-center">
-            <p className="text-xs text-slate-600 leading-relaxed">{actionDescription}</p>
+            <p className="text-xs text-slate-600 leading-relaxed">{resolvedDesc}</p>
 
             {/* 4-Dot PIN Indicator */}
             <div className="flex items-center justify-center gap-3 py-2">
@@ -225,7 +273,7 @@ export default function OwnerPinModal({
                 }}
                 className="h-12 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[10px] font-bold uppercase text-slate-500 cursor-pointer"
               >
-                Clear
+                {sw ? 'Futa' : 'Clear'}
               </button>
               <button
                 type="button"
@@ -238,20 +286,25 @@ export default function OwnerPinModal({
                 type="button"
                 onClick={handleBackspace}
                 className="h-12 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 cursor-pointer"
-                title="Backspace"
+                title={sw ? 'Futa tarakimu' : 'Backspace'}
               >
                 <Delete className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="text-[10px] text-slate-400 font-mono pt-1">
-              Default Owner PIN: <strong>1234</strong> (Changeable in tab above)
-            </div>
+            {!expectedPin && (
+              <div className="text-[10px] text-slate-400 font-mono pt-1">
+                {sw ? 'PIN ya mwanzo ya Mmiliki:' : 'Default Owner PIN:'} <strong>1234</strong>{' '}
+                {sw ? '(Inaweza kubadilishwa juu)' : '(Changeable in tab above)'}
+              </div>
+            )}
           </div>
         ) : (
           <form onSubmit={handleChangePinSubmit} className="p-5 space-y-3 text-xs">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Current 4-Digit PIN</label>
+              <label className="block font-bold text-slate-700 mb-1">
+                {sw ? 'PIN ya Sasa (Tarakimu 4)' : 'Current 4-Digit PIN'}
+              </label>
               <input
                 type="password"
                 maxLength={4}
@@ -264,7 +317,9 @@ export default function OwnerPinModal({
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">New 4-Digit PIN</label>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {sw ? 'PIN Mpya' : 'New 4-Digit PIN'}
+                </label>
                 <input
                   type="password"
                   maxLength={4}
@@ -276,7 +331,9 @@ export default function OwnerPinModal({
                 />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Confirm New PIN</label>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {sw ? 'Rudia PIN Mpya' : 'Confirm New PIN'}
+                </label>
                 <input
                   type="password"
                   maxLength={4}
@@ -308,7 +365,7 @@ export default function OwnerPinModal({
               className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5"
             >
               <KeyRound className="h-3.5 w-3.5" />
-              <span>Save New Owner PIN</span>
+              <span>{sw ? 'Hifadhi PIN Mpya ya Mmiliki' : 'Save New Owner PIN'}</span>
             </button>
           </form>
         )}

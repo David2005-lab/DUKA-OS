@@ -39,6 +39,8 @@ import {
   LicenseInfo,
   TIER_CONFIGS,
   getActiveLicense,
+  getEffectiveMaxProducts,
+  getEffectiveMaxBranches,
   openSubscriptionUpgrade
 } from '../utils/licenseManager';
 import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
@@ -178,7 +180,9 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
   }, [activeSubTab]);
 
   const currentTierConfig = TIER_CONFIGS[activeLicense.tier];
-  const isAtProductLimit = products.length >= currentTierConfig.maxProducts;
+  const effectiveMaxProducts = getEffectiveMaxProducts(activeLicense);
+  const effectiveMaxBranches = getEffectiveMaxBranches(activeLicense);
+  const isAtProductLimit = products.length >= effectiveMaxProducts;
 
   // Standardized SKU generator from product name
   const generateSkuFromName = (name: string): string => {
@@ -324,10 +328,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
       };
       db.updateProduct(updated, userEmail);
     } else {
-      if (products.length >= currentTierConfig.maxProducts) {
+      if (products.length >= effectiveMaxProducts) {
         openSubscriptionUpgrade(
-          `Product Catalog Capacity (${currentTierConfig.maxProducts.toLocaleString()} SKUs Max on ${activeLicense.tier})`,
-          activeLicense.tier === 'Starter' ? 'Professional' : 'Enterprise'
+          `Product Catalog Capacity (${effectiveMaxProducts.toLocaleString()} SKUs Max on ${activeLicense.isTrial ? '7-Day Free Trial' : activeLicense.tier})`,
+          activeLicense.isTrial ? 'Starter' : activeLicense.tier === 'Starter' ? 'Professional' : 'Enterprise'
         );
         return;
       }
@@ -619,10 +623,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 type="button"
                 onClick={() =>
                   openSubscriptionUpgrade(
-                    `${activeLicense.tier} Package Quota (${products.length} / ${
-                      currentTierConfig.maxProducts >= 999999 ? 'Unlimited' : currentTierConfig.maxProducts.toLocaleString()
+                    `${activeLicense.isTrial ? '7-Day Free Trial' : activeLicense.tier} Package Quota (${products.length} / ${
+                      effectiveMaxProducts >= 999999 ? 'Unlimited' : effectiveMaxProducts.toLocaleString()
                     } SKUs)`,
-                    activeLicense.tier === 'Starter' ? 'Professional' : 'Enterprise'
+                    activeLicense.isTrial ? 'Starter' : activeLicense.tier === 'Starter' ? 'Professional' : 'Enterprise'
                   )
                 }
                 className={`px-2 py-0.5 rounded-md border text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${currentTierConfig.badgeColor}`}
@@ -630,9 +634,9 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
               >
                 <KeyRound className="h-3 w-3" />
                 <span>
-                  {activeLicense.tier}: {products.length} /{' '}
-                  {currentTierConfig.maxProducts >= 999999 ? '∞' : currentTierConfig.maxProducts.toLocaleString()} SKUs •{' '}
-                  {currentTierConfig.maxBranches >= 999 ? 'Unlimited Branches' : `${currentTierConfig.maxBranches} Branch(es)`}
+                  {activeLicense.isTrial ? 'Trial' : activeLicense.tier}: {products.length} /{' '}
+                  {effectiveMaxProducts >= 999999 ? '∞' : effectiveMaxProducts.toLocaleString()} SKUs •{' '}
+                  {effectiveMaxBranches >= 999 ? 'Unlimited Branches' : `${effectiveMaxBranches} Branch(es)`}
                 </span>
               </button>
             </div>
@@ -928,8 +932,8 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                   onClick={() => {
                     if (isAtProductLimit) {
                       openSubscriptionUpgrade(
-                        `Product Catalog Capacity (${currentTierConfig.maxProducts.toLocaleString()} SKUs Max on ${activeLicense.tier})`,
-                        activeLicense.tier === 'Starter' ? 'Professional' : 'Enterprise'
+                        `Product Catalog Capacity (${effectiveMaxProducts.toLocaleString()} SKUs Max on ${activeLicense.isTrial ? '7-Day Free Trial' : activeLicense.tier})`,
+                        activeLicense.isTrial ? 'Starter' : activeLicense.tier === 'Starter' ? 'Professional' : 'Enterprise'
                       );
                       return;
                     }

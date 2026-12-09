@@ -28,6 +28,7 @@ interface CRMProps {
 
 export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
   const t = translations[language];
+  const isSw = language === 'SW';
 
   // States
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -75,7 +76,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
   const handleSubmitCustomer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName || !phone) {
-      setStatusNotice('Full Name and Phone Number are required.');
+      setStatusNotice(isSw ? 'Jina Kamili na Namba ya Simu vinahitajika.' : 'Full Name and Phone Number are required.');
       return;
     }
 
@@ -114,7 +115,11 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
     setShowAddForm(false);
     
     loadCRMData();
-    setStatusNotice(`Customer "${newCust.fullName}" registered with 100 loyalty points.`);
+    setStatusNotice(
+      isSw
+        ? `Mteja "${newCust.fullName}" amesajiliwa na pointi 100 za uaminifu.`
+        : `Customer "${newCust.fullName}" registered with 100 loyalty points.`
+    );
     setTimeout(() => setStatusNotice(null), 4000);
   };
 
@@ -170,21 +175,35 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
     const invNumbers =
       metrics.unpaidInvoices.length > 0
         ? metrics.unpaidInvoices.map((i) => i.invoiceNumber).join(', ')
-        : 'Store Credit Account';
+        : isSw ? 'Akaunti ya Mkopo wa Duka' : 'Store Credit Account';
 
-    const message = [
-      `Hello *${cust.fullName}*,`,
-      `This is a friendly payment reminder from *${shopName}*.`,
-      ``,
-      `*Outstanding Balance:* TZS ${metrics.outstandingDebt.toLocaleString()}`,
-      `*Reference:* ${invNumbers}`,
-      `*Contact / Payment Phone:* ${profile?.whatsapp || profile?.phone || '+255 620 617 098'}`,
-      profile?.tinNumber ? `*Company TIN:* ${profile.tinNumber}` : '',
-      ``,
-      `Please let us know once payment is completed. Thank you for your business!`
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const message = isSw
+      ? [
+          `Habari *${cust.fullName}*,`,
+          `Huu ni ukumbusho wa kirafiki wa malipo kutoka *${shopName}*.`,
+          ``,
+          `*Deni Lililobaki:* TZS ${metrics.outstandingDebt.toLocaleString()}`,
+          `*Kumbukumbu:* ${invNumbers}`,
+          `*Namba ya Mawasiliano / Malipo:* ${profile?.whatsapp || profile?.phone || '+255 620 617 098'}`,
+          profile?.tinNumber ? `*TIN ya Kampuni:* ${profile.tinNumber}` : '',
+          ``,
+          `Tafadhali tujulishe ukikamilisha malipo. Asante kwa kuendelea kuwa mteja wetu!`
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : [
+          `Hello *${cust.fullName}*,`,
+          `This is a friendly payment reminder from *${shopName}*.`,
+          ``,
+          `*Outstanding Balance:* TZS ${metrics.outstandingDebt.toLocaleString()}`,
+          `*Reference:* ${invNumbers}`,
+          `*Contact / Payment Phone:* ${profile?.whatsapp || profile?.phone || '+255 620 617 098'}`,
+          profile?.tinNumber ? `*Company TIN:* ${profile.tinNumber}` : '',
+          ``,
+          `Please let us know once payment is completed. Thank you for your business!`
+        ]
+          .filter(Boolean)
+          .join('\n');
 
     return `https://api.whatsapp.com/send?phone=${formatWhatsAppPhone(cust.phone)}&text=${encodeURIComponent(message)}`;
   };
@@ -218,7 +237,9 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
 
     loadCRMData();
     setStatusNotice(
-      `Settled TZS ${metrics.outstandingDebt.toLocaleString()} outstanding balance for ${cust.fullName}.`
+      isSw
+        ? `Deni la TZS ${metrics.outstandingDebt.toLocaleString()} limekamilishwa kwa ${cust.fullName}.`
+        : `Settled TZS ${metrics.outstandingDebt.toLocaleString()} outstanding balance for ${cust.fullName}.`
     );
     setTimeout(() => setStatusNotice(null), 4000);
   };
@@ -233,7 +254,9 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
     setCreditInputAmount('');
     loadCRMData();
     setStatusNotice(
-      `Added TZS ${addAmt.toLocaleString()} store credit debt to ${cust.fullName}'s ledger.`
+      isSw
+        ? `Mkopo wa TZS ${addAmt.toLocaleString()} umeongezwa kwenye daftari la ${cust.fullName}.`
+        : `Added TZS ${addAmt.toLocaleString()} store credit debt to ${cust.fullName}'s ledger.`
     );
     setTimeout(() => setStatusNotice(null), 4000);
   };
@@ -255,8 +278,14 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
             <Users className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">Customers, Credit Ledger & WhatsApp Debt Reminders</h2>
-            <p className="text-xs text-slate-500 mt-0.5">Manage corporate buyer accounts, outstanding debt balances, 1-click WhatsApp payment reminders, and loyalty points.</p>
+            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">
+              {isSw ? 'Wateja, Daftari la Mikopo & Vikumbusho vya WhatsApp' : 'Customers, Credit Ledger & WhatsApp Debt Reminders'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isSw
+                ? 'Simamia akaunti za wateja, madeni yanayodaiwa, vikumbusho vya WhatsApp kwa kubofya mara 1, na pointi za uaminifu.'
+                : 'Manage corporate buyer accounts, outstanding debt balances, 1-click WhatsApp payment reminders, and loyalty points.'}
+            </p>
           </div>
         </div>
 
@@ -264,7 +293,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           <div className="relative w-full sm:w-56">
             <input
               type="text"
-              placeholder="Search customers..."
+              placeholder={isSw ? 'Tafuta mteja...' : 'Search customers...'}
               className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 pr-7"
               value={crmSearch}
               onChange={(e) => setCrmSearch(e.target.value)}
@@ -284,7 +313,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
             className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-xs shrink-0 transition-colors cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            <span>Add Customer</span>
+            <span>{isSw ? 'Sajili Mteja' : 'Add Customer'}</span>
           </button>
         </div>
       </div>
@@ -293,11 +322,15 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Total Customer Debt</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+              {isSw ? 'Jumla ya Madeni ya Wateja' : 'Total Customer Debt'}
+            </span>
             <p className="text-lg font-black text-rose-600 font-mono mt-0.5">
               TZS {totalReceivables.toLocaleString()}
             </p>
-            <span className="text-[11px] text-slate-500">{totalDebtorsCount} customer(s) with unpaid balance</span>
+            <span className="text-[11px] text-slate-500">
+              {isSw ? `Wateja ${totalDebtorsCount} wenye deni` : `${totalDebtorsCount} customer(s) with unpaid balance`}
+            </span>
           </div>
           <div className="h-10 w-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
             <AlertCircle className="h-5 w-5" />
@@ -306,11 +339,15 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Lifetime Paid Revenue</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+              {isSw ? 'Mapato Yaliyokusanywa' : 'Lifetime Paid Revenue'}
+            </span>
             <p className="text-lg font-black text-emerald-700 font-mono mt-0.5">
               TZS {totalLifetimeCollected.toLocaleString()}
             </p>
-            <span className="text-[11px] text-slate-500">Settled customer invoices</span>
+            <span className="text-[11px] text-slate-500">
+              {isSw ? 'Ankara za wateja zilizolipwa' : 'Settled customer invoices'}
+            </span>
           </div>
           <div className="h-10 w-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
             <Wallet className="h-5 w-5" />
@@ -319,9 +356,13 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
 
         <div className="md:col-span-2 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Credit & Debt Ledger Filter</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+              {isSw ? 'Kichujio cha Madeni & Mikopo' : 'Credit & Debt Ledger Filter'}
+            </span>
             <p className="text-xs text-slate-600 mt-0.5">
-              Filter debtors to send 1-click WhatsApp reminders or record debt payments.
+              {isSw
+                ? 'Chuja wadaiwa kutuma vikumbusho vya WhatsApp au kurekodi malipo ya madeni.'
+                : 'Filter debtors to send 1-click WhatsApp reminders or record debt payments.'}
             </p>
           </div>
           <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg border border-slate-200">
@@ -334,7 +375,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              All Customers ({customers.length})
+              {isSw ? `Wateja Wote (${customers.length})` : `All Customers (${customers.length})`}
             </button>
             <button
               type="button"
@@ -345,7 +386,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                   : 'text-rose-700 hover:bg-rose-50'
               }`}
             >
-              With Debt ({totalDebtorsCount})
+              {isSw ? `Wenye Madeni (${totalDebtorsCount})` : `With Debt (${totalDebtorsCount})`}
             </button>
           </div>
         </div>
@@ -370,34 +411,36 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
       {showAddForm && (
         <form onSubmit={handleSubmitCustomer} className="bg-white dark:bg-slate-950 p-6 rounded-xl border shadow-lg grid grid-cols-1 md:grid-cols-3 gap-4 text-xs animate-fade-in">
           <div className="md:col-span-3 border-b pb-1.5 mb-2">
-            <span className="font-extrabold text-xs uppercase text-slate-800">Add Account Client Sheet</span>
+            <span className="font-extrabold text-xs uppercase text-slate-800">
+              {isSw ? 'Fomu ya Kusajili Mteja Mpya' : 'Add Account Client Sheet'}
+            </span>
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">Customer Full Name *</label>
+            <label className="font-bold text-slate-650">{isSw ? 'Jina Kamili la Mteja *' : 'Customer Full Name *'}</label>
             <input
               type="text"
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               className="w-full bg-slate-50 border p-2 mt-1 rounded-lg"
-              placeholder="e.g. Frederick David"
+              placeholder={isSw ? 'mf. Juma Hassan' : 'e.g. Frederick David'}
             />
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">Company Name</label>
+            <label className="font-bold text-slate-650">{isSw ? 'Jina la Kampuni / Biashara' : 'Company Name'}</label>
             <input
               type="text"
               value={compName}
               onChange={(e) => setCompName(e.target.value)}
               className="w-full bg-slate-50 border p-2 mt-1 rounded-lg"
-              placeholder="e.g. Tanzania Highway Contractors"
+              placeholder={isSw ? 'mf. Kariakoo Traders Ltd' : 'e.g. Tanzania Highway Contractors'}
             />
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">Customer TIN Number</label>
+            <label className="font-bold text-slate-650">{isSw ? 'Namba ya TIN ya Mteja' : 'Customer TIN Number'}</label>
             <input
               type="text"
               value={tin}
@@ -407,7 +450,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">Customer VAT Number</label>
+            <label className="font-bold text-slate-650">{isSw ? 'Namba ya VAT ya Mteja' : 'Customer VAT Number'}</label>
             <input
               type="text"
               value={vat}
@@ -417,7 +460,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">Opening Debt / Credit Balance (TZS)</label>
+            <label className="font-bold text-slate-650">{isSw ? 'Deni la Awali / Mkopo (TZS)' : 'Opening Debt / Credit Balance (TZS)'}</label>
             <input
               type="number"
               min="0"
@@ -429,7 +472,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">Address</label>
+            <label className="font-bold text-slate-650">{isSw ? 'Anwani / Mtaa' : 'Address'}</label>
             <input
               type="text"
               value={address}
@@ -439,7 +482,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">Region / Province</label>
+            <label className="font-bold text-slate-650">{isSw ? 'Mkoa / Wilaya' : 'Region / Province'}</label>
             <input
               type="text"
               value={region}
@@ -449,7 +492,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">Phone Number (WhatsApp) *</label>
+            <label className="font-bold text-slate-650">{isSw ? 'Namba ya Simu (WhatsApp) *' : 'Phone Number (WhatsApp) *'}</label>
             <input
               type="text"
               required
@@ -461,7 +504,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-650">Email Address</label>
+            <label className="font-bold text-slate-650">{isSw ? 'Barua Pepe (Email)' : 'Email Address'}</label>
             <input
               type="email"
               value={email}
@@ -471,12 +514,12 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
 
           <div className="md:col-span-3">
-            <label className="font-bold text-slate-650">Sales Notes / Credit Guidelines</label>
+            <label className="font-bold text-slate-650">{isSw ? 'Maelezo ya Mauzo / Makubaliano ya Mkopo' : 'Sales Notes / Credit Guidelines'}</label>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full bg-slate-50 border p-2 mt-1 rounded-lg h-16"
-              placeholder="Credit status, special corporate agreements..."
+              placeholder={isSw ? 'Hali ya mkopo, makubaliano maalum ya mteja...' : 'Credit status, special corporate agreements...'}
             />
           </div>
 
@@ -485,7 +528,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
               type="submit"
               className="bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-lg leading-none shadow cursor-pointer"
             >
-              Verify & Register Client Profile
+              {isSw ? 'Thibitisha & Sajili Mteja' : 'Verify & Register Client Profile'}
             </button>
           </div>
         </form>
@@ -527,13 +570,13 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                       </div>
                       <div>
                         <h3 className="font-bold text-slate-900 dark:text-white text-xs leading-none">{c.fullName}</h3>
-                        <span className="text-[10px] text-slate-400 font-medium block mt-1 line-clamp-1">{c.companyName || 'Individual Contact'}</span>
+                        <span className="text-[10px] text-slate-400 font-medium block mt-1 line-clamp-1">{c.companyName || (isSw ? 'Mteja Binafsi' : 'Individual Contact')}</span>
                       </div>
                     </div>
 
                     <span className="bg-emerald-100 text-emerald-900 text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-0.5 leading-none shadow-sm">
                       <Award className="h-3 w-3" />
-                      <span>{c.loyaltyPoints} pts</span>
+                      <span>{c.loyaltyPoints} {isSw ? 'pointi' : 'pts'}</span>
                     </span>
                   </div>
 
@@ -553,16 +596,18 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                   }`}>
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold uppercase tracking-wider">
-                        {hasDebt ? 'Outstanding Debt Balance' : 'Credit Status'}
+                        {hasDebt
+                          ? (isSw ? 'Deni Lililobaki' : 'Outstanding Debt Balance')
+                          : (isSw ? 'Hali ya Mkopo' : 'Credit Status')}
                       </span>
                       <span className={`font-mono font-black text-xs ${hasDebt ? 'text-rose-700' : 'text-emerald-700'}`}>
-                        {hasDebt ? `TZS ${metrics.outstandingDebt.toLocaleString()}` : 'CLEAR (0 TZS)'}
+                        {hasDebt ? `TZS ${metrics.outstandingDebt.toLocaleString()}` : (isSw ? 'SAFI (TZS 0)' : 'CLEAR (0 TZS)')}
                       </span>
                     </div>
 
                     {metrics.unpaidInvoices.length > 0 && (
                       <div className="mt-1.5 text-[10px] text-rose-800 font-mono">
-                        Unpaid Invoices ({metrics.unpaidInvoices.length}):{' '}
+                        {isSw ? `Ankara Zisizolipwa (${metrics.unpaidInvoices.length}):` : `Unpaid Invoices (${metrics.unpaidInvoices.length}):`}{' '}
                         {metrics.unpaidInvoices.map((i) => i.invoiceNumber).join(', ')}
                       </div>
                     )}
@@ -575,19 +620,19 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors shadow-2xs"
-                            title="Send 1-Click WhatsApp Debt Payment Reminder"
+                            title={isSw ? 'Tuma Kikumbusho cha Deni WhatsApp' : 'Send 1-Click WhatsApp Debt Payment Reminder'}
                           >
                             <MessageCircle className="h-3 w-3" />
-                            <span>WhatsApp Reminder</span>
+                            <span>{isSw ? 'Kikumbusho WhatsApp' : 'WhatsApp Reminder'}</span>
                           </a>
                           <button
                             type="button"
                             onClick={() => handleSettleCustomerDebt(c)}
                             className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold transition-colors cursor-pointer"
-                            title="Mark customer debt and unpaid invoices as Paid"
+                            title={isSw ? 'Weka deni kuwa limelipwa' : 'Mark customer debt and unpaid invoices as Paid'}
                           >
                             <CheckCircle2 className="h-3 w-3 text-emerald-400" />
-                            <span>Settle Debt</span>
+                            <span>{isSw ? 'Lipa Deni' : 'Settle Debt'}</span>
                           </button>
                         </>
                       )}
@@ -601,7 +646,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                         className="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-[10px] font-semibold transition-colors cursor-pointer"
                       >
                         <Coins className="h-3 w-3 text-amber-600" />
-                        <span>+ Record Credit</span>
+                        <span>{isSw ? '+ Rekodi Mkopo' : '+ Record Credit'}</span>
                       </button>
                     </div>
 
@@ -610,7 +655,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                         <input
                           type="number"
                           min="1"
-                          placeholder="Amount in TZS..."
+                          placeholder={isSw ? 'Kiasi kwa TZS...' : 'Amount in TZS...'}
                           value={creditInputAmount}
                           onChange={(e) => setCreditInputAmount(e.target.value)}
                           className="flex-1 bg-white border border-slate-300 rounded px-2 py-1 text-[11px] font-mono text-slate-900"
@@ -620,7 +665,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                           onClick={() => handleAddCreditDebt(c)}
                           className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer"
                         >
-                          Save Debt
+                          {isSw ? 'Hifadhi Deni' : 'Save Debt'}
                         </button>
                       </div>
                     )}
@@ -628,7 +673,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
 
                   {c.notes && (
                     <div className="mt-3 bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded text-[11px] italic border text-slate-500">
-                      <strong>Notes:</strong> {c.notes}
+                      <strong>{isSw ? 'Maelezo:' : 'Notes:'}</strong> {c.notes}
                     </div>
                   )}
 
@@ -637,7 +682,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                  {/* Lifetime metrics logs and admin delete */}
                 <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-850 flex justify-between items-center text-[11px] font-mono">
                   <div>
-                    <span className="text-slate-400 block font-sans text-[10px] uppercase">Paid Spendings</span>
+                    <span className="text-slate-400 block font-sans text-[10px] uppercase">{isSw ? 'Malipo Aliyofanya' : 'Paid Spendings'}</span>
                     <strong className="text-slate-900 dark:text-white text-xs">TZS {metrics.totalSpent.toLocaleString()}</strong>
                   </div>
                   
@@ -648,14 +693,14 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                         setCustomers(db.getCustomers());
                       }}
                       className="p-1 hover:bg-rose-100 rounded text-slate-450 hover:text-rose-600 transition cursor-pointer"
-                      title={language === 'SW' ? 'Futa mteja huyu' : 'Delete this customer'}
+                      title={isSw ? 'Futa mteja huyu' : 'Delete this customer'}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
 
                     <div className="text-right">
-                      <span className="text-slate-400 block font-sans text-[10px] uppercase">Paid Invoices</span>
-                      <strong className="text-slate-900 dark:text-white text-xs">{metrics.totalContracts} invoices</strong>
+                      <span className="text-slate-400 block font-sans text-[10px] uppercase">{isSw ? 'Ankara Zilizolipwa' : 'Paid Invoices'}</span>
+                      <strong className="text-slate-900 dark:text-white text-xs">{metrics.totalContracts} {isSw ? 'ankara' : 'invoices'}</strong>
                     </div>
                   </div>
                 </div>

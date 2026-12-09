@@ -13,6 +13,11 @@ import {
   signInWithPopup,
   signOut,
   onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  updateProfile,
   User
 } from 'firebase/auth';
 import {
@@ -35,12 +40,15 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { db } from '../db';
+import { vaultPut } from './indexedDbVault';
 import {
   getActiveLicense,
   saveActiveLicense,
   maskActivationKey,
   sha256Hex,
   applyCloudLicenseStatus,
+  enforceCloudTrialAge,
+  getOrCreateDeviceInstallationId,
   LicenseInfo,
   LicenseTier,
   GeneratedLicenseRecord
@@ -124,12 +132,71 @@ void testConnection();
 
 // Local sync persistence keys (survive device power-off)
 const PENDING_SYNC_KEY = 'SmartERP_HasPendingCloudSync';
+const DIRTY_MODULES_KEY = 'SmartERP_DirtyCloudModules_v1';
 const LAST_SYNC_AT_KEY = 'SmartERP_LastCloudSyncAt';
 const LAST_SYNC_EMAIL_KEY = 'SmartERP_LastCloudSyncEmail';
 const LAST_RESTORED_UID_KEY = 'SmartERP_LastRestoredUid';
 
 export function hasPendingCloudSync(): boolean {
   return localStorage.getItem(PENDING_SYNC_KEY) === 'true';
+}
+
+export function getDirtyCloudModules(): BackupModuleId[] {
+  try {
+    const raw = localStorage.getItem(DIRTY_MODULES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(parsed.filter((id): id is BackupModuleId => ALL_BACKUP_MODULE_IDS.includes(id as BackupModuleId)))
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function markDirtyCloudModuleByStorageKey(storageKey?: string): void {
+  const existing = getDirtyCloudModules();
+  const nextSet = new Set<BackupModuleId>(existing);
+
+  if (!storageKey || storageKey === 'ALL' || storageKey === 'VAULT_RECOVERY') {
+    ALL_BACKUP_MODULE_IDS.forEach(id => nextSet.add(id));
+  } else {
+    const modId = LOCAL_STORAGE_KEY_TO_MODULE_MAP[storageKey];
+    if (modId) {
+      nextSet.add(modId);
+    } else if (existing.length === 0) {
+      // Unknown key update should still trigger pending status without forcing empty sync
+      ALL_BACKUP_MODULE_IDS.forEach(id => nextSet.add(id));
+    }
+  }
+
+  try {
+    localStorage.setItem(DIRTY_MODULES_KEY, JSON.stringify(Array.from(nextSet)));
+  } catch {
+    // Ignore quota issues for tiny flag list
+  }
+  markPendingCloudSync();
+}
+
+export function clearDirtyCloudModules(syncedIds?: BackupModuleId[]): void {
+  if (!syncedIds || syncedIds.length === 0) {
+    localStorage.removeItem(DIRTY_MODULES_KEY);
+    clearPendingCloudSync();
+    return;
+  }
+  const syncedSet = new Set(syncedIds);
+  const remaining = getDirtyCloudModules().filter(id => !syncedSet.has(id));
+  if (remaining.length === 0) {
+    localStorage.removeItem(DIRTY_MODULES_KEY);
+    clearPendingCloudSync();
+  } else {
+    try {
+      localStorage.setItem(DIRTY_MODULES_KEY, JSON.stringify(remaining));
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function markPendingCloudSync(): void {
@@ -191,15 +258,151 @@ export function subscribeToCloudAuth(callback: (user: User | null) => void): () 
   return onAuthStateChanged(firebaseAuth, callback);
 }
 
-export async function signInWithGoogleEmail(): Promise<User> {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  const result = await signInWithPopup(firebaseAuth, provider);
-  const credential = GoogleAuthProvider.credentialFromResult(result);
-  if (credential?.accessToken && cachedGmailAccessToken) {
-    cachedGmailAccessToken = credential.accessToken;
+export function formatFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const message = err instanceof Error ? err.message : String(err || '');
+
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return 'Email & Password sign-in is not enabled yet in Firebase Console (Authentication -> Sign-in method -> Email/Password).';
+    case 'auth/email-already-in-use':
+      return 'This email already has an account. Switch to Sign In or Reset Password.';
+    case 'auth/weak-password':
+      return 'Password is too weak. Please enter at least 6 characters.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Incorrect email or password. Try again or use Reset Password.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a few minutes and try again.';
+    case 'auth/network-request-failed':
+      return 'No internet connection. Connect online to sign in or verify your account.';
+    case 'auth/popup-blocked':
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in popup was closed or blocked. Use Email & Password above instead.';
+    default:
+      return message || 'Authentication failed. Please try again.';
   }
-  return result.user;
+}
+
+export async function registerWithEmailPassword(
+  email: string,
+  password: string,
+  displayName?: string
+): Promise<{ user: User; verificationSent: boolean }> {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid email address.');
+  }
+  if (!password || password.length < 6) {
+    throw new Error('Password must be at least 6 characters.');
+  }
+
+  try {
+    const cred = await createUserWithEmailAndPassword(firebaseAuth, cleanEmail, password);
+    const cleanName = (displayName || '').trim().slice(0, 80);
+    if (cleanName) {
+      try {
+        await updateProfile(cred.user, { displayName: cleanName });
+      } catch {
+        // Non-fatal profile name failure
+      }
+    }
+
+    let verificationSent = false;
+    try {
+      const actionUrl = typeof window !== 'undefined' ? window.location.origin : undefined;
+      await sendEmailVerification(cred.user, actionUrl ? { url: actionUrl } : undefined);
+      verificationSent = true;
+    } catch {
+      verificationSent = false;
+    }
+
+    return { user: cred.user, verificationSent };
+  } catch (err) {
+    throw new Error(formatFirebaseAuthError(err));
+  }
+}
+
+export async function signInWithEmailPassword(email: string, password: string): Promise<User> {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid email address.');
+  }
+  if (!password) {
+    throw new Error('Please enter your password.');
+  }
+
+  try {
+    const cred = await signInWithEmailAndPassword(firebaseAuth, cleanEmail, password);
+    return cred.user;
+  } catch (err) {
+    throw new Error(formatFirebaseAuthError(err));
+  }
+}
+
+export async function sendCloudVerificationEmail(targetUser?: User | null): Promise<void> {
+  const user = targetUser || firebaseAuth.currentUser;
+  if (!user) {
+    throw new Error('Please sign in first.');
+  }
+  try {
+    const actionUrl = typeof window !== 'undefined' ? window.location.origin : undefined;
+    await sendEmailVerification(user, actionUrl ? { url: actionUrl } : undefined);
+  } catch (err) {
+    throw new Error(formatFirebaseAuthError(err));
+  }
+}
+
+export async function reloadCloudUserVerification(): Promise<{
+  user: User | null;
+  emailVerified: boolean;
+}> {
+  const user = firebaseAuth.currentUser;
+  if (!user) {
+    return { user: null, emailVerified: false };
+  }
+  await user.reload();
+  await user.getIdToken(true);
+  const refreshed = firebaseAuth.currentUser;
+  const emailVerified = Boolean(refreshed?.emailVerified);
+  if (emailVerified && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('cloud-auth-verified'));
+  }
+  return { user: refreshed, emailVerified };
+}
+
+export async function sendCloudPasswordReset(email: string): Promise<void> {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid email address.');
+  }
+  try {
+    const actionUrl = typeof window !== 'undefined' ? window.location.origin : undefined;
+    await sendPasswordResetEmail(firebaseAuth, cleanEmail, actionUrl ? { url: actionUrl } : undefined);
+  } catch (err) {
+    throw new Error(formatFirebaseAuthError(err));
+  }
+}
+
+export async function signInWithGoogleEmail(): Promise<User> {
+  try {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const result = await signInWithPopup(firebaseAuth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (credential?.accessToken && cachedGmailAccessToken) {
+      cachedGmailAccessToken = credential.accessToken;
+    }
+    return result.user;
+  } catch (err) {
+    throw new Error(formatFirebaseAuthError(err));
+  }
 }
 
 export async function connectGmailWithGoogle(): Promise<{ user: User; accessToken: string }> {
@@ -259,11 +462,48 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
   return String(value);
 }
 
-function sanitizeArrayItems(arr: unknown[], maxCount = 500): Record<string, unknown>[] {
+function sanitizeAllArrayItems(arr: unknown[], maxCount = 50000): Record<string, unknown>[] {
   return arr
-    .slice(0, maxCount)
+    .slice(-maxCount)
     .filter(item => item !== null && typeof item === 'object' && !Array.isArray(item))
     .map(item => sanitizeValue(item, 0) as Record<string, unknown>);
+}
+
+function sanitizeArrayItems(arr: unknown[], maxCount = 500): Record<string, unknown>[] {
+  return arr
+    .slice(-maxCount)
+    .filter(item => item !== null && typeof item === 'object' && !Array.isArray(item))
+    .map(item => sanitizeValue(item, 0) as Record<string, unknown>);
+}
+
+function splitIntoSafeFirestoreChunks(
+  items: Record<string, unknown>[],
+  maxItemsPerChunk = 250,
+  maxBytesPerChunk = 420_000
+): Record<string, unknown>[][] {
+  if (items.length === 0) return [[]];
+  const chunks: Record<string, unknown>[][] = [];
+  let current: Record<string, unknown>[] = [];
+  let currentBytes = 0;
+
+  for (const item of items) {
+    const itemBytes = JSON.stringify(item).length + 32;
+    if (
+      current.length > 0 &&
+      (current.length >= maxItemsPerChunk || currentBytes + itemBytes > maxBytesPerChunk)
+    ) {
+      chunks.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(item);
+    currentBytes += itemBytes;
+    if (chunks.length >= 499) break;
+  }
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+  return chunks.length > 0 ? chunks : [[]];
 }
 
 function sanitizeConfigMap(obj: unknown): Record<string, unknown> {
@@ -321,6 +561,12 @@ const MODULE_LOCAL_STORAGE_KEY_MAP: Record<BackupModuleId, string> = {
   license: 'SmartERP_ActiveLicense_v1'
 };
 
+const ALL_BACKUP_MODULE_IDS = Object.keys(MODULE_LOCAL_STORAGE_KEY_MAP) as BackupModuleId[];
+
+const LOCAL_STORAGE_KEY_TO_MODULE_MAP: Record<string, BackupModuleId> = Object.fromEntries(
+  Object.entries(MODULE_LOCAL_STORAGE_KEY_MAP).map(([modId, storageKey]) => [storageKey, modId as BackupModuleId])
+);
+
 export interface CloudUserAccountSummary {
   uid: string;
   email: string;
@@ -376,12 +622,18 @@ export function hasLocalWorkspaceData(): boolean {
  * Inspects whether a cloud backup already exists for the signed-in email without overwriting local state.
  */
 export async function inspectCloudBackup(user: User): Promise<CloudUserAccountSummary | null> {
+  if (!user || !user.uid || !user.emailVerified) {
+    return null;
+  }
   const path = `userAccounts/${user.uid}`;
   try {
     const snap = await getDoc(doc(firestoreDb, 'userAccounts', user.uid));
     if (!snap.exists()) return null;
-    const data = snap.data() as CloudUserAccountSummary;
-    return data;
+    const rawData = snap.data() as CloudUserAccountSummary & { createdAt?: { toMillis?: () => number } };
+    if (rawData.createdAt && typeof rawData.createdAt.toMillis === 'function') {
+      enforceCloudTrialAge(rawData.createdAt.toMillis());
+    }
+    return rawData;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
@@ -390,24 +642,23 @@ export async function inspectCloudBackup(user: User): Promise<CloudUserAccountSu
 /**
  * Syncs all Duka OS local workspace modules and account metadata to Firestore under userAccounts/{uid}.
  */
-export async function syncWorkspaceToCloud(user: User): Promise<CloudSyncResult> {
+export async function syncWorkspaceToCloud(
+  user: User,
+  options?: { onlyModules?: BackupModuleId[]; fullSync?: boolean }
+): Promise<CloudSyncResult> {
   if (!user || !user.uid || !user.email) {
-    throw new Error('Please sign in with your Google email before syncing to the cloud.');
+    throw new Error('Please sign in before syncing to the cloud.');
+  }
+  if (!user.emailVerified) {
+    throw new Error('Please verify your email link first (check Inbox or Spam), then click "I Verified — Continue".');
   }
 
   const profile = db.getProfile();
   const branches = db.getBranches();
-  const employees = db.getEmployees();
   const products = db.getProducts();
   const customers = db.getCustomers();
-  const suppliers = db.getSuppliers();
   const invoices = db.getInvoices();
-  const quotations = db.getQuotations();
   const transactions = db.getTransactions();
-  const purchases = db.getPurchases();
-  const transfers = db.getTransfers();
-  const notifications = db.getNotifications();
-  const audit = db.getAuditLog();
   const activeLicense = getActiveLicense();
 
   const syncedAtIso = new Date().toISOString();
@@ -441,7 +692,33 @@ export async function syncWorkspaceToCloud(user: User): Promise<CloudSyncResult>
     handleFirestoreError(error, OperationType.GET, accountPath);
   }
 
-  if (!existingAccountSnap.exists()) {
+  const isBrandNewCloudAccount = !existingAccountSnap.exists();
+
+  // Determine exact target modules to sync (cuts Firestore writes ~80-90% during normal POS/stock edits)
+  let targetModuleIds: BackupModuleId[];
+  if (isBrandNewCloudAccount || options?.fullSync) {
+    targetModuleIds = [...ALL_BACKUP_MODULE_IDS];
+  } else if (options?.onlyModules && options.onlyModules.length > 0) {
+    targetModuleIds = Array.from(new Set(options.onlyModules));
+  } else {
+    const dirtyMods = getDirtyCloudModules();
+    if (dirtyMods.length > 0) {
+      targetModuleIds = dirtyMods;
+    } else if (hasPendingCloudSync()) {
+      targetModuleIds = [...ALL_BACKUP_MODULE_IDS];
+    } else {
+      return {
+        syncedAt: localStorage.getItem(LAST_SYNC_AT_KEY) || syncedAtIso,
+        email: user.email,
+        modulesSynced: 0,
+        recordsCount: 0
+      };
+    }
+  }
+
+  const targetSet = new Set<BackupModuleId>(targetModuleIds);
+
+  if (isBrandNewCloudAccount) {
     try {
       await setDoc(accountDocRef, {
         uid: user.uid,
@@ -453,6 +730,10 @@ export async function syncWorkspaceToCloud(user: User): Promise<CloudSyncResult>
       handleFirestoreError(error, OperationType.CREATE, accountPath);
     }
   } else {
+    const existingRaw = existingAccountSnap.data() as { createdAt?: { toMillis?: () => number } };
+    if (existingRaw?.createdAt && typeof existingRaw.createdAt.toMillis === 'function') {
+      enforceCloudTrialAge(existingRaw.createdAt.toMillis());
+    }
     try {
       await updateDoc(accountDocRef, mutableFields);
     } catch (error) {
@@ -460,67 +741,166 @@ export async function syncWorkspaceToCloud(user: User): Promise<CloudSyncResult>
     }
   }
 
-  // Prepare the 14 module snapshots (bounded & sanitized)
-  const modulePayloads: {
+  const buildPayloadForModule = (id: BackupModuleId): {
     id: BackupModuleId;
     recordCount: number;
-    items: Record<string, unknown>[];
+    chunks: Record<string, unknown>[][];
     config: Record<string, unknown>;
-  }[] = [
-    { id: 'profile', recordCount: 1, items: [], config: sanitizeConfigMap(profile) },
-    { id: 'license', recordCount: 1, items: [], config: sanitizeConfigMap(activeLicense) },
-    { id: 'branches', recordCount: branches.length, items: sanitizeArrayItems(branches, 500), config: {} },
-    { id: 'employees', recordCount: employees.length, items: sanitizeArrayItems(employees, 500), config: {} },
-    { id: 'products', recordCount: products.length, items: sanitizeArrayItems(products, 500), config: {} },
-    { id: 'customers', recordCount: customers.length, items: sanitizeArrayItems(customers, 500), config: {} },
-    { id: 'suppliers', recordCount: suppliers.length, items: sanitizeArrayItems(suppliers, 500), config: {} },
-    { id: 'invoices', recordCount: invoices.length, items: sanitizeArrayItems(invoices, 500), config: {} },
-    { id: 'quotations', recordCount: quotations.length, items: sanitizeArrayItems(quotations, 500), config: {} },
-    { id: 'transactions', recordCount: transactions.length, items: sanitizeArrayItems(transactions, 500), config: {} },
-    { id: 'purchases', recordCount: purchases.length, items: sanitizeArrayItems(purchases, 500), config: {} },
-    { id: 'transfers', recordCount: transfers.length, items: sanitizeArrayItems(transfers, 500), config: {} },
-    { id: 'notifications', recordCount: notifications.length, items: sanitizeArrayItems(notifications, 100), config: {} },
-    { id: 'audit', recordCount: audit.length, items: sanitizeArrayItems(audit, 200), config: {} }
-  ];
+    supportsChunks: boolean;
+  } => {
+    switch (id) {
+      case 'profile':
+        return { id, recordCount: 1, chunks: [[]], config: sanitizeConfigMap(profile), supportsChunks: false };
+      case 'license':
+        return { id, recordCount: 1, chunks: [[]], config: sanitizeConfigMap(activeLicense), supportsChunks: false };
+      case 'branches':
+        return { id, recordCount: branches.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(branches)), config: {}, supportsChunks: true };
+      case 'employees': {
+        const list = db.getEmployees();
+        return { id, recordCount: list.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(list)), config: {}, supportsChunks: true };
+      }
+      case 'products':
+        return { id, recordCount: products.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(products)), config: {}, supportsChunks: true };
+      case 'customers':
+        return { id, recordCount: customers.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(customers)), config: {}, supportsChunks: true };
+      case 'suppliers': {
+        const list = db.getSuppliers();
+        return { id, recordCount: list.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(list)), config: {}, supportsChunks: true };
+      }
+      case 'invoices':
+        return { id, recordCount: invoices.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(invoices)), config: {}, supportsChunks: true };
+      case 'quotations': {
+        const list = db.getQuotations();
+        return { id, recordCount: list.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(list)), config: {}, supportsChunks: true };
+      }
+      case 'transactions':
+        return { id, recordCount: transactions.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(transactions)), config: {}, supportsChunks: true };
+      case 'purchases': {
+        const list = db.getPurchases();
+        return { id, recordCount: list.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(list)), config: {}, supportsChunks: true };
+      }
+      case 'transfers': {
+        const list = db.getTransfers();
+        return { id, recordCount: list.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(list)), config: {}, supportsChunks: true };
+      }
+      case 'notifications': {
+        const list = db.getNotifications();
+        return { id, recordCount: list.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(list, 200)), config: {}, supportsChunks: true };
+      }
+      case 'audit': {
+        const list = db.getAuditLog();
+        return { id, recordCount: list.length, chunks: splitIntoSafeFirestoreChunks(sanitizeAllArrayItems(list, 1000)), config: {}, supportsChunks: true };
+      }
+    }
+  };
 
-  // Query existing modules in 1 bounded read to choose create vs update cleanly
+  const modulePayloads = targetModuleIds.map(buildPayloadForModule);
+  const needsChunkCheck = modulePayloads.some(m => m.supportsChunks);
+
+  // Query existing module docs and overflow chunk docs to choose create vs update cleanly
   const modulesPath = `userAccounts/${user.uid}/backupModules`;
+  const chunksPath = `userAccounts/${user.uid}/backupChunks`;
   const existingModuleIds = new Set<string>();
+  const existingChunkIds = new Set<string>();
   try {
     const existingModsSnap = await getDocs(query(collection(firestoreDb, modulesPath), limit(25)));
     existingModsSnap.forEach(d => existingModuleIds.add(d.id));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, modulesPath);
   }
+  if (needsChunkCheck) {
+    try {
+      const existingChunksSnap = await getDocs(query(collection(firestoreDb, chunksPath), limit(500)));
+      existingChunksSnap.forEach(d => existingChunkIds.add(d.id));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, chunksPath);
+    }
+  }
 
-  const batch = writeBatch(firestoreDb);
+  type BatchOp = (b: ReturnType<typeof writeBatch>) => void;
+  const ops: BatchOp[] = [];
+  const activeChunkIds = new Set<string>();
   let totalRecords = 0;
 
   for (const mod of modulePayloads) {
     totalRecords += mod.recordCount;
+    const baseItems = mod.chunks[0] || [];
+    const totalChunks = mod.chunks.length;
     const modRef = doc(firestoreDb, modulesPath, mod.id);
+
     if (existingModuleIds.has(mod.id)) {
-      batch.update(modRef, {
-        recordCount: mod.recordCount,
-        items: mod.items,
-        config: mod.config,
-        updatedAt: serverTimestamp()
-      });
+      ops.push(b =>
+        b.update(modRef, {
+          recordCount: mod.recordCount,
+          items: baseItems,
+          config: mod.config,
+          updatedAt: serverTimestamp()
+        })
+      );
     } else {
-      batch.set(modRef, {
-        ownerId: user.uid,
-        moduleName: mod.id,
-        recordCount: mod.recordCount,
-        items: mod.items,
-        config: mod.config,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
+      ops.push(b =>
+        b.set(modRef, {
+          ownerId: user.uid,
+          moduleName: mod.id,
+          recordCount: mod.recordCount,
+          items: baseItems,
+          config: mod.config,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+    }
+
+    if (mod.supportsChunks && totalChunks > 1) {
+      for (let idx = 1; idx < totalChunks; idx++) {
+        const chunkId = `${mod.id}_c${idx}`;
+        activeChunkIds.add(chunkId);
+        const chunkRef = doc(firestoreDb, chunksPath, chunkId);
+        const chunkItems = mod.chunks[idx];
+        if (existingChunkIds.has(chunkId)) {
+          ops.push(b =>
+            b.update(chunkRef, {
+              chunkIndex: idx,
+              totalChunks,
+              items: chunkItems,
+              updatedAt: serverTimestamp()
+            })
+          );
+        } else {
+          ops.push(b =>
+            b.set(chunkRef, {
+              ownerId: user.uid,
+              chunkId,
+              moduleName: mod.id,
+              chunkIndex: idx,
+              totalChunks,
+              items: chunkItems,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            })
+          );
+        }
+      }
     }
   }
 
+  // Delete obsolete overflow chunks ONLY for modules included in this sync pass
+  existingChunkIds.forEach(oldChunkId => {
+    const modPrefix = oldChunkId.split('_c')[0] as BackupModuleId;
+    if (targetSet.has(modPrefix) && !activeChunkIds.has(oldChunkId)) {
+      const oldRef = doc(firestoreDb, chunksPath, oldChunkId);
+      ops.push(b => b.delete(oldRef));
+    }
+  });
+
+  // Commit in safe Firestore batch sizes (<500 ops)
+  const BATCH_LIMIT = 400;
   try {
-    await batch.commit();
+    for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
+      const b = writeBatch(firestoreDb);
+      ops.slice(i, i + BATCH_LIMIT).forEach(applyOp => applyOp(b));
+      await b.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, modulesPath);
   }
@@ -528,7 +908,11 @@ export async function syncWorkspaceToCloud(user: User): Promise<CloudSyncResult>
   localStorage.setItem(LAST_SYNC_AT_KEY, syncedAtIso);
   localStorage.setItem(LAST_SYNC_EMAIL_KEY, user.email);
   localStorage.setItem(LAST_RESTORED_UID_KEY, user.uid);
-  clearPendingCloudSync();
+  if (isBrandNewCloudAccount || options?.fullSync) {
+    clearDirtyCloudModules();
+  } else {
+    clearDirtyCloudModules(targetModuleIds);
+  }
 
   return {
     syncedAt: syncedAtIso,
@@ -556,7 +940,10 @@ export async function restoreWorkspaceFromCloud(user: User): Promise<{
   };
 }> {
   if (!user || !user.uid) {
-    throw new Error('Sign in with your Google email to recover cloud data.');
+    throw new Error('Sign in to recover cloud data.');
+  }
+  if (!user.emailVerified) {
+    throw new Error('Please verify your email link first before restoring from the cloud.');
   }
 
   const accountSummary = await inspectCloudBackup(user);
@@ -577,11 +964,29 @@ export async function restoreWorkspaceFromCloud(user: User): Promise<{
   }
 
   const modulesPath = `userAccounts/${user.uid}/backupModules`;
+  const chunksPath = `userAccounts/${user.uid}/backupChunks`;
   let modsSnap;
+  let chunksSnap;
   try {
     modsSnap = await getDocs(query(collection(firestoreDb, modulesPath), limit(25)));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, modulesPath);
+  }
+  try {
+    chunksSnap = await getDocs(query(collection(firestoreDb, chunksPath), limit(500)));
+  } catch {
+    chunksSnap = null;
+  }
+
+  const overflowByModule = new Map<BackupModuleId, { chunkIndex: number; items: unknown[] }[]>();
+  if (chunksSnap) {
+    chunksSnap.forEach(chunkDoc => {
+      const c = chunkDoc.data() as { moduleName?: BackupModuleId; chunkIndex?: number; items?: unknown[] };
+      if (!c.moduleName || typeof c.chunkIndex !== 'number' || !Array.isArray(c.items)) return;
+      const list = overflowByModule.get(c.moduleName) || [];
+      list.push({ chunkIndex: c.chunkIndex, items: c.items });
+      overflowByModule.set(c.moduleName, list);
+    });
   }
 
   const counts = {
@@ -603,17 +1008,32 @@ export async function restoreWorkspaceFromCloud(user: User): Promise<{
     if (!storageKey) return;
 
     if (modId === 'profile' && data.config && Object.keys(data.config).length > 0) {
-      localStorage.setItem(storageKey, JSON.stringify(data.config));
+      const json = JSON.stringify(data.config);
+      localStorage.setItem(storageKey, json);
+      void vaultPut(storageKey, json);
     } else if (modId === 'license' && data.config && (data.config as unknown as LicenseInfo).key) {
       saveActiveLicense(data.config as unknown as LicenseInfo);
     } else if (Array.isArray(data.items)) {
-      localStorage.setItem(storageKey, JSON.stringify(data.items));
-      if (modId === 'products') counts.products = data.items.length;
-      if (modId === 'invoices') counts.invoices = data.items.length;
-      if (modId === 'customers') counts.customers = data.items.length;
-      if (modId === 'transactions') counts.transactions = data.items.length;
-      if (modId === 'suppliers') counts.suppliers = data.items.length;
-      if (modId === 'branches') counts.branches = data.items.length;
+      const combinedItems = [...data.items];
+      const extraChunks = overflowByModule.get(modId);
+      if (extraChunks && extraChunks.length > 0) {
+        extraChunks
+          .sort((a, b) => a.chunkIndex - b.chunkIndex)
+          .forEach(ch => combinedItems.push(...ch.items));
+      }
+      const json = JSON.stringify(combinedItems);
+      try {
+        localStorage.setItem(storageKey, json);
+      } catch {
+        // Keep full set in IndexedDB vault even if localStorage is constrained
+      }
+      void vaultPut(storageKey, json);
+      if (modId === 'products') counts.products = combinedItems.length;
+      if (modId === 'invoices') counts.invoices = combinedItems.length;
+      if (modId === 'customers') counts.customers = combinedItems.length;
+      if (modId === 'transactions') counts.transactions = combinedItems.length;
+      if (modId === 'suppliers') counts.suppliers = combinedItems.length;
+      if (modId === 'branches') counts.branches = combinedItems.length;
     }
   });
 
@@ -922,14 +1342,144 @@ export async function updateIssuedLicenseInCloud(params: {
   return true;
 }
 
+export interface CloudLicenseBindingRecord {
+  keyHash: string;
+  boundOwnerUid: string;
+  boundDeviceId: string;
+  boundShopId: string;
+  boundShopLabel: string;
+  activatedAtClient: string;
+}
+
 /**
- * Checks Firestore licenseStatuses/{keyHash} for the terminal's active license.
- * If the administrator revoked or updated this license in the cloud, locks/updates locally immediately.
+ * Checks whether an activation key is already bound to another shop/device in Firestore,
+ * and binds it atomically to the signed-in owner/device on first use.
+ */
+export async function claimOrVerifyLicenseBindingOnline(
+  rawKey: string,
+  shopLabel: string
+): Promise<{
+  allowed: boolean;
+  reason?: string;
+  boundToAccount?: boolean;
+}> {
+  const cleanKey = (rawKey || '').trim().toUpperCase();
+  if (!cleanKey || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    return { allowed: true, boundToAccount: false };
+  }
+
+  const keyHash = sha256Hex(cleanKey);
+  if (!/^[a-fA-F0-9]{64}$/.test(keyHash)) {
+    return { allowed: true, boundToAccount: false };
+  }
+
+  const bindingPath = `licenseBindings/${keyHash}`;
+  const bindingRef = doc(firestoreDb, 'licenseBindings', keyHash);
+  const currentUser = firebaseAuth.currentUser;
+  const currentDeviceId = getOrCreateDeviceInstallationId();
+  const joinedShopId = getJoinedShopMeta()?.shopId || '';
+  const cleanLabel = (shopLabel || 'Duka OS Shop').trim().slice(0, 120) || 'Duka OS Shop';
+
+  try {
+    const snap = await getDoc(bindingRef);
+    if (snap.exists()) {
+      const existing = snap.data() as CloudLicenseBindingRecord;
+      const sameOwner = Boolean(currentUser?.uid && existing.boundOwnerUid === currentUser.uid);
+      const sameDevice = existing.boundDeviceId === currentDeviceId;
+      const sameShop = Boolean(joinedShopId && existing.boundShopId && joinedShopId === existing.boundShopId);
+
+      if (!sameOwner && !sameDevice && !sameShop) {
+        return {
+          allowed: false,
+          reason: `This activation key is already locked to another registered business ("${existing.boundShopLabel}"). Each license key works on one shop only.`
+        };
+      }
+
+      if (sameOwner && joinedShopId && existing.boundShopId !== joinedShopId) {
+        await updateDoc(bindingRef, {
+          boundShopId: joinedShopId,
+          boundShopLabel: cleanLabel,
+          updatedAt: serverTimestamp()
+        });
+      }
+
+      return { allowed: true, boundToAccount: true };
+    }
+
+    if (currentUser && currentUser.emailVerified) {
+      await setDoc(bindingRef, {
+        keyHash,
+        boundOwnerUid: currentUser.uid,
+        boundDeviceId: currentDeviceId,
+        boundShopId: joinedShopId,
+        boundShopLabel: cleanLabel,
+        activatedAtClient: new Date().toISOString().slice(0, 40),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      return { allowed: true, boundToAccount: true };
+    }
+
+    return { allowed: true, boundToAccount: false };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, bindingPath);
+  }
+}
+
+export async function resetLicenseBindingInCloud(params: {
+  rawKey?: string;
+  keyHash?: string;
+}): Promise<boolean> {
+  const user = firebaseAuth.currentUser;
+  if (!user || !isBootstrappedAdminEmail(user.email)) {
+    return false;
+  }
+
+  const resolvedKeyHash =
+    params.keyHash || (params.rawKey ? sha256Hex(params.rawKey.trim().toUpperCase()) : '');
+  if (!resolvedKeyHash || !/^[a-fA-F0-9]{64}$/.test(resolvedKeyHash)) {
+    return false;
+  }
+
+  const bindingPath = `licenseBindings/${resolvedKeyHash}`;
+  try {
+    await deleteDoc(doc(firestoreDb, 'licenseBindings', resolvedKeyHash));
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, bindingPath);
+  }
+}
+
+export async function fetchBoundKeyHashesForAdmin(): Promise<Record<string, CloudLicenseBindingRecord>> {
+  const user = firebaseAuth.currentUser;
+  if (!user || !isBootstrappedAdminEmail(user.email)) {
+    return {};
+  }
+
+  try {
+    const snap = await getDocs(query(collection(firestoreDb, 'licenseBindings'), limit(200)));
+    const map: Record<string, CloudLicenseBindingRecord> = {};
+    snap.docs.forEach(d => {
+      const data = d.data() as CloudLicenseBindingRecord;
+      if (data?.keyHash) {
+        map[data.keyHash] = data;
+      }
+    });
+    return map;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'licenseBindings');
+  }
+}
+
+/**
+ * Checks Firestore licenseStatuses/{keyHash} and licenseBindings/{keyHash} for the terminal's active license.
+ * If revoked by admin or claimed by another unrelated business, locks locally immediately.
  */
 export async function verifyLicenseWithCloud(rawKey: string): Promise<{
   checked: boolean;
   revoked: boolean;
   changed: boolean;
+  bindingConflict?: string;
 }> {
   const cleanKey = (rawKey || '').trim().toUpperCase();
   if (!cleanKey || (typeof navigator !== 'undefined' && !navigator.onLine)) {
@@ -939,6 +1489,27 @@ export async function verifyLicenseWithCloud(rawKey: string): Promise<{
   const keyHash = sha256Hex(cleanKey);
   if (!/^[a-fA-F0-9]{64}$/.test(keyHash)) {
     return { checked: false, revoked: false, changed: false };
+  }
+
+  const activeLicense = getActiveLicense();
+  if (!activeLicense.isTrial) {
+    const bindingCheck = await claimOrVerifyLicenseBindingOnline(
+      cleanKey,
+      db.getProfile()?.name || activeLicense.clientName || 'Duka OS Shop'
+    );
+    if (!bindingCheck.allowed) {
+      applyCloudLicenseStatus({
+        rawKey: cleanKey,
+        revoked: true,
+        revokedAt: new Date().toISOString().split('T')[0]
+      });
+      return {
+        checked: true,
+        revoked: true,
+        changed: true,
+        bindingConflict: bindingCheck.reason
+      };
+    }
   }
 
   const path = `licenseStatuses/${keyHash}`;
@@ -1144,7 +1715,10 @@ export function leaveJoinedShop(): void {
  */
 export async function createOrEnableOwnerShopWorkspace(user: User): Promise<SharedShopMeta> {
   if (!user || !user.uid || !user.email) {
-    throw new Error('Sign in with your Google Email before enabling Multi-Device Shop Sync.');
+    throw new Error('Sign in before enabling Multi-Device Shop Sync.');
+  }
+  if (!user.emailVerified) {
+    throw new Error('Please verify your email link first before enabling Multi-Device Shop Sync.');
   }
 
   const profile = db.getProfile();
@@ -1334,7 +1908,7 @@ export async function removeShopMemberOrInvite(
 }
 
 export async function findPendingInvitesForEmail(user: User): Promise<ShopInviteRecord[]> {
-  if (!user || !user.email) return [];
+  if (!user || !user.email || !user.emailVerified) return [];
   const emailLower = user.email.trim().toLowerCase();
   try {
     const q = query(
@@ -1357,7 +1931,10 @@ export async function joinShopWorkspace(
   inviteId: string
 ): Promise<SharedShopMeta> {
   if (!user || !user.uid || !user.email) {
-    throw new Error('Sign in with your Google email before joining a shared shop.');
+    throw new Error('Sign in before joining a shared shop.');
+  }
+  if (!user.emailVerified) {
+    throw new Error('Please verify your email link first before joining a shared shop.');
   }
 
   const cleanShopId = shopId.trim();
@@ -1445,8 +2022,7 @@ function mergeRecordsById(localArr: any[], remoteArr: any[]): any[] {
       byId.set(String(item.id), item);
     }
   });
-  const merged = Array.from(byId.values());
-  return merged.slice(0, 500);
+  return Array.from(byId.values());
 }
 
 function applyRemoteShopModule(modId: ShopSyncModuleId, data: { items?: unknown[]; config?: Record<string, unknown> }): boolean {
@@ -1455,7 +2031,9 @@ function applyRemoteShopModule(modId: ShopSyncModuleId, data: { items?: unknown[
 
   if (modId === 'profile') {
     if (data.config && Object.keys(data.config).length > 0) {
-      localStorage.setItem(storageKey, JSON.stringify(data.config));
+      const json = JSON.stringify(data.config);
+      localStorage.setItem(storageKey, json);
+      void vaultPut(storageKey, json);
       return true;
     }
     return false;
@@ -1470,7 +2048,13 @@ function applyRemoteShopModule(modId: ShopSyncModuleId, data: { items?: unknown[
       localItems = [];
     }
     const merged = mergeRecordsById(Array.isArray(localItems) ? localItems : [], data.items);
-    localStorage.setItem(storageKey, JSON.stringify(merged));
+    const json = JSON.stringify(merged);
+    try {
+      localStorage.setItem(storageKey, json);
+    } catch {
+      // Preserved in IndexedDB vault
+    }
+    void vaultPut(storageKey, json);
     return true;
   }
 

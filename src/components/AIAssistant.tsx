@@ -24,7 +24,8 @@ interface AIAssistantProps {
   language?: 'EN' | 'SW';
 }
 
-export default function AIAssistant(_props: AIAssistantProps) {
+export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
+  const isSw = language === 'SW';
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [lastUpdated, setLastUpdated] = useState<string>('');
@@ -120,53 +121,72 @@ export default function AIAssistant(_props: AIAssistantProps) {
 
       if (netCash > 0 && lowStockProducts.length > 0) {
         recommendations.push({
-          category: 'Inventory & Working Capital',
-          title: 'Restock High-Velocity Low-Stock Items',
-          detail: `Your net operating cash flow is TZS ${netCash.toLocaleString()}, and ${lowStockProducts.length} product(s) are at or below their reorder threshold. Prioritize replenishing top-margin items such as ${highMarginProducts[0]?.name || lowStockProducts[0]?.name} to prevent stockouts.`
+          category: isSw ? 'Stoki & Mtaji' : 'Inventory & Working Capital',
+          title: isSw ? 'Ongeza Bidhaa Zinazokwisha Haraka' : 'Restock High-Velocity Low-Stock Items',
+          detail: isSw
+            ? `Salio lako halisi la fedha ni TZS ${netCash.toLocaleString()}, na bidhaa ${lowStockProducts.length} zimefikia au ziko chini ya kiwango cha chini cha stoki. Ongeza mzigo wa bidhaa zenye faida kubwa kama ${highMarginProducts[0]?.name || lowStockProducts[0]?.name} kuepuka kukosa bidhaa.`
+            : `Your net operating cash flow is TZS ${netCash.toLocaleString()}, and ${lowStockProducts.length} product(s) are at or below their reorder threshold. Prioritize replenishing top-margin items such as ${highMarginProducts[0]?.name || lowStockProducts[0]?.name} to prevent stockouts.`
         });
       } else if (netCash <= 0 && transactions.length > 0) {
         recommendations.push({
-          category: 'Cash Flow Management',
-          title: 'Monitor Operating Expenses vs. Sales Volume',
-          detail: `Net cash flow is currently TZS ${netCash.toLocaleString()}. Review recent procurement expenses and focus on clearing available in-stock inventory before issuing new non-essential purchase orders.`
+          category: isSw ? 'Usimamizi wa Fedha' : 'Cash Flow Management',
+          title: isSw ? 'Fuatilia Matumizi dhidi ya Mauzo' : 'Monitor Operating Expenses vs. Sales Volume',
+          detail: isSw
+            ? `Mtiririko halisi wa fedha ni TZS ${netCash.toLocaleString()}. Kagua gharama za manunuzi za hivi karibuni na lenga kuuza stoki iliyopo kabla ya kuagiza mizigo mingine isiyo ya lazima.`
+            : `Net cash flow is currently TZS ${netCash.toLocaleString()}. Review recent procurement expenses and focus on clearing available in-stock inventory before issuing new non-essential purchase orders.`
         });
       } else {
         recommendations.push({
-          category: 'Inventory Stability',
-          title: 'Stock Thresholds Are Balanced',
+          category: isSw ? 'Utulivu wa Stoki' : 'Inventory Stability',
+          title: isSw ? 'Viwango vya Stoki Viko Salama' : 'Stock Thresholds Are Balanced',
           detail:
             totalProducts > 0
-              ? `All ${totalProducts} registered products are currently above their minimum reorder thresholds.`
-              : 'No products are registered in the catalog yet. Add products in Inventory & Transfers to begin tracking stock health.'
+              ? (isSw
+                  ? `Bidhaa zote ${totalProducts} zilizosajiliwa zipo juu ya kiwango chake cha chini cha stoki.`
+                  : `All ${totalProducts} registered products are currently above their minimum reorder thresholds.`)
+              : (isSw
+                  ? 'Hakuna bidhaa iliyosajiliwa bado. Ongeza bidhaa katika moduli ya Stoki ili kuanza kufuatilia afya ya biashara.'
+                  : 'No products are registered in the catalog yet. Add products in Inventory & Transfers to begin tracking stock health.')
         });
       }
 
       if (highMarginProducts.length > 0) {
         recommendations.push({
-          category: 'Profitability & Pricing',
-          title: `Highlight Top-Margin Product (${highMarginProducts[0].margin.toFixed(1)}% Gross Margin)`,
-          detail: `${highMarginProducts[0].name} generates a gross margin of ${highMarginProducts[0].margin.toFixed(1)}% (Cost: TZS ${highMarginProducts[0].bp.toLocaleString()} → Retail: TZS ${highMarginProducts[0].rp.toLocaleString()}). Ensure consistent stock availability at all branches.`
+          category: isSw ? 'Faida & Bei' : 'Profitability & Pricing',
+          title: isSw
+            ? `Angazia Bidhaa Yenye Faida Kubwa Zaidi (Faida ya ${highMarginProducts[0].margin.toFixed(1)}%)`
+            : `Highlight Top-Margin Product (${highMarginProducts[0].margin.toFixed(1)}% Gross Margin)`,
+          detail: isSw
+            ? `${highMarginProducts[0].name} inaleta faida ghafi ya ${highMarginProducts[0].margin.toFixed(1)}% (Bei ya Kununua: TZS ${highMarginProducts[0].bp.toLocaleString()} → Bei ya Kuuza: TZS ${highMarginProducts[0].rp.toLocaleString()}). Hakikisha inapatikana muda wote kwenye matawi.`
+            : `${highMarginProducts[0].name} generates a gross margin of ${highMarginProducts[0].margin.toFixed(1)}% (Cost: TZS ${highMarginProducts[0].bp.toLocaleString()} → Retail: TZS ${highMarginProducts[0].rp.toLocaleString()}). Ensure consistent stock availability at all branches.`
         });
       } else {
         recommendations.push({
-          category: 'Pricing Data Completeness',
-          title: 'Complete Product Cost & Retail Pricing',
-          detail:
-            'Enter both acquisition cost prices and retail selling prices for your products to unlock gross margin rankings.'
+          category: isSw ? 'Ukamilifu wa Bei' : 'Pricing Data Completeness',
+          title: isSw ? 'Kamilisha Bei ya Kununua & Kuuza' : 'Complete Product Cost & Retail Pricing',
+          detail: isSw
+            ? 'Jaza bei za kununulia na bei za kuuzia kwa bidhaa zako ili mfumo uhesabu viwango vya faida.'
+            : 'Enter both acquisition cost prices and retail selling prices for your products to unlock gross margin rankings.'
         });
       }
 
       if (outstandingReceivables > 0) {
         recommendations.push({
-          category: 'Accounts Receivable',
-          title: `Follow Up on Outstanding Invoices (TZS ${outstandingReceivables.toLocaleString()})`,
-          detail: `You have ${unpaidInvoices.length} open invoice(s) totaling TZS ${outstandingReceivables.toLocaleString()} awaiting payment. Review the Invoices & Billing module to record partial or full collections.`
+          category: isSw ? 'Madeni Yanayodaiwa' : 'Accounts Receivable',
+          title: isSw
+            ? `Fuatilia Ankara Zisizolipwa (TZS ${outstandingReceivables.toLocaleString()})`
+            : `Follow Up on Outstanding Invoices (TZS ${outstandingReceivables.toLocaleString()})`,
+          detail: isSw
+            ? `Una ankara ${unpaidInvoices.length} zilizowazi zenye jumla ya TZS ${outstandingReceivables.toLocaleString()} zinazosubiri malipo. Kagua moduli ya Ankara au Wateja ili kukusanya malipo.`
+            : `You have ${unpaidInvoices.length} open invoice(s) totaling TZS ${outstandingReceivables.toLocaleString()} awaiting payment. Review the Invoices & Billing module to record partial or full collections.`
         });
       } else {
         recommendations.push({
-          category: 'Accounts Receivable',
-          title: 'No Overdue Receivables Detected',
-          detail: 'All issued invoices are currently settled or no pending balances remain open.'
+          category: isSw ? 'Madeni Yanayodaiwa' : 'Accounts Receivable',
+          title: isSw ? 'Hakuna Madeni Yaliyochelewa' : 'No Overdue Receivables Detected',
+          detail: isSw
+            ? 'Ankara zote zilizotolewa zimelipwa au hakuna salio linalosubiri malipo.'
+            : 'All issued invoices are currently settled or no pending balances remain open.'
         });
       }
 
@@ -186,7 +206,7 @@ export default function AIAssistant(_props: AIAssistantProps) {
       });
       setLastUpdated(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));
     } catch (err: any) {
-      setErrorMsg(err.message || 'Unable to complete local business analysis.');
+      setErrorMsg(err.message || (isSw ? 'Imeshindikana kukamilisha uchambuzi wa biashara.' : 'Unable to complete local business analysis.'));
     } finally {
       setLoading(false);
     }
@@ -194,7 +214,7 @@ export default function AIAssistant(_props: AIAssistantProps) {
 
   useEffect(() => {
     runPerformanceAnalysis();
-  }, []);
+  }, [language]);
 
   return (
     <div className="space-y-6 text-xs">
@@ -203,17 +223,21 @@ export default function AIAssistant(_props: AIAssistantProps) {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold uppercase tracking-wider">
-              Business Intelligence
+              {isSw ? 'Uchambuzi wa Biashara' : 'Business Intelligence'}
             </span>
             {lastUpdated && (
-              <span className="text-[11px] text-slate-400 font-medium">Last analyzed at {lastUpdated}</span>
+              <span className="text-[11px] text-slate-400 font-medium">
+                {isSw ? `Imechambuliwa saa ${lastUpdated}` : `Last analyzed at ${lastUpdated}`}
+              </span>
             )}
           </div>
           <h1 className="text-lg font-bold text-slate-900 tracking-tight">
-            Business Performance & Financial Insights
+            {isSw ? 'Ufanisi wa Biashara & Taarifa za Kifedha' : 'Business Performance & Financial Insights'}
           </h1>
           <p className="text-xs text-slate-500 max-w-2xl">
-            Automated analysis of your cash flow, payment channels, gross product margins, and inventory reorder needs based on live business data.
+            {isSw
+              ? 'Uchambuzi wa moja kwa moja wa mzunguko wa fedha, njia za malipo, faida za bidhaa, na mahitaji ya kuongeza stoki.'
+              : 'Automated analysis of your cash flow, payment channels, gross product margins, and inventory reorder needs based on live business data.'}
           </p>
         </div>
 
@@ -223,7 +247,11 @@ export default function AIAssistant(_props: AIAssistantProps) {
           className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>{loading ? 'Analyzing Data...' : 'Run Performance Analysis'}</span>
+          <span>
+            {loading
+              ? (isSw ? 'Inachambua Data...' : 'Analyzing Data...')
+              : (isSw ? 'Chambua Ufanisi Sasa' : 'Run Performance Analysis')}
+          </span>
         </button>
       </div>
 
@@ -231,16 +259,18 @@ export default function AIAssistant(_props: AIAssistantProps) {
         {/* Left Context & Data Sources Column */}
         <div className="lg:col-span-3 space-y-4 bg-white p-5 border border-slate-200 rounded-xl">
           <h2 className="font-bold text-xs text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2.5">
-            Data Sources Analyzed
+            {isSw ? 'Vyanzo vya Data Vilivyochambuliwa' : 'Data Sources Analyzed'}
           </h2>
 
           <div className="space-y-3.5">
             <div className="flex gap-2.5">
               <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
               <div>
-                <strong className="font-semibold block text-slate-900">General Ledger</strong>
+                <strong className="font-semibold block text-slate-900">{isSw ? 'Leja Kuu ya Fedha' : 'General Ledger'}</strong>
                 <span className="text-[11px] text-slate-500 block leading-snug mt-0.5">
-                  Evaluates recorded POS sales, invoice payments, and procurement expenses.
+                  {isSw
+                    ? 'Hupima mauzo ya POS, malipo ya ankara, na gharama za manunuzi zilizorekodiwa.'
+                    : 'Evaluates recorded POS sales, invoice payments, and procurement expenses.'}
                 </span>
               </div>
             </div>
@@ -248,9 +278,11 @@ export default function AIAssistant(_props: AIAssistantProps) {
             <div className="flex gap-2.5">
               <Database className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
               <div>
-                <strong className="font-semibold block text-slate-900">Inventory Catalog</strong>
+                <strong className="font-semibold block text-slate-900">{isSw ? 'Orodha ya Stoki' : 'Inventory Catalog'}</strong>
                 <span className="text-[11px] text-slate-500 block leading-snug mt-0.5">
-                  Compares branch stock quantities against configured reorder thresholds and unit margins.
+                  {isSw
+                    ? 'Hulinganisha idadi ya stoki ya matawi na viwango vya chini pamoja na faida ya bidhaa.'
+                    : 'Compares branch stock quantities against configured reorder thresholds and unit margins.'}
                 </span>
               </div>
             </div>
@@ -258,16 +290,20 @@ export default function AIAssistant(_props: AIAssistantProps) {
             <div className="flex gap-2.5">
               <BarChart3 className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <strong className="font-semibold block text-slate-900">Accounts Receivable</strong>
+                <strong className="font-semibold block text-slate-900">{isSw ? 'Madeni ya Wateja' : 'Accounts Receivable'}</strong>
                 <span className="text-[11px] text-slate-500 block leading-snug mt-0.5">
-                  Monitors unpaid and partially paid customer invoices to highlight outstanding balances.
+                  {isSw
+                    ? 'Hufuatilia ankara ambazo hazijalipwa ili kuonesha salio linalodaiwa.'
+                    : 'Monitors unpaid and partially paid customer invoices to highlight outstanding balances.'}
                 </span>
               </div>
             </div>
           </div>
 
           <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed">
-            All calculations run directly against your active workspace records without sending financial data to third-party servers.
+            {isSw
+              ? 'Mahesabu yote yanafanyika moja kwa moja kwenye data zako za biashara bila kutuma taarifa nje.'
+              : 'All calculations run directly against your active workspace records without sending financial data to third-party servers.'}
           </div>
         </div>
 
@@ -276,9 +312,11 @@ export default function AIAssistant(_props: AIAssistantProps) {
           {loading && (
             <div className="flex flex-col items-center justify-center py-20 text-center space-y-3 text-slate-500">
               <RefreshCw className="h-8 w-8 text-blue-600 animate-spin" />
-              <p className="font-semibold text-sm text-slate-800">Analyzing business ledger and inventory records...</p>
+              <p className="font-semibold text-sm text-slate-800">
+                {isSw ? 'Inachambua daftari la fedha na kumbukumbu za stoki...' : 'Analyzing business ledger and inventory records...'}
+              </p>
               <p className="text-xs text-slate-500">
-                Computing cash flow totals, payment channel distribution, and product margins.
+                {isSw ? 'Inakokotoa mtiririko wa fedha, njia za malipo na faida za bidhaa.' : 'Computing cash flow totals, payment channel distribution, and product margins.'}
               </p>
             </div>
           )}
@@ -287,7 +325,7 @@ export default function AIAssistant(_props: AIAssistantProps) {
             <div className="p-4 bg-rose-50 text-rose-900 border border-rose-200 rounded-xl space-y-2">
               <div className="flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 text-rose-600" />
-                <strong className="font-bold text-xs uppercase block">Analysis Interrupted</strong>
+                <strong className="font-bold text-xs uppercase block">{isSw ? 'Uchambuzi Umesitishwa' : 'Analysis Interrupted'}</strong>
               </div>
               <p className="text-xs leading-relaxed">{errorMsg}</p>
             </div>
@@ -298,10 +336,12 @@ export default function AIAssistant(_props: AIAssistantProps) {
               <div className="flex flex-wrap justify-between items-center border-b border-slate-100 pb-3 gap-2">
                 <div className="flex items-center gap-2">
                   <FilePieChart className="h-4 w-4 text-blue-600" />
-                  <h2 className="font-bold text-sm text-slate-900">Executive Performance Summary</h2>
+                  <h2 className="font-bold text-sm text-slate-900">
+                    {isSw ? 'Muhtasari Mkuu wa Ufanisi' : 'Executive Performance Summary'}
+                  </h2>
                 </div>
                 <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] px-2.5 py-0.5 rounded-md font-semibold">
-                  Verified Workspace Data
+                  {isSw ? 'Data Halisi ya Biashara' : 'Verified Workspace Data'}
                 </span>
               </div>
 
@@ -309,24 +349,28 @@ export default function AIAssistant(_props: AIAssistantProps) {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
                   <div className="flex justify-between items-center text-slate-500 font-semibold text-xs">
-                    <span>Total Sales Revenue</span>
+                    <span>{isSw ? 'Jumla ya Mapato ya Mauzo' : 'Total Sales Revenue'}</span>
                     <TrendingUp className="h-4 w-4 text-emerald-600" />
                   </div>
                   <div className="font-mono font-bold text-lg text-slate-900">
                     TZS {auditData.totalSales.toLocaleString()}
                   </div>
-                  <span className="text-[11px] text-slate-500 block">Recorded sales transactions</span>
+                  <span className="text-[11px] text-slate-500 block">
+                    {isSw ? 'Miamala ya mauzo iliyorekodiwa' : 'Recorded sales transactions'}
+                  </span>
                 </div>
 
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
                   <div className="flex justify-between items-center text-slate-500 font-semibold text-xs">
-                    <span>Operating Expenses</span>
+                    <span>{isSw ? 'Matumizi ya Uendeshaji' : 'Operating Expenses'}</span>
                     <TrendingDown className="h-4 w-4 text-rose-600" />
                   </div>
                   <div className="font-mono font-bold text-lg text-slate-900">
                     TZS {auditData.totalExpenses.toLocaleString()}
                   </div>
-                  <span className="text-[11px] text-slate-500 block">Recorded procurement & expenses</span>
+                  <span className="text-[11px] text-slate-500 block">
+                    {isSw ? 'Manunuzi & gharama zilizorekodiwa' : 'Recorded procurement & expenses'}
+                  </span>
                 </div>
 
                 <div
@@ -337,7 +381,7 @@ export default function AIAssistant(_props: AIAssistantProps) {
                   }`}
                 >
                   <div className="flex justify-between items-center text-slate-600 font-semibold text-xs">
-                    <span>Net Operating Cash Flow</span>
+                    <span>{isSw ? 'Mtiririko Halisi wa Fedha' : 'Net Operating Cash Flow'}</span>
                     <Percent
                       className={`h-4 w-4 ${auditData.netCash >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}
                     />
@@ -350,18 +394,22 @@ export default function AIAssistant(_props: AIAssistantProps) {
                     TZS {auditData.netCash.toLocaleString()}
                   </div>
                   <span className="text-[11px] text-slate-500 block">
-                    {auditData.netCash >= 0 ? 'Net operating surplus' : 'Net operating deficit'}
+                    {auditData.netCash >= 0
+                      ? (isSw ? 'Ziada ya uendeshaji' : 'Net operating surplus')
+                      : (isSw ? 'Upungufu wa uendeshaji' : 'Net operating deficit')}
                   </span>
                 </div>
               </div>
 
               {/* Payment Channel Breakdown */}
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                <h3 className="font-bold text-xs text-slate-800">Revenue by Payment Method</h3>
+                <h3 className="font-bold text-xs text-slate-800">
+                  {isSw ? 'Mapato kwa Njia ya Malipo' : 'Revenue by Payment Method'}
+                </h3>
                 <div className="space-y-3">
                   <div>
                     <div className="flex justify-between text-xs mb-1 font-medium text-slate-700">
-                      <span>Cash Payments</span>
+                      <span>{isSw ? 'Malipo ya Taslimu (Cash)' : 'Cash Payments'}</span>
                       <span className="font-mono font-bold">TZS {auditData.cashSales.toLocaleString()}</span>
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
@@ -375,7 +423,7 @@ export default function AIAssistant(_props: AIAssistantProps) {
                   </div>
                   <div>
                     <div className="flex justify-between text-xs mb-1 font-medium text-slate-700">
-                      <span>Mobile Money</span>
+                      <span>{isSw ? 'Pesa kwa Simu (M-Pesa / Tigo / Airtel)' : 'Mobile Money'}</span>
                       <span className="font-mono font-bold">TZS {auditData.mobileSales.toLocaleString()}</span>
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
@@ -391,7 +439,7 @@ export default function AIAssistant(_props: AIAssistantProps) {
                   </div>
                   <div>
                     <div className="flex justify-between text-xs mb-1 font-medium text-slate-700">
-                      <span>Bank Transfer & Invoiced Payments</span>
+                      <span>{isSw ? 'Benki & Malipo ya Ankara' : 'Bank Transfer & Invoiced Payments'}</span>
                       <span className="font-mono font-bold">TZS {auditData.bankSales.toLocaleString()}</span>
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
@@ -412,17 +460,19 @@ export default function AIAssistant(_props: AIAssistantProps) {
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                     <span className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
                       <Package className="h-4 w-4 text-amber-600" />
-                      <span>Low Stock Threshold Alerts</span>
+                      <span>{isSw ? 'Tahadhari ya Stoki Ndogo' : 'Low Stock Threshold Alerts'}</span>
                     </span>
                     <span className="text-[11px] font-mono font-semibold text-slate-500">
-                      {auditData.lowStock.length} items
+                      {auditData.lowStock.length} {isSw ? 'bidhaa' : 'items'}
                     </span>
                   </div>
 
                   {auditData.lowStock.length === 0 ? (
                     <div className="text-center py-8 text-slate-500">
                       <span className="text-xs font-medium">
-                        All registered products are above their reorder thresholds.
+                        {isSw
+                          ? 'Bidhaa zote zilizosajiliwa zipo juu ya kiwango cha chini.'
+                          : 'All registered products are above their reorder thresholds.'}
                       </span>
                     </div>
                   ) : (
@@ -437,8 +487,8 @@ export default function AIAssistant(_props: AIAssistantProps) {
                             <p className="text-[11px] text-slate-500 font-mono">SKU: {p.sku}</p>
                           </div>
                           <div className="text-right shrink-0">
-                            <span className="text-rose-600 font-bold font-mono">{p.quantity} units</span>
-                            <p className="text-[10px] text-slate-500">Reorder at {p.reorderLevel || 5}</p>
+                            <span className="text-rose-600 font-bold font-mono">{p.quantity} {isSw ? 'zilizobaki' : 'units'}</span>
+                            <p className="text-[10px] text-slate-500">{isSw ? 'Ongeza ikifika' : 'Reorder at'} {p.reorderLevel || 5}</p>
                           </div>
                         </div>
                       ))}
@@ -451,15 +501,17 @@ export default function AIAssistant(_props: AIAssistantProps) {
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                     <span className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
                       <Award className="h-4 w-4 text-blue-600" />
-                      <span>Highest Gross Margin Products</span>
+                      <span>{isSw ? 'Bidhaa Zenye Faida Kubwa Zaidi' : 'Highest Gross Margin Products'}</span>
                     </span>
-                    <span className="text-[11px] font-mono font-semibold text-slate-500">Top ROI</span>
+                    <span className="text-[11px] font-mono font-semibold text-slate-500">{isSw ? 'Faida Bora' : 'Top ROI'}</span>
                   </div>
 
                   {auditData.highMargin.length === 0 ? (
                     <div className="text-center py-8 text-slate-500">
                       <span className="text-xs font-medium">
-                        Add products with cost and retail prices to view margin rankings.
+                        {isSw
+                          ? 'Ongeza bidhaa zenye bei ya kununua na kuuza ili kuona orodha ya faida.'
+                          : 'Add products with cost and retail prices to view margin rankings.'}
                       </span>
                     </div>
                   ) : (
@@ -474,7 +526,7 @@ export default function AIAssistant(_props: AIAssistantProps) {
                               {idx + 1}. {p.name}
                             </strong>
                             <p className="text-[11px] text-slate-500 font-mono">
-                              Cost: TZS {p.bp.toLocaleString()} → Retail: TZS {p.rp.toLocaleString()}
+                              {isSw ? 'Ununuzi:' : 'Cost:'} TZS {p.bp.toLocaleString()} → {isSw ? 'Uuzaji:' : 'Retail:'} TZS {p.rp.toLocaleString()}
                             </p>
                           </div>
                           <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold px-2 py-0.5 rounded-md font-mono shrink-0">
@@ -491,7 +543,7 @@ export default function AIAssistant(_props: AIAssistantProps) {
               <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                 <h3 className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
                   <Lightbulb className="h-4 w-4 text-amber-500" />
-                  <span>Recommended Business Actions</span>
+                  <span>{isSw ? 'Hatua Zinazopendekezwa kwa Biashara' : 'Recommended Business Actions'}</span>
                 </h3>
 
                 <div className="space-y-2.5 text-xs leading-relaxed">

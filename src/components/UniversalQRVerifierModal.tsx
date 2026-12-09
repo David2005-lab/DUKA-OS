@@ -42,6 +42,7 @@ interface UniversalQRVerifierModalProps {
   onClose: () => void;
   allProducts: Product[];
   allInvoices: Invoice[];
+  language?: 'EN' | 'SW';
 }
 
 interface VerifiedDocumentView {
@@ -62,8 +63,11 @@ export default function UniversalQRVerifierModal({
   isOpen,
   onClose,
   allProducts,
-  allInvoices
+  allInvoices,
+  language
 }: UniversalQRVerifierModalProps) {
+  const effectiveLang = language || db.getLanguage();
+  const isSw = effectiveLang === 'SW';
   const [queryInput, setQueryInput] = useState('');
   const [cameraOpen, setCameraOpen] = useState(false);
   const [scanNotice, setScanNotice] = useState<{ text: string; type: 'info' | 'error' | 'success' } | null>(null);
@@ -469,14 +473,16 @@ export default function UniversalQRVerifierModal({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-sm tracking-tight text-white">
-                  Universal QR Receipt, Invoice & Product Verifier
+                  {isSw ? 'Kihakiki cha Risiti, Ankara & Bidhaa (QR)' : 'Universal QR Receipt, Invoice & Product Verifier'}
                 </h3>
                 <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold uppercase">
-                  Online & Offline
+                  {isSw ? 'Mtandaoni & Offline' : 'Online & Offline'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Scan any QR code via camera, upload a QR image, or enter a receipt/invoice/SKU reference to verify authenticity.
+                {isSw
+                  ? 'Skani QR kodi kwa kamera, pakia picha ya QR, au ingiza namba ya risiti/ankara/SKU kuhakiki uhalali.'
+                  : 'Scan any QR code via camera, upload a QR image, or enter a receipt/invoice/SKU reference to verify authenticity.'}
               </p>
             </div>
           </div>
@@ -500,12 +506,12 @@ export default function UniversalQRVerifierModal({
                 className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
               >
                 <Camera className="h-4 w-4" />
-                <span>Scan with Live Camera</span>
+                <span>{isSw ? 'Skani kwa Kamera' : 'Scan with Live Camera'}</span>
               </button>
 
               <label className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer">
                 <Upload className="h-4 w-4" />
-                <span>Upload QR Photo / PNG</span>
+                <span>{isSw ? 'Pakia Picha ya QR / PNG' : 'Upload QR Photo / PNG'}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -528,7 +534,7 @@ export default function UniversalQRVerifierModal({
                   type="text"
                   value={queryInput}
                   onChange={e => setQueryInput(e.target.value)}
-                  placeholder="Enter Receipt # (POS-...), Invoice # (INV-...), Quote # (QT-...), SKU, or paste QR text..."
+                  placeholder={isSw ? 'Weka Namba ya Risiti (POS-...), Ankara (INV-...), Nukuu (QT-...), SKU...' : 'Enter Receipt # (POS-...), Invoice # (INV-...), Quote # (QT-...), SKU, or paste QR text...'}
                   className="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -537,7 +543,7 @@ export default function UniversalQRVerifierModal({
                 disabled={!queryInput.trim()}
                 className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-colors"
               >
-                Verify Now
+                {isSw ? 'Hakiki Sasa' : 'Verify Now'}
               </button>
             </form>
 
@@ -546,7 +552,7 @@ export default function UniversalQRVerifierModal({
               <div className="pt-1 flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1 mr-1">
                   <Sparkles className="h-3 w-3 text-amber-500" />
-                  <span>Quick Test Verify:</span>
+                  <span>{isSw ? 'Majaribio ya Haraka:' : 'Quick Test Verify:'}</span>
                 </span>
                 {sampleButtons.map((btn, i) => (
                   <button
@@ -723,12 +729,12 @@ export default function UniversalQRVerifierModal({
                 <QrCode className="h-6 w-6" />
               </div>
               <h4 className="font-bold text-sm text-slate-800">
-                Ready to Verify Any DUKA OS QR Code or Receipt
+                {isSw ? 'Tayari Kuhakiki QR Kodi au Risiti Yoyote ya DUKA OS' : 'Ready to Verify Any DUKA OS QR Code or Receipt'}
               </h4>
               <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                Click <strong>Scan with Live Camera</strong> to scan a printed receipt or product tag,{' '}
-                <strong>Upload QR Photo / PNG</strong> to verify a downloaded QR image, or click one of the{' '}
-                <strong>Quick Test Verify</strong> buttons above.
+                {isSw
+                  ? <>Bonyeza <strong>Skani kwa Kamera</strong> kuchanganua risiti au lebo ya bidhaa, <strong>Pakia Picha ya QR</strong>, au bonyeza moja ya vitufe vya <strong>Majaribio ya Haraka</strong> hapo juu.</>
+                  : <>Click <strong>Scan with Live Camera</strong> to scan a printed receipt or product tag, <strong>Upload QR Photo / PNG</strong> to verify a downloaded QR image, or click one of the <strong>Quick Test Verify</strong> buttons above.</>}
               </p>
             </div>
           )}
@@ -737,7 +743,7 @@ export default function UniversalQRVerifierModal({
         {/* Footer Actions */}
         <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            DUKA OS Fiscal & Product Authenticator • DEV TEK INNOVATION
+            DUKA OS Fiscal &amp; Product Authenticator • DEV TEK INNOVATION
           </span>
           <div className="flex items-center gap-2">
             {verifiedDoc && (
@@ -748,7 +754,7 @@ export default function UniversalQRVerifierModal({
                   className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   {copiedSummary ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                  <span>{copiedSummary ? 'Copied!' : 'Copy Details'}</span>
+                  <span>{copiedSummary ? (isSw ? 'Imenakiliwa!' : 'Copied!') : (isSw ? 'Nakili Maelezo' : 'Copy Details')}</span>
                 </button>
                 <button
                   type="button"
@@ -756,7 +762,7 @@ export default function UniversalQRVerifierModal({
                   className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  <span>Print Certificate</span>
+                  <span>{isSw ? 'Chapa Cheti' : 'Print Certificate'}</span>
                 </button>
               </>
             )}
@@ -765,7 +771,7 @@ export default function UniversalQRVerifierModal({
               onClick={onClose}
               className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
             >
-              Close
+              {isSw ? 'Funga' : 'Close'}
             </button>
           </div>
         </div>
@@ -780,9 +786,9 @@ export default function UniversalQRVerifierModal({
           setQueryInput(decoded);
           evaluatePayloadOrCode(decoded);
         }}
-        title="Verify Any Receipt, Invoice, Quotation or Product QR"
-        subtitle="Align QR code or barcode inside the square frame"
-        language="EN"
+        title={isSw ? 'Hakiki Risiti, Ankara, Nukuu au Bidhaa (QR)' : 'Verify Any Receipt, Invoice, Quotation or Product QR'}
+        subtitle={isSw ? 'Elekeza QR kodi au barcode ndani ya fremu ya mraba' : 'Align QR code or barcode inside the square frame'}
+        language={effectiveLang}
         mode="all"
         suggestedItems={sampleButtons.map(s => ({ label: s.label, code: s.code }))}
       />

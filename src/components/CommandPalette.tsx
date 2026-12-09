@@ -45,10 +45,13 @@ export default function CommandPalette({
   setIsOpen,
   activeTab,
   setActiveTab,
+  language = 'SW',
+  setLanguage,
   sidebarCollapsed,
   setSidebarCollapsed,
   currentUser
 }: CommandPaletteProps) {
+  const isSw = language === 'SW';
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -71,126 +74,141 @@ export default function CommandPalette({
   const items = [
     {
       id: 'dashboard',
-      category: 'Sales & Commerce',
-      title: 'Go to Dashboard',
-      desc: 'View business summary, financial chart, and ledger overview',
+      category: isSw ? 'Mauzo & Biashara' : 'Sales & Commerce',
+      title: isSw ? 'Nenda Dashibodi' : 'Go to Dashboard',
+      desc: isSw ? 'Muhtasari wa biashara, chati ya fedha, na leja' : 'View business summary, financial chart, and ledger overview',
       icon: LayoutDashboard,
       shortcut: 'Alt + 1',
       action: () => setActiveTab('dashboard')
     },
     {
       id: 'pos',
-      category: 'Sales & Commerce',
-      title: 'Go to Point of Sale (POS)',
-      desc: 'Process customer checkouts and print thermal receipts',
+      category: isSw ? 'Mauzo & Biashara' : 'Sales & Commerce',
+      title: isSw ? 'Fungua Kaunta ya Mauzo (POS)' : 'Go to Point of Sale (POS)',
+      desc: isSw ? 'Hudumia wateja na uchapishe risiti za 80mm' : 'Process customer checkouts and print thermal receipts',
       icon: ShoppingCart,
       shortcut: 'Alt + 2',
       action: () => setActiveTab('pos')
     },
     {
       id: 'prices',
-      category: 'Sales & Commerce',
-      title: 'Go to Price Catalog',
-      desc: 'View retail and wholesale price lists and create quotations',
+      category: isSw ? 'Mauzo & Biashara' : 'Sales & Commerce',
+      title: isSw ? 'Orodha ya Bei (Catalog)' : 'Go to Price Catalog',
+      desc: isSw ? 'Tazama bei za rejareja/jumla na utengeneze quotations' : 'View retail and wholesale price lists and create quotations',
       icon: Tag,
-      shortcut: 'Catalog',
+      shortcut: isSw ? 'Bei' : 'Catalog',
       action: () => setActiveTab('prices')
     },
     {
       id: 'invoices',
-      category: 'Sales & Commerce',
-      title: 'Go to Invoices & Billing',
-      desc: 'Create and manage tax-compliant customer invoices',
+      category: isSw ? 'Mauzo & Biashara' : 'Sales & Commerce',
+      title: isSw ? 'Ankara & Bili' : 'Go to Invoices & Billing',
+      desc: isSw ? 'Tengeneza na simamia ankara za wateja' : 'Create and manage tax-compliant customer invoices',
       icon: FileSpreadsheet,
       shortcut: 'Alt + 3',
       action: () => setActiveTab('invoices')
     },
     {
       id: 'documents',
-      category: 'Sales & Commerce',
-      title: 'Go to Document Center',
-      desc: 'Preview and export PDF invoices, receipts, and quotations',
+      category: isSw ? 'Mauzo & Biashara' : 'Sales & Commerce',
+      title: isSw ? 'Kituo cha Nyaraka (PDF)' : 'Go to Document Center',
+      desc: isSw ? 'Kagua na pakua PDF za ankara, risiti na quotations' : 'Preview and export PDF invoices, receipts, and quotations',
       icon: FileText,
-      shortcut: 'PDFs',
+      shortcut: 'PDF',
       action: () => setActiveTab('documents')
     },
     {
       id: 'ecommerce',
-      category: 'Sales & Commerce',
-      title: 'Go to Online Storefront',
-      desc: 'View digital product catalog and web customer orders',
+      category: isSw ? 'Mauzo & Biashara' : 'Sales & Commerce',
+      title: isSw ? 'Duka la Mtandaoni' : 'Go to Online Storefront',
+      desc: isSw ? 'Orodha ya bidhaa mtandaoni na oda za wateja' : 'View digital product catalog and web customer orders',
       icon: Globe,
-      shortcut: 'Store',
+      shortcut: isSw ? 'Duka' : 'Store',
       action: () => setActiveTab('ecommerce')
     },
     {
       id: 'inventory',
-      category: 'Inventory & Relationships',
-      title: 'Go to Inventory & Transfers',
-      desc: 'Manage product catalog, stock levels, and branch transfers',
+      category: isSw ? 'Stoki & Mahusiano' : 'Inventory & Relationships',
+      title: isSw ? 'Stoki & Uhamisho' : 'Go to Inventory & Transfers',
+      desc: isSw ? 'Simamia bidhaa, stoki za matawi na uhamisho' : 'Manage product catalog, stock levels, and branch transfers',
       icon: Package,
       shortcut: 'Alt + 4',
       action: () => setActiveTab('inventory')
     },
     {
       id: 'crm',
-      category: 'Inventory & Relationships',
-      title: 'Go to Customers & CRM',
-      desc: 'Manage customer profiles, credit balances, and purchase history',
+      category: isSw ? 'Stoki & Mahusiano' : 'Inventory & Relationships',
+      title: isSw ? 'Wateja & Madeni (CRM)' : 'Go to Customers & CRM',
+      desc: isSw ? 'Simamia wateja, madeni, vikumbusho vya WhatsApp na pointi' : 'Manage customer profiles, credit balances, and purchase history',
       icon: Users,
       shortcut: 'Alt + 5',
       action: () => setActiveTab('crm')
     },
     {
       id: 'suppliers',
-      category: 'Inventory & Relationships',
-      title: 'Go to Suppliers & Staff',
-      desc: 'Manage purchase orders, supplier accounts, and staff attendance',
+      category: isSw ? 'Stoki & Mahusiano' : 'Inventory & Relationships',
+      title: isSw ? 'Wasambazaji & Wafanyakazi' : 'Go to Suppliers & Staff',
+      desc: isSw ? 'Simamia oda za manunuzi (PO), wasambazaji na mahudhurio' : 'Manage purchase orders, supplier accounts, and staff attendance',
       icon: Contact,
       shortcut: 'Alt + 6',
       action: () => setActiveTab('suppliers')
     },
     {
       id: 'accounting',
-      category: 'Finance & Administration',
-      title: 'Go to Reports & Accounting',
-      desc: 'View profit & loss, balance sheet, cash flow, and general ledger',
+      category: isSw ? 'Fedha & Utawala' : 'Finance & Administration',
+      title: isSw ? 'Ripoti & Uhasibu' : 'Go to Reports & Accounting',
+      desc: isSw ? 'Tazama Faida & Hasara, Mizania, Mtiririko wa Fedha na Leja' : 'View profit & loss, balance sheet, cash flow, and general ledger',
       icon: TrendingUp,
       shortcut: 'Alt + 7',
       action: () => setActiveTab('accounting')
     },
     {
       id: 'aiAssistant',
-      category: 'Finance & Administration',
-      title: 'Go to Business Intelligence',
-      desc: 'Run automated performance and financial health analysis',
+      category: isSw ? 'Fedha & Utawala' : 'Finance & Administration',
+      title: isSw ? 'Uchambuzi wa Biashara' : 'Go to Business Intelligence',
+      desc: isSw ? 'Fanya tathmini ya mwenendo wa mauzo, faida na stoki' : 'Run automated performance and financial health analysis',
       icon: Cpu,
       shortcut: 'Alt + 8',
       action: () => setActiveTab('aiAssistant')
     },
     {
       id: 'settings',
-      category: 'Finance & Administration',
-      title: 'Go to Settings & Audit Log',
-      desc: 'Configure business profile, branches, and security audit trail',
+      category: isSw ? 'Fedha & Utawala' : 'Finance & Administration',
+      title: isSw ? 'Mipangilio & Ukaguzi' : 'Go to Settings & Audit Log',
+      desc: isSw ? 'Hariri taarifa za duka, matawi na kumbukumbu za ukaguzi' : 'Configure business profile, branches, and security audit trail',
       icon: Settings,
       shortcut: 'Alt + 9',
       action: () => setActiveTab('settings')
     },
     {
       id: 'backup',
-      category: 'Finance & Administration',
-      title: 'Go to Backup & Data',
-      desc: 'Export data backups, CSV reports, and restore snapshots',
+      category: isSw ? 'Fedha & Utawala' : 'Finance & Administration',
+      title: isSw ? 'Hifadhi ya Data & Backup' : 'Go to Backup & Data',
+      desc: isSw ? 'Pakua nakala ya data, hifadhi mtandaoni au rejesha mfumo' : 'Export data backups, CSV reports, and restore snapshots',
       icon: Database,
       shortcut: 'Alt + 0',
       action: () => setActiveTab('backup')
     },
+    ...(setLanguage
+      ? [
+          {
+            id: 'toggle-language',
+            category: isSw ? 'Mipangilio ya Kazi' : 'Workspace Actions',
+            title: isSw ? 'Badili Lugha → English (EN)' : 'Switch Language → Kiswahili (SW)',
+            desc: isSw
+              ? 'Badilisha mfumo mzima uwe katika lugha ya Kiingereza'
+              : 'Switch the entire application into 100% Kiswahili',
+            icon: Globe,
+            shortcut: isSw ? 'EN' : 'SW',
+            action: () => setLanguage(isSw ? 'EN' : 'SW')
+          }
+        ]
+      : []),
     {
       id: 'toggle-sidebar',
-      category: 'Workspace Actions',
-      title: 'Toggle Sidebar Collapse',
-      desc: 'Expand or collapse the left navigation sidebar',
+      category: isSw ? 'Mipangilio ya Kazi' : 'Workspace Actions',
+      title: isSw ? 'Kunja / Kunjua Upau wa Pembeni' : 'Toggle Sidebar Collapse',
+      desc: isSw ? 'Panua au punguza upau wa menyu ya kushoto' : 'Expand or collapse the left navigation sidebar',
       icon: Maximize2,
       shortcut: 'Alt + S',
       action: () => {
@@ -199,9 +217,9 @@ export default function CommandPalette({
     },
     {
       id: 'open-qr-studio',
-      category: 'Workspace Actions',
-      title: 'Open QR Code & Label Studio',
-      desc: 'Generate and print QR codes and shelf labels for products and invoices',
+      category: isSw ? 'Mipangilio ya Kazi' : 'Workspace Actions',
+      title: isSw ? 'Fungua Studio ya QR & Lebo' : 'Open QR Code & Label Studio',
+      desc: isSw ? 'Tengeneza na chapisha QR codes na lebo za bidhaa na ankara' : 'Generate and print QR codes and shelf labels for products and invoices',
       icon: QrCode,
       shortcut: 'QR Studio',
       action: () => {
@@ -278,7 +296,7 @@ export default function CommandPalette({
             ref={inputRef}
             type="text"
             className="w-full pl-9 pr-12 py-1 text-xs font-medium focus:outline-none placeholder-slate-400 text-slate-900 bg-transparent"
-            placeholder="Search modules, actions, or tools..."
+            placeholder={isSw ? 'Tafuta sehemu, kitendo, au zana...' : 'Search modules, actions, or tools...'}
             value={query}
             onChange={e => {
               setQuery(e.target.value);
@@ -291,13 +309,15 @@ export default function CommandPalette({
         </div>
 
         <div className="px-4 py-2 bg-slate-50 text-[10px] text-slate-500 font-semibold border-b border-slate-100 flex justify-between items-center">
-          <span>Quick Navigation & Actions</span>
+          <span>{isSw ? 'Ufikiaji wa Haraka & Vitendo' : 'Quick Navigation & Actions'}</span>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
-              <span className="border border-slate-200 px-1 rounded bg-white text-[9px] font-mono">↑↓</span> Navigate
+              <span className="border border-slate-200 px-1 rounded bg-white text-[9px] font-mono">↑↓</span>{' '}
+              {isSw ? 'Chagua' : 'Navigate'}
             </span>
             <span className="flex items-center gap-1">
-              <span className="border border-slate-200 px-1 rounded bg-white text-[9px] font-mono">ENTER</span> Open
+              <span className="border border-slate-200 px-1 rounded bg-white text-[9px] font-mono">ENTER</span>{' '}
+              {isSw ? 'Fungua' : 'Open'}
             </span>
           </div>
         </div>
@@ -306,7 +326,7 @@ export default function CommandPalette({
           {filtered.length === 0 ? (
             <div className="text-center py-10 text-slate-500 text-xs flex flex-col items-center justify-center gap-2">
               <HelpCircle className="h-6 w-6 text-slate-300" />
-              <span>No matching modules or commands found</span>
+              <span>{isSw ? 'Hakuna matokeo yaliyopatikana' : 'No matching modules or commands found'}</span>
             </div>
           ) : (
             filtered.map((item, idx) => {
@@ -353,7 +373,7 @@ export default function CommandPalette({
                               isSelected ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700'
                             }`}
                           >
-                            Current
+                            {isSw ? 'Hapa' : 'Current'}
                           </span>
                         )}
                       </div>
@@ -387,7 +407,7 @@ export default function CommandPalette({
         <div className="p-3 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-500 flex items-center justify-between">
           <span>Duka OS Enterprise Suite</span>
           <span>
-            Active Role: <strong className="text-slate-800">{currentUser.role}</strong>
+            {isSw ? 'Wadhifa:' : 'Active Role:'} <strong className="text-slate-800">{currentUser.role}</strong>
           </span>
         </div>
       </div>

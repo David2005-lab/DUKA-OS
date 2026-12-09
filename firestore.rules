@@ -120,10 +120,36 @@ service cloud.firestore {
         'purchases', 'transfers', 'notifications', 'audit', 'license'
       ] &&
       data.moduleName == expectedModuleId &&
-      data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 100000 &&
+      data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 1000000 &&
       data.items is list && data.items.size() <= 500 &&
       (data.items.size() == 0 || data.items[0] is map) &&
       data.config is map && data.config.keys().size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidBackupChunk(data, expectedOwnerId, expectedChunkId) {
+      return data.keys().hasAll([
+        'ownerId', 'chunkId', 'moduleName', 'chunkIndex', 'totalChunks',
+        'items', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'chunkId', 'moduleName', 'chunkIndex', 'totalChunks',
+        'items', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerId == expectedOwnerId &&
+      isValidId(data.chunkId) &&
+      data.chunkId == expectedChunkId &&
+      data.moduleName in [
+        'branches', 'employees', 'products', 'customers',
+        'suppliers', 'invoices', 'quotations', 'transactions',
+        'purchases', 'transfers', 'notifications', 'audit'
+      ] &&
+      data.chunkIndex is int && data.chunkIndex >= 1 && data.chunkIndex <= 500 &&
+      data.totalChunks is int && data.totalChunks >= 1 && data.totalChunks <= 500 &&
+      data.items is list && data.items.size() <= 250 &&
+      (data.items.size() == 0 || data.items[0] is map) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -177,6 +203,34 @@ service cloud.firestore {
       data.maxBranches is int && data.maxBranches >= 1 && data.maxBranches <= 999 &&
       data.revoked is bool &&
       data.revokedAt is string && data.revokedAt.size() <= 32 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLicenseBinding(data, expectedHash) {
+      return data.keys().hasAll([
+        'keyHash', 'boundOwnerUid', 'boundDeviceId', 'boundShopId',
+        'boundShopLabel', 'activatedAtClient', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'keyHash', 'boundOwnerUid', 'boundDeviceId', 'boundShopId',
+        'boundShopLabel', 'activatedAtClient', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keyHash is string &&
+      data.keyHash.size() == 64 &&
+      data.keyHash.matches('^[a-fA-F0-9]{64}$') &&
+      data.keyHash == expectedHash &&
+      isValidId(data.boundOwnerUid) &&
+      isValidId(data.boundDeviceId) &&
+      data.boundShopId is string &&
+      data.boundShopId.size() <= 128 &&
+      data.boundShopId.matches('^[a-zA-Z0-9_\\-]*$') &&
+      data.boundShopLabel is string &&
+      data.boundShopLabel.size() >= 1 &&
+      data.boundShopLabel.size() <= 120 &&
+      data.activatedAtClient is string &&
+      data.activatedAtClient.size() >= 1 &&
+      data.activatedAtClient.size() <= 40 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -354,6 +408,39 @@ service cloud.firestore {
 
         allow delete: if isValidId(userId) && isValidId(moduleId) && (isOwner(userId) || isAdmin());
       }
+
+      // Subcollection: Overflow Backup Chunks (Unlimited Records >250/module)
+      match /backupChunks/{chunkId} {
+        allow get: if isValidId(userId) && isValidId(chunkId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isValidId(userId) && isValidId(chunkId)
+          && isOwner(userId)
+          && isValidBackupChunk(incoming(), userId, chunkId)
+          && existsAfter(/databases/$(database)/documents/userAccounts/$(userId))
+          && getAfter(/databases/$(database)/documents/userAccounts/$(userId)).data.uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(chunkId)
+          && isValidBackupChunk(incoming(), userId, chunkId)
+          && exists(/databases/$(database)/documents/userAccounts/$(userId))
+          && get(/databases/$(database)/documents/userAccounts/$(userId)).data.uid == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().chunkId == existing().chunkId
+          && incoming().moduleName == existing().moduleName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'chunkIndex', 'totalChunks', 'items', 'updatedAt'
+              ]))
+            || isAdmin()
+          );
+
+        allow delete: if isValidId(userId) && isValidId(chunkId) && (isOwner(userId) || isAdmin());
+      }
     }
 
     match /issuedLicenses/{licenseId} {
@@ -414,6 +501,40 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(keyHash) && isBootstrappedAdmin();
+    }
+
+    // Zero-PII 1-shop / 1-owner activation lock preventing key sharing across businesses
+    match /licenseBindings/{keyHash} {
+      allow get: if isValidId(keyHash) && keyHash.size() == 64;
+      allow list: if isAdmin();
+
+      allow create: if isValidId(keyHash)
+        && keyHash.size() == 64
+        && isVerifiedUser()
+        && isValidLicenseBinding(incoming(), keyHash)
+        && incoming().boundOwnerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(keyHash)
+        && keyHash.size() == 64
+        && isVerifiedUser()
+        && isValidLicenseBinding(incoming(), keyHash)
+        && incoming().keyHash == existing().keyHash
+        && incoming().boundOwnerUid == existing().boundOwnerUid
+        && incoming().boundDeviceId == existing().boundDeviceId
+        && incoming().activatedAtClient == existing().activatedAtClient
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().boundOwnerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'boundShopId', 'boundShopLabel', 'updatedAt'
+            ]))
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(keyHash) && keyHash.size() == 64 && isAdmin();
     }
 
     // Shared multi-device real-time shop workspaces
