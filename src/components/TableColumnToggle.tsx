@@ -18,27 +18,20 @@ export interface TableColumnDef {
 export function useColumnVisibility(tableKey: string, columns: TableColumnDef[]) {
   const storageKey = `SmartERP_TableCols_${tableKey}`;
 
-  const buildDefaults = (isMobile: boolean): Record<string, boolean> => {
+  const buildDefaults = (): Record<string, boolean> => {
     const map: Record<string, boolean> = {};
     for (const col of columns) {
-      if (col.pinned) {
-        map[col.id] = true;
-      } else if (isMobile && col.defaultVisibleMobile === false) {
-        map[col.id] = false;
-      } else {
-        map[col.id] = true;
-      }
+      map[col.id] = true;
     }
     return map;
   };
 
   const [visibleMap, setVisibleMap] = useState<Record<string, boolean>>(() => {
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved) as Record<string, boolean>;
-        const merged = buildDefaults(isMobile);
+        const merged = buildDefaults();
         for (const col of columns) {
           if (col.pinned) {
             merged[col.id] = true;
@@ -51,7 +44,7 @@ export function useColumnVisibility(tableKey: string, columns: TableColumnDef[])
     } catch {
       // ignore storage errors
     }
-    return buildDefaults(isMobile);
+    return buildDefaults();
   });
 
   const toggleColumn = (id: string) => {

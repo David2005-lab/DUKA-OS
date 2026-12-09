@@ -44,11 +44,12 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
     recommendations: { title: string; detail: string; category: string }[];
   } | null>(null);
 
-  const runPerformanceAnalysis = async () => {
-    setLoading(true);
-    setErrorMsg('');
-
-    await new Promise(resolve => setTimeout(resolve, 350));
+  const runPerformanceAnalysis = async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg('');
+      await new Promise(resolve => setTimeout(resolve, 350));
+    }
 
     const products = db.getProducts();
     const transactions = db.getTransactions();
@@ -213,7 +214,16 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
   };
 
   useEffect(() => {
-    runPerformanceAnalysis();
+    void runPerformanceAnalysis(false);
+    const handleLiveUpdate = () => {
+      void runPerformanceAnalysis(true);
+    };
+    window.addEventListener('db-update', handleLiveUpdate);
+    window.addEventListener('storage', handleLiveUpdate);
+    return () => {
+      window.removeEventListener('db-update', handleLiveUpdate);
+      window.removeEventListener('storage', handleLiveUpdate);
+    };
   }, [language]);
 
   return (
@@ -242,7 +252,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
         </div>
 
         <button
-          onClick={runPerformanceAnalysis}
+          onClick={() => void runPerformanceAnalysis(false)}
           disabled={loading}
           className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
         >

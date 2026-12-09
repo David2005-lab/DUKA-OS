@@ -132,6 +132,13 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
     loadData();
     // Default system date setting
     setDueDate(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]); // 15 days term
+    const handleLiveUpdate = () => loadData();
+    window.addEventListener('db-update', handleLiveUpdate);
+    window.addEventListener('storage', handleLiveUpdate);
+    return () => {
+      window.removeEventListener('db-update', handleLiveUpdate);
+      window.removeEventListener('storage', handleLiveUpdate);
+    };
   }, [currentBranch]);
 
   // Append product to invoice builder table

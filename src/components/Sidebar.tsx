@@ -475,60 +475,60 @@ export default function Sidebar({
       {/* =========================================================================
           1. DEDICATED MOBILE TOP BAR (Fixed at top on screens < md)
           ========================================================================= */}
-      <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white border-b border-slate-200 z-40 px-3 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+      <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white border-b border-slate-200 z-40 px-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => setMobileMenuOpen(true)}
-            className="h-9 w-9 flex items-center justify-center rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer border border-slate-200"
+            className="h-9 w-9 flex items-center justify-center rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer border border-slate-200 shrink-0"
             id="mobile-nav-toggle"
-            aria-label="Open Navigation Menu"
-            title="Open Navigation Menu"
+            aria-label={sw ? 'Fungua Menyu' : 'Open Navigation Menu'}
+            title={sw ? 'Fungua Menyu' : 'Open Navigation Menu'}
           >
             <Menu className="h-4.5 w-4.5 text-slate-700" />
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             {profile?.logoUrl ? (
               <img
                 src={profile.logoUrl}
-                className="h-7 w-7 object-contain rounded-md border border-slate-200"
+                className="h-7 w-7 object-contain rounded-md border border-slate-200 shrink-0"
                 alt="Business Logo"
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="h-7 w-7 bg-slate-900 rounded-md flex items-center justify-center text-white font-bold text-xs">
+              <div className="h-7 w-7 bg-slate-900 rounded-md flex items-center justify-center text-white font-bold text-xs shrink-0">
                 DK
               </div>
             )}
-            <span className="font-sans font-bold text-sm text-slate-900 tracking-tight">Duka OS</span>
+            <span className="font-sans font-bold text-sm text-slate-900 tracking-tight truncate">Duka OS</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+            className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
               isOnline
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-amber-50 text-amber-700 border-amber-300'
             }`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-            <span>{isOnline ? 'Online' : 'Offline'}</span>
+            <span>{isOnline ? (sw ? 'Mtandaoni' : 'Online') : 'Offline'}</span>
           </span>
 
           <button
             onClick={() => setShowShiftModal(true)}
-            className="h-8 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+            className="h-8 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center gap-1 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
             title={sw ? 'Cashier na Zamu ya Sasa' : 'Active Cashier & Shift'}
           >
             <UserCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-            <span className="max-w-[80px] truncate">{activeOperator || (sw ? 'Weka Cashier' : 'Set Cashier')}</span>
+            <span className="max-w-[68px] truncate">{activeOperator || (sw ? 'Cashier' : 'Cashier')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => openQRGenerator()}
-            className="h-8 w-8 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+            className="h-8 w-8 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             title={sw ? 'Studio ya QR Code & Lebo' : 'QR Code & Label Studio'}
           >
             <QrCode className="h-4 w-4" />
@@ -537,7 +537,7 @@ export default function Sidebar({
       </header>
 
       {/* =========================================================================
-          2. MOBILE SLIDE-OUT DRAWER
+          2. MOBILE SLIDE-OUT DRAWER (Mirrors Desktop Sidebar 1:1)
           ========================================================================= */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
@@ -547,263 +547,458 @@ export default function Sidebar({
           />
 
           <div
-            className="relative w-80 max-w-[85vw] h-full bg-white flex flex-col shadow-xl border-r border-slate-200 z-50"
+            className="relative w-80 max-w-[88vw] h-full bg-white flex flex-col shadow-xl border-r border-slate-200 z-50 select-none justify-between"
             onClick={e => e.stopPropagation()}
           >
-            {/* Drawer Header */}
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-white">
-              <div className="flex items-center gap-2.5">
-                {profile?.logoUrl ? (
-                  <img
-                    src={profile.logoUrl}
-                    className="h-8 w-8 object-contain rounded-lg border border-slate-200"
-                    alt="Business Logo"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <div className="h-8 w-8 bg-slate-900 rounded-lg flex items-center justify-center text-white font-bold text-xs">
-                    DK
-                  </div>
-                )}
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-sans font-bold text-sm text-slate-900">Duka OS</span>
-                    <span className="text-[10px] bg-slate-100 text-slate-600 font-semibold px-1.5 py-0.5 rounded border border-slate-200">
-                      Enterprise
+            {/* Top Section: Brand & Global Search (Matches Desktop Sidebar) */}
+            <div className="px-3.5 py-3.5 border-b border-slate-200/80 shrink-0 space-y-3 bg-gradient-to-b from-slate-50/70 to-white">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 overflow-hidden">
+                  {profile?.logoUrl ? (
+                    <img
+                      src={profile.logoUrl}
+                      className="h-9 w-9 object-contain rounded-xl border border-slate-200 shrink-0 shadow-2xs bg-white"
+                      alt="Business Logo"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <div className="h-9 w-9 bg-slate-900 rounded-xl flex items-center justify-center text-white font-black text-xs shrink-0 shadow-2xs">
+                      DK
+                    </div>
+                  )}
+                  <div className="leading-tight overflow-hidden">
+                    <h2 className="font-sans font-extrabold text-sm tracking-tight text-slate-900 flex items-center gap-1.5">
+                      <span>Duka OS</span>
+                      <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded-md border border-blue-200/80">
+                        Enterprise
+                      </span>
+                    </h2>
+                    <span className="text-[11px] font-medium text-slate-500 block truncate mt-0.5">
+                      {profile?.name || (sw ? 'Eneo la Biashara' : 'Business Suite')}
                     </span>
                   </div>
-                  <span className="text-[11px] text-slate-500 font-medium block truncate max-w-[170px]">
-                    {profile?.name || (sw ? 'Eneo la Biashara' : 'Business Workspace')}
-                  </span>
                 </div>
+
+                <button
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                  title={sw ? 'Funga Menyu' : 'Close Menu'}
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
 
-              <button
-                onClick={() => setMobileMenuOpen(false)}
-                className="h-8 w-8 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors"
-                title={sw ? 'Funga Menyu' : 'Close Menu'}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Mobile Search Bar */}
-            <div className="p-3 border-b border-slate-200">
+              {/* Global Search Input */}
               <div className="relative">
                 <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
                 <input
                   type="text"
-                  placeholder={sw ? 'Tafuta bidhaa, wateja, ankara...' : 'Search products, customers, invoices...'}
-                  className="w-full pl-8 pr-8 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  placeholder={sw ? 'Tafuta bidhaa, ankara, wateja...' : 'Search products, invoices, clients...'}
+                  className="w-full pl-8.5 pr-7 py-2 bg-slate-50/90 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white text-slate-900 transition-all"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                 />
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600"
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 )}
-              </div>
-            </div>
 
-            {/* Search results tray */}
-            {searchQuery.trim() && (
-              <div className="bg-slate-50 border-b border-slate-200 p-2.5 max-h-48 overflow-y-auto space-y-2 text-xs">
-                {!hasSearchResults ? (
-                  <span className="text-slate-500 block text-center py-2 font-medium">
-                    {sw ? 'Hakuna taarifa iliyolingana' : 'No matching records found'}
-                  </span>
-                ) : (
-                  <>
-                    {searchResults.products.map(p => (
-                      <div
-                        key={p.id}
-                        className="flex justify-between items-center gap-2 border-b border-slate-200/60 pb-1.5"
-                      >
-                        <span className="font-semibold truncate max-w-[150px] text-slate-800">{p.name}</span>
-                        <button
-                          onClick={() => {
-                            handleSelectProductPOS(p);
-                            setMobileMenuOpen(false);
-                          }}
-                          className="bg-slate-900 text-white font-semibold px-2 py-0.5 rounded text-[10px]"
-                        >
-                          {sw ? 'Uza POS' : 'Open in POS'}
-                        </button>
-                      </div>
-                    ))}
-                    {searchResults.customers.map(c => (
-                      <div
-                        key={c.id}
-                        onClick={() => {
-                          handleSelectCustomer(c);
-                          setMobileMenuOpen(false);
-                        }}
-                        className="flex justify-between items-center gap-2 border-b border-slate-200/60 pb-1.5 cursor-pointer"
-                      >
-                        <span className="font-semibold truncate text-blue-600">{c.fullName}</span>
-                        <span className="text-[10px] text-slate-500 font-medium">{sw ? 'Mteja' : 'Customer'}</span>
-                      </div>
-                    ))}
-                    {searchResults.invoices.map(inv => (
-                      <div
-                        key={inv.id}
-                        onClick={() => {
-                          handleSelectInvoice(inv);
-                          setMobileMenuOpen(false);
-                        }}
-                        className="flex justify-between items-center gap-2 border-b border-slate-200/60 pb-1.5 cursor-pointer"
-                      >
-                        <span className="font-mono text-slate-800 font-medium">{inv.invoiceNumber}</span>
-                        <span className="text-[10px] text-slate-600 font-mono">
-                          TZS {inv.grandTotal.toLocaleString()}
-                        </span>
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* Navigation Groups List */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-5 select-none">
-              {groups.map((group, gIdx) => (
-                <div key={gIdx} className="space-y-1">
-                  <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase block px-2.5 mb-1.5">
-                    {group.title}
-                  </span>
-                  {group.items.map(item => {
-                    const hasAuth = item.roles.includes(currentUser.role);
-                    const allowedByTier = isTabAllowedForTier(item.id, activeLicense.tier);
-                    const reqTier = getRequiredTierForTab(item.id);
-                    const Icon = item.icon;
-                    const active = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        disabled={!hasAuth}
-                        onClick={() => handleSelectTab(item.id, hasAuth, item.label)}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                          !hasAuth
-                            ? 'opacity-40 cursor-not-allowed text-slate-400'
-                            : active
-                              ? 'bg-slate-900 text-white font-semibold'
-                              : !allowedByTier
-                                ? 'text-slate-500 hover:bg-amber-50/70'
-                                : 'text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <Icon className={`h-4 w-4 ${active ? 'text-white' : 'text-slate-500'}`} />
-                          <div className="text-left leading-tight">
-                            <span className="block">{item.label}</span>
-                            <span
-                              className={`text-[10px] font-normal block mt-0.5 ${
-                                active ? 'text-slate-300' : 'text-slate-500'
-                              }`}
+                {searchQuery.trim() && (
+                  <div className="absolute top-full left-0 right-0 mt-1.5 max-h-[260px] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-2 z-50">
+                    {!hasSearchResults ? (
+                      <p className="text-center py-3 text-slate-500 text-xs">
+                        {sw ? 'Hakuna taarifa iliyolingana' : 'No matching records found'}
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 text-xs">
+                        {searchResults.products.map(p => (
+                          <div
+                            key={p.id}
+                            className="p-1.5 rounded-lg hover:bg-slate-50 flex justify-between items-center gap-2"
+                          >
+                            <span className="font-medium truncate text-slate-800 max-w-[155px]">{p.name}</span>
+                            <button
+                              onClick={() => {
+                                handleSelectProductPOS(p);
+                                setMobileMenuOpen(false);
+                              }}
+                              className="bg-slate-900 text-white px-2 py-0.5 rounded text-[10px] font-medium shrink-0 cursor-pointer"
                             >
-                              {item.desc}
+                              POS
+                            </button>
+                          </div>
+                        ))}
+                        {searchResults.customers.map(c => (
+                          <div
+                            key={c.id}
+                            onClick={() => {
+                              handleSelectCustomer(c);
+                              setMobileMenuOpen(false);
+                            }}
+                            className="p-1.5 rounded-lg hover:bg-slate-50 cursor-pointer flex justify-between items-center"
+                          >
+                            <span className="font-medium text-blue-600 truncate">{c.fullName}</span>
+                            <span className="text-[10px] text-slate-400">{sw ? 'Mteja' : 'Customer'}</span>
+                          </div>
+                        ))}
+                        {searchResults.invoices.map(inv => (
+                          <div
+                            key={inv.id}
+                            onClick={() => {
+                              handleSelectInvoice(inv);
+                              setMobileMenuOpen(false);
+                            }}
+                            className="p-1.5 rounded-lg hover:bg-slate-50 cursor-pointer flex justify-between items-center"
+                          >
+                            <span className="font-mono text-slate-700 font-medium">{inv.invoiceNumber}</span>
+                            <span className="text-[10px] text-slate-500 font-mono">
+                              TZS {inv.grandTotal.toLocaleString()}
                             </span>
                           </div>
-                        </div>
-                        {!hasAuth ? (
-                          <Lock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                        ) : !allowedByTier ? (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold uppercase shrink-0">
-                            {reqTier === 'Professional' ? 'PRO' : 'ENT'}
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* Mobile Bottom Quick Controls */}
-            <div className="p-3 border-t border-slate-200 bg-slate-50 space-y-2.5 shrink-0 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-500">{sw ? 'Lugha (Language)' : 'Language'}</span>
-                <div className="flex items-center p-0.5 rounded-lg bg-white border border-slate-200">
+            {/* Collapsible Navigation Groups (Matches Desktop Sidebar 1:1) */}
+            <div className="flex-1 min-h-0 overflow-y-auto py-3.5 px-3 space-y-4 custom-scrollbar">
+              {groups.map((group, groupIdx) => {
+                const isGroupCollapsed = Boolean(collapsedGroups[group.key]);
+                return (
+                  <div key={groupIdx} className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(group.key)}
+                      className="w-full flex items-center justify-between px-2.5 mb-1.5 group/header cursor-pointer select-none"
+                    >
+                      <span className="text-[10px] font-extrabold tracking-widest text-slate-400 uppercase group-hover/header:text-slate-600 transition-colors">
+                        {group.title}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[9px] font-semibold text-slate-300">{group.items.length}</span>
+                        <ChevronRight
+                          className={`h-3 w-3 text-slate-400 transition-transform duration-200 ${
+                            isGroupCollapsed ? '' : 'rotate-90'
+                          }`}
+                        />
+                      </div>
+                    </button>
+
+                    {!isGroupCollapsed && (
+                      <div className="space-y-1 animate-fade-in">
+                        {group.items.map(item => {
+                          const hasAuth = item.roles.includes(currentUser.role);
+                          const allowedByTier = isTabAllowedForTier(item.id, activeLicense.tier);
+                          const reqTier = getRequiredTierForTab(item.id);
+                          const Icon = item.icon;
+                          const active = activeTab === item.id;
+
+                          return (
+                            <button
+                              key={item.id}
+                              disabled={!hasAuth}
+                              onClick={() => handleSelectTab(item.id, hasAuth, item.label)}
+                              className={`w-full group/item relative rounded-xl flex items-center px-2.5 py-2 gap-2.5 transition-all duration-150 ${
+                                !hasAuth
+                                  ? 'opacity-35 cursor-not-allowed text-slate-400'
+                                  : active
+                                    ? 'bg-slate-900 text-white shadow-sm'
+                                    : !allowedByTier
+                                      ? 'hover:bg-amber-50/80 text-slate-600 hover:text-slate-900'
+                                      : 'hover:bg-slate-100/90 text-slate-700 hover:text-slate-950'
+                              }`}
+                            >
+                              {active && (
+                                <span className="absolute left-0 top-2 bottom-2 w-1 bg-blue-400 rounded-r-full" />
+                              )}
+
+                              <div
+                                className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                                  active
+                                    ? 'bg-white/15 text-white'
+                                    : !allowedByTier
+                                      ? 'bg-amber-50 text-amber-700 group-hover/item:bg-amber-100'
+                                      : 'bg-slate-100 text-slate-600 group-hover/item:bg-white group-hover/item:text-slate-900 group-hover/item:shadow-2xs'
+                                }`}
+                              >
+                                <Icon className="h-4 w-4 shrink-0" />
+                              </div>
+
+                              <div className="leading-tight text-left overflow-hidden flex-1 min-w-0">
+                                <span className={`text-xs block truncate ${active ? 'font-bold text-white' : 'font-semibold text-slate-800'}`}>
+                                  {item.label}
+                                </span>
+                                <span
+                                  className={`text-[10px] block truncate mt-0.5 ${
+                                    active ? 'text-slate-300 font-normal' : 'text-slate-400 font-normal group-hover/item:text-slate-500'
+                                  }`}
+                                >
+                                  {item.desc}
+                                </span>
+                              </div>
+
+                              {!hasAuth ? (
+                                <Lock className="h-3 w-3 text-slate-400 shrink-0 ml-auto" />
+                              ) : !allowedByTier ? (
+                                <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold uppercase shrink-0 ml-auto">
+                                  {reqTier === 'Professional' ? 'PRO' : 'ENT'}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Compact Lower Workspace Controls (Identical 3-Row Desktop Footer) */}
+            <div className="p-2.5 border-t border-slate-200 bg-slate-50/90 shrink-0 space-y-2 relative">
+              {/* Row 1: Cashier Shift Card + Quick PIN Lock + PIN */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => {
+                    setShowShiftModal(true);
+                    setMobileMenuOpen(false);
+                  }}
+                  className="flex-1 min-w-0 p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer shadow-2xs"
+                  title={sw ? 'Dhibiti Cashier na Zamu ya Sasa' : 'Manage Active Cashier & Shift'}
+                >
+                  <div className="flex items-center gap-2 overflow-hidden">
+                    <div
+                      className={`h-6 w-6 rounded-md flex items-center justify-center text-white font-bold text-[10px] shrink-0 ${
+                        activeOperator ? 'bg-emerald-600' : 'bg-slate-400'
+                      }`}
+                    >
+                      {activeOperator ? activeOperator.substring(0, 2).toUpperCase() : 'OP'}
+                    </div>
+                    <div className="leading-none overflow-hidden">
+                      <div className="text-[11px] font-bold text-slate-900 truncate">
+                        {activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')}
+                      </div>
+                      <div className="text-[9.5px] font-medium text-slate-500 truncate mt-0.5">
+                        {translateShiftDisplay(activeShift, sw)}
+                      </div>
+                    </div>
+                  </div>
+                  <UserCheck className={`h-3.5 w-3.5 shrink-0 ml-1 ${activeOperator ? 'text-emerald-600' : 'text-slate-400'}`} />
+                </button>
+
+                {isPrivilegedRole(currentUser.role) ? (
+                  <button
+                    type="button"
+                    onClick={() => applyRoleChange('Cashier')}
+                    className="px-2 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                    title={sw ? 'Funga mfumo uwe wa Cashier (utahitaji PIN ya Mmiliki kufungua)' : 'Lock terminal into Cashier Mode (requires Owner PIN to unlock)'}
+                  >
+                    <Lock className="h-3 w-3 text-amber-600" />
+                    <span>{sw ? 'Funga' : 'Lock'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingRole('Owner');
+                      setPendingCashierSwitch(null);
+                      setPinModalOpen(true);
+                    }}
+                    className="px-2 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                    title={sw ? 'Fungua hali ya Mmiliki / Meneja kwa PIN' : 'Unlock Owner / Manager mode with 4-digit PIN'}
+                  >
+                    <KeyRound className="h-3 w-3 text-amber-400" />
+                    <span>{sw ? 'Fungua' : 'Unlock'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingRole(null);
+                    setPendingCashierSwitch(null);
+                    setPinModalOpen(true);
+                  }}
+                  className="px-2 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold shrink-0 transition-colors cursor-pointer"
+                  title={sw ? 'Dhibiti PIN ya Mmiliki' : 'Manage 4-digit Owner Security PIN'}
+                >
+                  PIN
+                </button>
+              </div>
+
+              {/* Row 2: Compact 2-Column Role & Branch Selectors */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1">
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                    <ShieldCheck className="h-2.5 w-2.5 text-slate-400" />
+                    {sw ? 'Cheo' : 'Role'}
+                  </span>
+                  <select
+                    value={currentUser.role}
+                    onChange={e => handleRoleChange(e.target.value as UserRole)}
+                    className="w-full bg-transparent text-[11px] font-bold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
+                  >
+                    {roles.map(r => (
+                      <option key={r} value={r}>
+                        {r} {!isPrivilegedRole(currentUser.role) && isPrivilegedRole(r) ? '🔒' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1">
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                    <Building2 className="h-2.5 w-2.5 text-slate-400" />
+                    {sw ? 'Tawi' : 'Branch'}
+                  </span>
+                  <select
+                    value={currentBranch}
+                    onChange={e => {
+                      const nextVal = e.target.value;
+                      if (nextVal === '__upgrade__') {
+                        setMobileMenuOpen(false);
+                        if (onOpenSubscription) onOpenSubscription();
+                        return;
+                      }
+                      db.setCurrentBranch(nextVal);
+                      setCurrentBranch(nextVal);
+                    }}
+                    className="w-full bg-transparent text-[11px] font-bold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
+                  >
+                    <option value="branch-main">{sw ? 'Tawi Kuu (HQ)' : 'HQ / Main'}</option>
+                    {branches
+                      .filter(b => b.id !== 'branch-main')
+                      .slice(0, Math.max(0, getEffectiveMaxBranches(activeLicense) - 1))
+                      .map(b => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    {branches.length > getEffectiveMaxBranches(activeLicense) && (
+                      <option value="__upgrade__">{sw ? '🔒 + Fungua Matawi' : '🔒 + Unlock Branches'}</option>
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              {/* Row 3: Language Switcher + Package Plan + QR + Notifications */}
+              <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-200/80">
+                <div className="flex items-center p-0.5 rounded-md bg-white border border-slate-200 shrink-0">
                   <button
                     type="button"
                     onClick={() => setLanguage('SW')}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
-                      sw ? 'bg-slate-900 text-white' : 'text-slate-600'
+                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold cursor-pointer ${
+                      sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
+                    title="Tumia Kiswahili 100%"
                   >
-                    Kiswahili
+                    SW
                   </button>
                   <button
                     type="button"
                     onClick={() => setLanguage('EN')}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
-                      !sw ? 'bg-slate-900 text-white' : 'text-slate-600'
+                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold cursor-pointer ${
+                      !sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
+                    title="Switch to English"
                   >
-                    English
+                    EN
                   </button>
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-500">{sw ? 'Tawi' : 'Active Branch'}</span>
-                <select
-                  value={currentBranch}
-                  onChange={e => {
-                    db.setCurrentBranch(e.target.value);
-                    setCurrentBranch(e.target.value);
+                {onOpenSubscription && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenSubscription();
+                    }}
+                    className="flex-1 py-1 px-2 rounded-md bg-white hover:bg-blue-50/70 border border-slate-200 hover:border-blue-300 flex items-center justify-center gap-1 text-[10px] font-bold text-slate-700 transition-colors cursor-pointer truncate"
+                    title={sw ? 'Dhibiti Kifurushi & Namba ya Usajili' : 'Manage Subscription Package & Enter Activation Code'}
+                  >
+                    <KeyRound className="h-3 w-3 text-blue-600 shrink-0" />
+                    <span className="truncate">{activeLicense.tier}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openQRGenerator();
                   }}
-                  className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800"
+                  className="py-1 px-2 flex items-center justify-center gap-1 rounded-md bg-white hover:bg-slate-100 text-slate-700 cursor-pointer transition-colors text-[10px] font-bold border border-slate-200 shrink-0"
+                  title={sw ? 'Studio ya QR Code' : 'Open QR Code & Label Studio'}
                 >
-                  <option value="branch-main">{sw ? 'Tawi Kuu (HQ)' : 'HQ / Main Branch'}</option>
-                  {branches
-                    .filter(b => b.id !== 'branch-main')
-                    .map(b => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
+                  <QrCode className="h-3 w-3 text-slate-600" />
+                  <span>QR</span>
+                </button>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-500">{sw ? 'Cheo' : 'Access Role'}</span>
-                <select
-                  value={currentUser.role}
-                  onChange={e => handleRoleChange(e.target.value as UserRole)}
-                  className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800"
-                >
-                  {roles.map(r => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                {/* Notifications Popover */}
+                <div className="relative shrink-0">
+                  <button
+                    onClick={() => setShowNotifications(!showNotifications)}
+                    className="p-1.5 border border-slate-200 bg-white rounded-md relative text-slate-600 cursor-pointer hover:bg-slate-100"
+                    title={sw ? 'Taarifa za Mfumo' : 'System Notifications'}
+                  >
+                    <Bell className="h-3.5 w-3.5" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-1 -right-1 bg-blue-600 text-white rounded-full text-[9px] w-4 h-4 flex items-center justify-center font-bold">
+                        {unreadCount}
+                      </span>
+                    )}
+                  </button>
 
-              <button
-                onClick={() => {
-                  setShowShiftModal(true);
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full py-2 px-3 rounded-lg bg-white border border-slate-200 text-slate-800 flex items-center justify-between font-medium cursor-pointer hover:bg-slate-100 transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <UserCheck className="h-4 w-4 text-emerald-600" />
-                  <span className="text-slate-500">Cashier:</span>
-                  <span className="text-slate-900 font-semibold">
-                    {activeOperator || (sw ? 'Weka Cashier' : 'Set Cashier')}
-                  </span>
+                  {showNotifications && (
+                    <div className="absolute right-0 bottom-full mb-2 w-72 max-h-72 overflow-y-auto rounded-xl shadow-xl border bg-white border-slate-200 z-50 p-3">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2">
+                        <span className="font-semibold text-xs text-slate-900">
+                          {sw ? 'Taarifa & Arifa' : 'Notifications'}
+                        </span>
+                        {unreadCount > 0 && (
+                          <button
+                            onClick={handleMarkRead}
+                            className="text-blue-600 hover:underline text-[11px] font-medium cursor-pointer"
+                          >
+                            {sw ? 'Weka zote zimesomwa' : 'Mark all as read'}
+                          </button>
+                        )}
+                      </div>
+                      <div className="space-y-1.5">
+                        {notifications.length === 0 ? (
+                          <p className="text-center text-xs text-slate-500 py-4">
+                            {sw ? 'Hakuna taarifa mpya.' : 'No new notifications.'}
+                          </p>
+                        ) : (
+                          notifications.map(n => (
+                            <div
+                              key={n.id}
+                              className={`p-2 rounded-lg border text-xs ${
+                                n.read
+                                  ? 'bg-slate-50 border-slate-100 text-slate-600'
+                                  : 'bg-blue-50/60 border-blue-200 text-slate-900 font-medium'
+                              }`}
+                            >
+                              <div className="font-semibold text-slate-900">{n.title}</div>
+                              <p className="text-slate-600 text-[11px] mt-0.5 leading-snug">{n.message}</p>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-              </button>
+              </div>
 
-              <div className="pt-2 border-t border-slate-200/80 text-center">
-                <span className="text-[10px] font-semibold tracking-wider uppercase text-slate-400">
+              <div className="pt-1 border-t border-slate-200/70 text-center">
+                <span className="text-[9.5px] font-semibold tracking-wider uppercase text-slate-400 block truncate">
                   Powered by <strong className="text-slate-700 font-bold">DEV TEK INNOVATION</strong>
                 </span>
               </div>

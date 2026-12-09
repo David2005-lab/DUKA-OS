@@ -71,6 +71,13 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
 
   useEffect(() => {
     loadCRMData();
+    const handleLiveUpdate = () => loadCRMData();
+    window.addEventListener('db-update', handleLiveUpdate);
+    window.addEventListener('storage', handleLiveUpdate);
+    return () => {
+      window.removeEventListener('db-update', handleLiveUpdate);
+      window.removeEventListener('storage', handleLiveUpdate);
+    };
   }, [currentBranch]);
 
   const handleSubmitCustomer = (e: React.FormEvent) => {

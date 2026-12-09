@@ -35,6 +35,7 @@ import { ExportButton } from './ExportButton';
 import { exportInventoryToCSV, exportInventoryToPDF } from '../utils/exportHelpers';
 import CameraBarcodeScannerModal from './CameraBarcodeScannerModal';
 import { openQRGenerator, parseScannedQrPayload } from '../utils/qrUtils';
+import { compressImageDataUrl } from '../utils/firebaseSync';
 import {
   LicenseInfo,
   TIER_CONFIGS,
@@ -165,6 +166,13 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
 
   useEffect(() => {
     loadData();
+    const handleLiveUpdate = () => loadData();
+    window.addEventListener('db-update', handleLiveUpdate);
+    window.addEventListener('storage', handleLiveUpdate);
+    return () => {
+      window.removeEventListener('db-update', handleLiveUpdate);
+      window.removeEventListener('storage', handleLiveUpdate);
+    };
   }, [currentBranch]);
 
   useEffect(() => {
@@ -220,15 +228,16 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
 
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          setPImages([reader.result]);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      void compressImageDataUrl(dataUrl, 300, 28000).then((compressed) => {
+        setPImages([compressed || dataUrl]);
+      });
+    };
+    reader.readAsDataURL(file);
   };
 
   // Camera Scanner Handlers

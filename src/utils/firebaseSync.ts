@@ -259,6 +259,7 @@ export function subscribeToCloudAuth(callback: (user: User | null) => void): () 
 }
 
 export function formatFirebaseAuthError(err: unknown): string {
+  const isSw = db.getLanguage() === 'SW';
   const code =
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: unknown }).code || '')
@@ -267,26 +268,42 @@ export function formatFirebaseAuthError(err: unknown): string {
 
   switch (code) {
     case 'auth/operation-not-allowed':
-      return 'Email & Password sign-in is not enabled yet in Firebase Console (Authentication -> Sign-in method -> Email/Password).';
+      return isSw
+        ? 'Kuingia kwa Email na Neno la Siri hakujawashwa bado kwenye Firebase Console. Fungua Firebase Console -> mradi wa feisty-authority-qr6mz -> Authentication -> Sign-in method -> Add new provider -> chagua Email/Password -> washa (Enable) kisha Save.'
+        : 'Email & Password sign-in is not enabled yet in Firebase Console. Open Firebase Console -> feisty-authority-qr6mz -> Authentication -> Sign-in method -> Email/Password -> Enable -> Save.';
     case 'auth/email-already-in-use':
-      return 'This email already has an account. Switch to Sign In or Reset Password.';
+      return isSw
+        ? 'Barua pepe hii tayari imesajiliwa. Tumia sehemu ya Ingia (Sign In) au Badili Neno la Siri.'
+        : 'This email already has an account. Switch to Sign In or Reset Password.';
     case 'auth/weak-password':
-      return 'Password is too weak. Please enter at least 6 characters.';
+      return isSw
+        ? 'Neno la siri ni dhaifu. Weka angalau herufi au tarakimu 6.'
+        : 'Password is too weak. Please enter at least 6 characters.';
     case 'auth/invalid-email':
-      return 'Please enter a valid email address.';
+      return isSw
+        ? 'Tafadhali weka anwani sahihi ya barua pepe (email).'
+        : 'Please enter a valid email address.';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'Incorrect email or password. Try again or use Reset Password.';
+      return isSw
+        ? 'Email au neno la siri si sahihi. Jaribu tena au tumia Badili Neno la Siri.'
+        : 'Incorrect email or password. Try again or use Reset Password.';
     case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a few minutes and try again.';
+      return isSw
+        ? 'Majaribio mengi yamefanyika. Tafadhali subiri dakika chache kisha jaribu tena.'
+        : 'Too many attempts. Please wait a few minutes and try again.';
     case 'auth/network-request-failed':
-      return 'No internet connection. Connect online to sign in or verify your account.';
+      return isSw
+        ? 'Hakuna intaneti. Unganisha intaneti ili kuingia au kuthibitisha akaunti.'
+        : 'No internet connection. Connect online to sign in or verify your account.';
     case 'auth/popup-blocked':
     case 'auth/popup-closed-by-user':
-      return 'Google sign-in popup was closed or blocked. Use Email & Password above instead.';
+      return isSw
+        ? 'Dirisha la Google limefungwa au kuzuiwa. Tumia Email na Neno la Siri hapo juu.'
+        : 'Google sign-in popup was closed or blocked. Use Email & Password above instead.';
     default:
-      return message || 'Authentication failed. Please try again.';
+      return message || (isSw ? 'Hitilafu ya kuingia. Tafadhali jaribu tena.' : 'Authentication failed. Please try again.');
   }
 }
 
@@ -433,15 +450,168 @@ export async function signOutCloudEmail(): Promise<void> {
 // SANITIZATION & BOUNDARY HELPERS (Synced with firebase-blueprint.json)
 // =========================================================================
 
+export async function compressImageDataUrl(
+  dataUrl: string,
+  maxDim = 300,
+  maxChars = 28000
+): Promise<string> {
+  if (!dataUrl || typeof dataUrl !== 'string') return '';
+  if (!dataUrl.startsWith('data:image/') || dataUrl.startsWith('data:image/svg')) {
+    return dataUrl;
+  }
+  if (dataUrl.length <= maxChars || typeof document === 'undefined' || typeof Image === 'undefined') {
+    return dataUrl;
+  }
+
+  return await new Promise<string>(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const origW = img.naturalWidth || img.width || maxDim;
+        const origH = img.naturalHeight || img.height || maxDim;
+        let dim = maxDim;
+        let best = '';
+
+        for (let pass = 0; pass < 3; pass++) {
+          let w = origW;
+          let h = origH;
+          if (w > dim || h > dim) {
+            if (w >= h) {
+              h = Math.max(1, Math.round((h * dim) / w));
+              w = dim;
+            } else {
+              w = Math.max(1, Math.round((w * dim) / h));
+              h = dim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, w);
+          canvas.height = Math.max(1, h);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) break;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          for (const q of [0.76, 0.62, 0.48]) {
+            const candidate = canvas.toDataURL('image/jpeg', q);
+            best = !best || candidate.length < best.length ? candidate : best;
+            if (candidate.length <= maxChars) {
+              resolve(candidate);
+              return;
+            }
+          }
+          dim = Math.max(96, Math.round(dim * 0.7));
+        }
+
+        resolve(best && best.length <= 65000 ? best : dataUrl.slice(0, 65000));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+const IMAGE_SYNC_MIGRATION_KEY = 'SmartERP_ImageCloudMigration_v2';
+
+/**
+ * Downscales any oversized local product/profile images so they sync intact across all devices,
+ * and ensures existing primary-device photos trigger a cloud sync once after update.
+ */
+export async function optimizeStoredImagesForCloudSync(): Promise<{
+  updatedProducts: number;
+  updatedProfile: boolean;
+}> {
+  let updatedProducts = 0;
+  let updatedProfile = false;
+
+  try {
+    const products = db.getProducts();
+    let productsChanged = false;
+    let hasAnyProductImage = false;
+
+    const nextProducts = await Promise.all(
+      products.map(async prod => {
+        if (!Array.isArray(prod.images) || prod.images.length === 0) return prod;
+        const nextImgs: string[] = [];
+        let prodChanged = false;
+
+        for (const rawImg of prod.images) {
+          if (typeof rawImg !== 'string' || !rawImg.trim()) continue;
+          hasAnyProductImage = true;
+          if (rawImg.startsWith('data:image/') && !rawImg.startsWith('data:image/svg') && rawImg.length > 30000) {
+            const shrunk = await compressImageDataUrl(rawImg, 300, 28000);
+            nextImgs.push(shrunk);
+            if (shrunk !== rawImg) prodChanged = true;
+          } else {
+            nextImgs.push(rawImg);
+          }
+        }
+
+        if (prodChanged) {
+          updatedProducts++;
+          productsChanged = true;
+          return { ...prod, images: nextImgs };
+        }
+        return prod;
+      })
+    );
+
+    if (productsChanged) {
+      const json = JSON.stringify(nextProducts);
+      try {
+        localStorage.setItem('SmartERP_Products', json);
+      } catch {
+        // Keep in IndexedDB vault
+      }
+      void vaultPut('SmartERP_Products', json);
+      markDirtyCloudModuleByStorageKey('SmartERP_Products');
+    }
+
+    const profile = db.getProfile();
+    if (profile?.logoUrl && profile.logoUrl.startsWith('data:image/') && !profile.logoUrl.startsWith('data:image/svg') && profile.logoUrl.length > 30000) {
+      const shrunkLogo = await compressImageDataUrl(profile.logoUrl, 240, 26000);
+      if (shrunkLogo !== profile.logoUrl) {
+        const nextProfile = { ...profile, logoUrl: shrunkLogo };
+        const pJson = JSON.stringify(nextProfile);
+        try {
+          localStorage.setItem('SmartERP_Profile', pJson);
+        } catch {
+          // ignore
+        }
+        void vaultPut('SmartERP_Profile', pJson);
+        markDirtyCloudModuleByStorageKey('SmartERP_Profile');
+        updatedProfile = true;
+      }
+    }
+
+    if (localStorage.getItem(IMAGE_SYNC_MIGRATION_KEY) !== 'done') {
+      localStorage.setItem(IMAGE_SYNC_MIGRATION_KEY, 'done');
+      if (hasAnyProductImage || Boolean(profile?.logoUrl)) {
+        markDirtyCloudModuleByStorageKey('SmartERP_Products');
+        if (profile?.logoUrl) {
+          markDirtyCloudModuleByStorageKey('SmartERP_Profile');
+        }
+      }
+    }
+  } catch {
+    // Non-fatal local optimization fallback
+  }
+
+  return { updatedProducts, updatedProfile };
+}
+
 function sanitizeValue(value: unknown, depth = 0): unknown {
   if (value === undefined) return null;
   if (value === null) return null;
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
   if (typeof value === 'string') {
-    // Prevent huge base64 data URLs from blowing past 1 MiB Firestore document cap
-    if (value.startsWith('data:image/') && value.length > 24000) {
-      return '';
+    // Keep product/logo image data URLs intact up to 65 KB; never slice base64 mid-string
+    if (value.startsWith('data:image/')) {
+      return value.length <= 65000 ? value : '';
     }
     return value.length > 8000 ? value.slice(0, 8000) : value;
   }
@@ -652,6 +822,8 @@ export async function syncWorkspaceToCloud(
   if (!user.emailVerified) {
     throw new Error('Please verify your email link first (check Inbox or Spam), then click "I Verified — Continue".');
   }
+
+  await optimizeStoredImagesForCloudSync();
 
   const profile = db.getProfile();
   const branches = db.getBranches();
@@ -2019,7 +2191,20 @@ function mergeRecordsById(localArr: any[], remoteArr: any[]): any[] {
   });
   remoteArr.forEach(item => {
     if (item && typeof item === 'object' && item.id) {
-      byId.set(String(item.id), item);
+      const key = String(item.id);
+      const prev = byId.get(key);
+      if (
+        prev &&
+        Array.isArray(prev.images) &&
+        prev.images.some((img: unknown) => typeof img === 'string' && img.trim().length > 0) &&
+        Array.isArray(item.images) &&
+        item.images.length > 0 &&
+        !item.images.some((img: unknown) => typeof img === 'string' && img.trim().length > 0)
+      ) {
+        byId.set(key, { ...item, images: prev.images });
+      } else {
+        byId.set(key, item);
+      }
     }
   });
   return Array.from(byId.values());
@@ -2099,6 +2284,9 @@ export async function pushShopWorkspaceModules(
   if (!user || !user.uid || !shopId || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
 
   const targetMods = onlyModules && onlyModules.length > 0 ? onlyModules : SHOP_SYNC_MODULE_IDS;
+  if (targetMods.includes('products') || targetMods.includes('profile')) {
+    await optimizeStoredImagesForCloudSync();
+  }
   const deviceId = getDeviceInstanceId().slice(0, 120);
   const actorName = (user.displayName || user.email || 'Staff').slice(0, 120);
 
@@ -2121,7 +2309,18 @@ export async function pushShopWorkspaceModules(
       modulePayloads.push({ id: 'employees', recordCount: list.length, items: sanitizeArrayItems(list, 500), config: {} });
     } else if (modId === 'products') {
       const list = db.getProducts();
-      modulePayloads.push({ id: 'products', recordCount: list.length, items: sanitizeArrayItems(list, 500), config: {} });
+      let sanitizedProducts = sanitizeArrayItems(list, 500);
+      if (JSON.stringify(sanitizedProducts).length > 760_000) {
+        const compacted = await Promise.all(
+          list.slice(-500).map(async prod => {
+            if (!Array.isArray(prod.images) || prod.images.length === 0) return prod;
+            const tinyThumb = await compressImageDataUrl(prod.images[0] || '', 150, 9500);
+            return { ...prod, images: tinyThumb ? [tinyThumb] : [] };
+          })
+        );
+        sanitizedProducts = sanitizeArrayItems(compacted, 500);
+      }
+      modulePayloads.push({ id: 'products', recordCount: list.length, items: sanitizedProducts, config: {} });
     } else if (modId === 'customers') {
       const list = db.getCustomers();
       modulePayloads.push({ id: 'customers', recordCount: list.length, items: sanitizeArrayItems(list, 500), config: {} });

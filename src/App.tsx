@@ -127,6 +127,8 @@ import {
   findPendingInvitesForEmail,
   joinShopWorkspace,
   pushShopWorkspaceModules,
+  pullInitialShopModules,
+  optimizeStoredImagesForCloudSync,
   subscribeToShopLiveSync,
   SHOP_SYNC_MODULE_IDS,
   ShopSyncModuleId,
@@ -258,6 +260,7 @@ export default function App() {
     }
     setIsSyncing(true);
     try {
+      await optimizeStoredImagesForCloudSync();
       const dirtyBefore = getDirtyCloudModules();
       const res = await syncWorkspaceToCloud(
         targetUser,
@@ -267,14 +270,15 @@ export default function App() {
           ? { onlyModules: dirtyBefore }
           : undefined
       );
-      if (joinedShop?.shopId) {
+      const activeShop = joinedShop || getJoinedShopMeta();
+      if (activeShop?.shopId) {
         const dirtyShopMods = opts?.fullSync
           ? undefined
           : dirtyBefore.filter((m): m is ShopSyncModuleId =>
               SHOP_SYNC_MODULE_IDS.includes(m as ShopSyncModuleId)
             );
         if (opts?.fullSync || (dirtyShopMods && dirtyShopMods.length > 0)) {
-          await pushShopWorkspaceModules(targetUser, joinedShop.shopId, dirtyShopMods);
+          await pushShopWorkspaceModules(targetUser, activeShop.shopId, dirtyShopMods);
         }
       }
       setCloudSyncMeta(getLastCloudSyncMeta());
@@ -327,6 +331,8 @@ export default function App() {
   const runVerifiedCloudSessionInit = async (user: User) => {
     if (!user || !user.emailVerified || !navigator.onLine) return;
     try {
+      await optimizeStoredImagesForCloudSync();
+
       if (!getJoinedShopMeta()) {
         const foundInvites = await findPendingInvitesForEmail(user);
         setPendingShopInvites(foundInvites);
@@ -336,16 +342,26 @@ export default function App() {
               ? `Mwaliko wa timu unapatikana: Jiunge na "${foundInvites[0].shopName}" kwenye Cloud Backup.`
               : `Team invite available: Join "${foundInvites[0].shopName}" in Cloud Backup.`
           );
+          if (!hasLocalWorkspaceData()) {
+            setShowCloudModal(true);
+          }
         }
       }
 
       const cloudSummary = await inspectCloudBackup(user);
       if (cloudSummary) {
         const alreadyRestoredThisDevice = getLastRestoredUid() === user.uid;
+        const localLastSyncedAt = getLastCloudSyncMeta().lastSyncedAt || '';
+        const hasRemoteNewerSnapshot =
+          Boolean(cloudSummary.syncedAtClient) && cloudSummary.syncedAtClient > localLastSyncedAt;
+        const needsOneTimeImageRefresh =
+          localStorage.getItem('SmartERP_ImageRestoreCheck_v2') !== 'done';
+
         if (!hasLocalWorkspaceData()) {
           // Brand-new or wiped device: recover automatically!
           setIsRestoringCloud(true);
           const restored = await restoreWorkspaceFromCloud(user);
+          localStorage.setItem('SmartERP_ImageRestoreCheck_v2', 'done');
           setIsRestoringCloud(false);
           setCloudSyncMeta(getLastCloudSyncMeta());
           if (restored.restored) {
@@ -361,12 +377,19 @@ export default function App() {
           setShowCloudModal(true);
         } else if (hasPendingCloudSync()) {
           await runCloudSync(user, true);
+        } else if (hasRemoteNewerSnapshot || needsOneTimeImageRefresh) {
+          localStorage.setItem('SmartERP_ImageRestoreCheck_v2', 'done');
+          setIsRestoringCloud(true);
+          await restoreWorkspaceFromCloud(user);
+          setIsRestoringCloud(false);
+          setCloudSyncMeta(getLastCloudSyncMeta());
         }
       } else {
         // First time this email connects: immediately create initial cloud backup
         await runCloudSync(user, true);
       }
     } catch {
+      setIsRestoringCloud(false);
       // Non-fatal offline or transient error; local storage stays intact
     }
   };
@@ -409,6 +432,9 @@ export default function App() {
     if (!cloudUser || !cloudEmailVerified || !joinedShop?.shopId || !isOnline) return;
 
     let cancelled = false;
+    void pullInitialShopModules(joinedShop.shopId).catch(() => {
+      // ignore initial pull error when offline/transient
+    });
     void fetchShopDirectory(joinedShop.shopId)
       .then(dir => {
         if (!cancelled) {
@@ -1704,11 +1730,11 @@ export default function App() {
                 <div className="space-y-3">
                   {/* KPI Summary Cards Area Header & Export Action */}
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                         {sw ? 'Vipimo Muhimu vya Utendaji (KPI)' : 'Key Performance Indicators'}
                       </span>
-                      <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">
+                      <span className="text-[11px] text-slate-400 font-medium">
                         {sw
                           ? '• Buruta kadi kubadili mpangilio au weka kipanya kuona uchambuzi'
                           : '• Drag cards to reorder or hover for detailed breakdowns'}
@@ -2821,7 +2847,7 @@ export default function App() {
       />
     </div>
   ) : (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col md:flex-row">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col md:flex-row overflow-x-hidden">
       <Sidebar
         activeTab={activeTab}
         setActiveTab={handleSelectTab}
@@ -2848,11 +2874,11 @@ export default function App() {
       />
 
       {/* Main Workspace Container */}
-      <main className="flex-1 min-w-0 transition-all duration-200 pt-16 md:pt-6 px-4 md:px-6 lg:px-8 pb-10 animate-fade-in">
+      <main className="flex-1 min-w-0 transition-all duration-200 pt-16 md:pt-6 px-3.5 sm:px-4 md:px-6 lg:px-8 pb-10 animate-fade-in">
         <div className="w-full max-w-7xl mx-auto space-y-5">
           {/* Top Workspace Header & Breadcrumb Navigation */}
-          <header className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5">
-            <div className="flex items-center gap-2 overflow-hidden text-xs">
+          <header className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 bg-white border border-slate-200 rounded-xl px-3.5 sm:px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 overflow-hidden text-xs">
               <button
                 onClick={() => setActiveTab('dashboard')}
                 className="flex items-center gap-1.5 hover:text-blue-600 transition-colors cursor-pointer text-slate-700 font-bold shrink-0"
@@ -2862,8 +2888,8 @@ export default function App() {
                 <span>{profile?.name || 'Duka OS'}</span>
               </button>
               <ChevronRight className="h-3.5 w-3.5 text-slate-300 shrink-0" />
-              <span className="text-slate-500 truncate hidden sm:inline">{currentBreadcrumb.category}</span>
-              <ChevronRight className="h-3.5 w-3.5 text-slate-300 shrink-0 hidden sm:inline" />
+              <span className="text-slate-500 truncate">{currentBreadcrumb.category}</span>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-300 shrink-0" />
               <span className="font-semibold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200/80 text-xs shrink-0">
                 {currentBreadcrumb.label}
               </span>
@@ -2923,18 +2949,18 @@ export default function App() {
                     : `${activeLicense.tier} Plan`}
                 </span>
                 {activeLicense.expiresAt !== 'LIFETIME' && (
-                  <span className="hidden xl:inline text-[10px] opacity-80 font-mono">
+                  <span className="text-[10px] opacity-80 font-mono">
                     ({Math.max(0, getLicenseDaysRemaining(activeLicense))}{sw ? 's' : 'd'})
                   </span>
                 )}
               </button>
 
-              <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
                 <Building2 className="h-3.5 w-3.5 text-slate-400" />
                 <span>{activeBranchName}</span>
               </div>
 
-              <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
                 <ShieldCheck className="h-3.5 w-3.5 text-slate-400" />
                 <span>{currentUser.role}</span>
               </div>
@@ -2946,7 +2972,7 @@ export default function App() {
                 </span>
                 {cloudSyncMeta.hasPending && (
                   <span
-                    className="hidden xl:inline text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200"
+                    className="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200"
                     title={
                       sw
                         ? 'Imehifadhiwa kwenye kifaa — inasubiri kusawazishwa mtandaoni'
@@ -3013,7 +3039,7 @@ export default function App() {
                 ) : (
                   <CloudOff className="h-3.5 w-3.5 text-amber-200" />
                 )}
-                <span className="hidden md:inline max-w-[140px] truncate">
+                <span className="max-w-[140px] truncate">
                   {cloudUser && cloudEmailVerified
                     ? cloudSyncMeta.hasPending
                       ? sw
@@ -3044,7 +3070,7 @@ export default function App() {
                 title={sw ? 'Fungua Utafutaji wa Haraka (Ctrl+K)' : 'Open Command Search (Ctrl+K)'}
               >
                 <Search className="h-3.5 w-3.5 text-slate-500" />
-                <span className="hidden sm:inline">{sw ? 'Tafuta' : 'Search'}</span>
+                <span>{sw ? 'Tafuta' : 'Search'}</span>
                 <kbd className="hidden md:inline text-[10px] font-mono bg-white px-1.5 py-0.2 rounded border border-slate-200 text-slate-500">
                   ⌘K
                 </kbd>
@@ -3084,7 +3110,7 @@ export default function App() {
                 }
               >
                 <QrCode className="h-3.5 w-3.5 text-slate-700" />
-                <span className="hidden sm:inline">{sw ? 'Studio QR' : 'QR Studio'}</span>
+                <span>{sw ? 'Studio QR' : 'QR Studio'}</span>
                 {!TIER_CONFIGS[activeLicense.tier].allowQRStudio && (
                   <span className="px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">PRO</span>
                 )}
@@ -3097,7 +3123,7 @@ export default function App() {
                 title={sw ? 'Fungua Mwongozo wa Mfumo' : 'Open Interactive Workspace Tour'}
               >
                 <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
-                <span className="hidden sm:inline">{sw ? 'Mwongozo' : 'Tour'}</span>
+                <span>{sw ? 'Mwongozo' : 'Tour'}</span>
               </button>
             </div>
           </header>

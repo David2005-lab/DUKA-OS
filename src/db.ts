@@ -342,14 +342,18 @@ export const db = {
       db.logAudit('DELETE', 'Invoice', `Deleted Invoice: ${num}`, userEmail);
     }
   },
-  addInvoice: (invoice: Invoice, userEmail: string) => {
+  addInvoice: (
+    invoice: Invoice,
+    userEmail: string,
+    options?: { skipStockDeduction?: boolean; skipLedgerTransaction?: boolean }
+  ) => {
     const list = db.getInvoices();
     list.push(invoice);
     db.saveInvoices(list);
     db.logAudit('CREATE', 'Invoice', `Created ${invoice.status} Invoice ${invoice.invoiceNumber}. Total: ${invoice.grandTotal}`, userEmail);
 
-    // If Paid or Partially paid, record ledger double entry immediately
-    if (invoice.amountPaid > 0) {
+    // If Paid or Partially paid, record ledger double entry unless caller already logged it (e.g. POS)
+    if (invoice.amountPaid > 0 && !options?.skipLedgerTransaction) {
       db.addTransaction({
         id: `txn-inv-${invoice.id}-${Date.now()}`,
         type: 'Sale',
@@ -364,8 +368,8 @@ export const db = {
       }, userEmail);
     }
 
-    // Adjust quantities if the invoice is marked as Approved or Paid
-    if (invoice.status === 'Paid' || invoice.status === 'Approved' || invoice.status === 'Sent') {
+    // Adjust quantities if the invoice is marked as Approved or Paid unless caller already deducted stock
+    if (!options?.skipStockDeduction && (invoice.status === 'Paid' || invoice.status === 'Approved' || invoice.status === 'Sent')) {
       db.deductStockForInvoice(invoice, userEmail);
     }
   },
@@ -410,17 +414,23 @@ export const db = {
   deductStockForInvoice: (invoice: Invoice, userEmail: string) => {
     const products = db.getProducts();
     invoice.items.forEach((item) => {
-      // Find matching product either by name, barcode or sku
-      const pIdx = products.findIndex((p) => p.sku === item.sku || p.barcode === item.barcode || p.name === item.productName);
+      // Match strictly by ID first, then non-empty SKU, non-empty barcode, or exact name
+      const pIdx = products.findIndex(
+        (p) =>
+          p.id === item.id ||
+          (item.sku && p.sku === item.sku) ||
+          (item.barcode && p.barcode === item.barcode) ||
+          p.name === item.productName
+      );
       if (pIdx !== -1) {
         const prod = products[pIdx];
         const branchId = invoice.branchId || 'branch-main';
         const currentQty = prod.branchStock[branchId] ?? prod.quantity;
-        
+
         // Relational trigger: Current Stock minus user sold amount
         const updatedQty = Math.max(0, currentQty - item.quantity);
         prod.branchStock[branchId] = updatedQty;
-        
+
         // Update global counter
         prod.quantity = Object.values(prod.branchStock).reduce((sum, v) => sum + v, 0);
 

@@ -134,9 +134,18 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
   }, [attachments]);
 
   useEffect(() => {
-    setProducts(db.getProducts());
-    setProfile(db.getProfile());
+    const loadCatalog = () => {
+      setProducts(db.getProducts());
+      setProfile(db.getProfile());
+    };
+    loadCatalog();
     setQuotationNumber(`QTN-${Date.now().toString().substring(5)}`);
+    window.addEventListener('db-update', loadCatalog);
+    window.addEventListener('storage', loadCatalog);
+    return () => {
+      window.removeEventListener('db-update', loadCatalog);
+      window.removeEventListener('storage', loadCatalog);
+    };
   }, []);
 
   useEffect(() => {

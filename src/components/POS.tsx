@@ -27,7 +27,8 @@ import {
   Camera,
   ShieldCheck,
   Calculator,
-  Bluetooth
+  Bluetooth,
+  Package
 } from 'lucide-react';
 import { Product, POSOrder, Transaction, Invoice } from '../types';
 import { db } from '../db';
@@ -59,6 +60,8 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
   // States
   const [products, setProducts] = useState<Product[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
 
   // WhatsApp states for POS completion receipts
@@ -159,10 +162,18 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     }
   }, [completedOrder, activeCashier, userEmail]);
 
-  // Load products & held cards
+  // Load products, held carts & live sales transactions
   const loadPOSData = () => {
-    setProducts(db.getProducts());
+    const freshProducts = db.getProducts();
+    setProducts(freshProducts);
+    setTransactions(db.getTransactions());
     setHeldCarts(loadHeldCarts());
+    setCart((prevCart) =>
+      prevCart.map((item) => {
+        const latestProd = freshProducts.find((p) => p.id === item.product.id);
+        return latestProd ? { ...item, product: latestProd } : item;
+      })
+    );
   };
 
   useEffect(() => {
@@ -181,6 +192,16 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       }
       localStorage.removeItem('SmartERP_AddProductToPOSId');
     }
+
+    const handleLiveUpdate = () => {
+      loadPOSData();
+    };
+    window.addEventListener('db-update', handleLiveUpdate);
+    window.addEventListener('storage', handleLiveUpdate);
+    return () => {
+      window.removeEventListener('db-update', handleLiveUpdate);
+      window.removeEventListener('storage', handleLiveUpdate);
+    };
   }, [currentBranch]);
 
   const loadHeldCarts = (): POSOrder[] => {
@@ -310,9 +331,13 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       return;
     }
 
-    // Double Check inventory logs
+    // Verify stock against latest DB quantities
+    const productsDb = db.getProducts();
     const hasError = cart.some((item) => {
-      const bStock = item.product.branchStock[currentBranch] ?? 0;
+      const liveProd = productsDb.find((p) => p.id === item.product.id);
+      const bStock = liveProd
+        ? (liveProd.branchStock[currentBranch] ?? liveProd.quantity ?? 0)
+        : (item.product.branchStock[currentBranch] ?? 0);
       return item.quantity > bStock;
     });
 
@@ -322,17 +347,14 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     }
 
     const orderId = `pos-${Date.now()}`;
-    const invoiceNumber = `POS-${new Date().toISOString().substring(0, 10).replace(/-/g, '')}-${Math.floor(100+Math.random()*900)}`;
+    const invoiceNumber = `POS-${new Date().toISOString().substring(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
 
-    // Decrement inventory automatically inside DB trigger!
-    const productsDb = db.getProducts();
+    // Deduct sold quantities ONCE per item
     cart.forEach((item) => {
       const pIdx = productsDb.findIndex((p) => p.id === item.product.id);
       if (pIdx !== -1) {
         const prod = productsDb[pIdx];
-        const curStock = prod.branchStock[currentBranch] ?? 0;
-        
-        // Automatic update logic
+        const curStock = prod.branchStock[currentBranch] ?? prod.quantity ?? 0;
         prod.branchStock[currentBranch] = Math.max(0, curStock - item.quantity);
         prod.quantity = Object.values(prod.branchStock).reduce((sum, val) => sum + val, 0);
         db.updateProduct(prod, userEmail);
@@ -357,7 +379,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       performedBy: `${activeCashier} (${activeShift})`
     }, userEmail);
 
-    // Save as dynamic Completed Invoice as well (Draft or Paid status)
+    // Save as Completed POS Invoice WITHOUT re-deducting stock or logging duplicate ledger entry
     const profile = db.getProfile();
     const uniqueVerificationHash = `VER-${orderId.substring(4)}-${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -410,7 +432,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       sellerSignature: activeCashier,
       verificationId: uniqueVerificationHash,
       qrCodeUrl: `${window.location.origin}/verify?type=receipt&id=${uniqueVerificationHash}&ref=${uniqueVerificationHash}`
-    }, userEmail);
+    }, userEmail, { skipStockDeduction: true, skipLedgerTransaction: true });
 
     setCompletedOrder({
       orderId,
@@ -442,6 +464,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     setAmountPaid('');
     setGlobalDiscount(0);
     setSplitPayment(false);
+    loadPOSData();
   };
 
   const handleBarcodeSubmit = (e: React.FormEvent) => {
@@ -536,7 +559,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   };
 
   const getSellingStats = () => {
-    const list = db.getTransactions().filter(tx => tx.type === 'Sale' && tx.branchId === currentBranch);
+    const list = transactions.filter(tx => tx.type === 'Sale' && tx.branchId === currentBranch);
     const todayStr = new Date().toISOString().split('T')[0];
     
     const getDiffDays = (dStr: string) => {
@@ -664,8 +687,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             }
           >
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span className="hidden sm:inline">{language === 'SW' ? 'Hakiki Risiti QR' : 'Verify Invoice QR'}</span>
-            <span className="sm:hidden">{language === 'SW' ? 'Hakiki QR' : 'Verify QR'}</span>
+            <span>{language === 'SW' ? 'Hakiki Risiti QR' : 'Verify Invoice QR'}</span>
           </button>
 
           <button
@@ -675,8 +697,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             title="Generate QR Code for products or invoices"
           >
             <QrCode className="h-3.5 w-3.5 text-blue-600" />
-            <span className="hidden sm:inline">QR Studio</span>
-            <span className="sm:hidden">QR</span>
+            <span>QR Studio</span>
           </button>
 
           {isBluetoothSupported() && (
@@ -712,7 +733,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 title="Pair 58mm or 80mm Bluetooth Thermal Printer"
               >
                 <Bluetooth className="h-3.5 w-3.5 text-blue-600" />
-                <span className="hidden md:inline">{btPrinterName ? btPrinterName : 'BT Printer'}</span>
+                <span>{btPrinterName ? btPrinterName : 'BT Printer'}</span>
               </button>
               <button
                 type="button"
@@ -791,8 +812,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   title={language === 'SW' ? 'Changanua Msimbo wa Bidhaa au Risiti kwa Kamera' : 'Scan Product Barcode or Invoice QR via Camera'}
                 >
                   <Camera className="h-4 w-4" />
-                  <span className="hidden sm:inline">{language === 'SW' ? 'Kamera Scan' : 'Camera Scan'}</span>
-                  <span className="sm:hidden">Scan</span>
+                  <span>{language === 'SW' ? 'Kamera Scan' : 'Camera Scan'}</span>
                 </button>
               </form>
 
@@ -873,15 +893,32 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                             : 'border-slate-200 dark:border-slate-850 hover:border-slate-300 dark:hover:border-slate-700'
                       }`}
                     >
-                      {/* Thumbnail / Accent block */}
-                      <div className="h-20 w-full mb-2 bg-slate-50 dark:bg-slate-900 rounded-lg flex items-center justify-center text-slate-400 relative overflow-hidden">
-                        {p.images?.[0] ? (
-                          <img src={p.images[0]} className="h-full w-full object-cover" alt={p.name} referrerPolicy="no-referrer" />
-                        ) : (
-                          <Barcode className="h-8 w-8 text-slate-300" />
-                        )}
+                      {/* Thumbnail / Product Photo */}
+                      <div className="h-24 w-full mb-2 bg-white dark:bg-slate-900 rounded-lg border border-slate-100 dark:border-slate-800 flex items-center justify-center text-slate-400 relative overflow-hidden">
+                        {(() => {
+                          const thumbUrl = p.images?.find((img) => Boolean(img && img.trim()));
+                          if (thumbUrl && !failedThumbIds[p.id]) {
+                            return (
+                              <img
+                                src={thumbUrl}
+                                className="h-full w-full object-contain p-0.5"
+                                alt={p.name}
+                                referrerPolicy="no-referrer"
+                                onError={() => setFailedThumbIds((prev) => ({ ...prev, [p.id]: true }))}
+                              />
+                            );
+                          }
+                          return (
+                            <div className="flex flex-col items-center justify-center gap-0.5 text-slate-300">
+                              <Package className="h-7 w-7" />
+                              <span className="text-[8px] font-bold uppercase tracking-wider text-slate-400">
+                                {p.category.slice(0, 8)}
+                              </span>
+                            </div>
+                          );
+                        })()}
                         <div className="absolute top-1 right-1">
-                          <span className={`text-[8.5px] px-1.5 py-0.5 rounded-full font-bold ${
+                          <span className={`text-[8.5px] px-1.5 py-0.5 rounded-full font-bold shadow-2xs ${
                             isOut ? 'bg-red-200 text-red-900' : isLow ? 'bg-amber-100 text-amber-900' : 'bg-green-100 text-green-900'
                           }`}>
                             {qty} {p.unit || 'pcs'}
@@ -1169,12 +1206,29 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   <p className="text-[10px] text-slate-405 mt-1">Select products or scan barcodes to begin sales ledger logging.</p>
                 </div>
               ) : (
-                cart.map((item) => (
+                cart.map((item) => {
+                  const liveProd = products.find((p) => p.id === item.product.id) || item.product;
+                  const thumbUrl = liveProd.images?.find((img) => Boolean(img && img.trim()));
+                  return (
                   <div 
                     key={item.product.id}
-                    className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-100 dark:border-slate-800 text-xs animate-fade-in"
+                    className="flex items-center justify-between gap-2.5 p-2.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-100 dark:border-slate-800 text-xs animate-fade-in"
                   >
-                    <div className="flex-1 min-w-0 pr-2">
+                    <div className="h-11 w-11 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 overflow-hidden shrink-0 flex items-center justify-center">
+                      {thumbUrl && !failedThumbIds[liveProd.id] ? (
+                        <img
+                          src={thumbUrl}
+                          alt={liveProd.name}
+                          className="h-full w-full object-contain p-0.5"
+                          referrerPolicy="no-referrer"
+                          onError={() => setFailedThumbIds((prev) => ({ ...prev, [liveProd.id]: true }))}
+                        />
+                      ) : (
+                        <Package className="h-5 w-5 text-slate-300" />
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0 pr-1">
                       <h4 className="font-bold text-slate-900 dark:text-white line-clamp-1">{item.product.name}</h4>
                       <span className="text-[10px] text-slate-400 font-mono">
                         TZS {(pricingMode === 'Wholesale' ? (item.product.wholesalePrice || item.product.sellingPrice) : item.product.sellingPrice).toLocaleString()} {item.product.unit ? '/'+item.product.unit : ''}
@@ -1207,7 +1261,8 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                       </button>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
 
@@ -1615,13 +1670,15 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                         : `*OFFICIAL SALES RECEIPT - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nHello Valued Client,\nThank you for choosing us. Here is your checkout receipt confirmation.\n\n*Grand Total:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Timestamp:* ${completedOrder.timestamp}\n\nVerify and download your PDF ticket here:\n🔗 ${qrUrl}`;
                     } else {
                       const listItemsText = completedOrder.items?.slice(0, 3).map(it => {
-                        return `• ${it.name} x${it.quantity} = TZS ${(it.sellingPrice * it.quantity).toLocaleString()}`;
+                        const prodName = it.product?.name || 'Bidhaa';
+                        const unitPrice = it.product?.sellingPrice || 0;
+                        return `• ${prodName} x${it.quantity} = TZS ${(unitPrice * it.quantity).toLocaleString()}`;
                       }).join('\n') || '';
                       const dots = (completedOrder.items?.length || 0) > 3 ? '\n• ...' : '';
 
                       return language === 'SW'
-                        ? `*MUHTASARI WA MAUZI - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nMteja: ${completedOrder.customerName}\n\n*BIDHAA ZILIZONUNULIWA:*\n${listItemsText}${dots}\n\n*Kiasi Jumla:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Njia:* ${completedOrder.paymentMethod}\n\n🔗 ${qrUrl}`
-                        : `*SALES RECEIPT SUMMARY - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nClient: ${completedOrder.customerName}\n\n*ITEMS PURHASED:*\n${listItemsText}${dots}\n\n*Grand Total:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Method:* ${completedOrder.paymentMethod}\n\n🔗 ${qrUrl}`;
+                        ? `*MUHTASARI WA MAUZI - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nMteja: Walk-In Customer\n\n*BIDHAA ZILIZONUNULIWA:*\n${listItemsText}${dots}\n\n*Kiasi Jumla:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Njia:* ${completedOrder.paymentMethod}\n\n🔗 ${qrUrl}`
+                        : `*SALES RECEIPT SUMMARY - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nClient: Walk-In Customer\n\n*ITEMS PURCHASED:*\n${listItemsText}${dots}\n\n*Grand Total:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Method:* ${completedOrder.paymentMethod}\n\n🔗 ${qrUrl}`;
                     }
                   })()}
                 </div>
@@ -1652,12 +1709,14 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     : `*OFFICIAL SALES RECEIPT - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nHello Valued Client,\nThank you for your business. Here is your checkout receipt transaction confirmation.\n\n*Grand Total:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Timestamp:* ${completedOrder.timestamp}\n\nVerify and download your PDF ticket here:\n${targetQR}\n\nWe look forward to serving you again!`;
                 } else {
                   const completeItemsText = completedOrder.items?.map(it => {
-                    return `• ${it.name} x${it.quantity} = TZS ${(it.sellingPrice * it.quantity).toLocaleString()}`;
+                    const prodName = it.product?.name || 'Bidhaa';
+                    const unitPrice = it.product?.sellingPrice || 0;
+                    return `• ${prodName} x${it.quantity} = TZS ${(unitPrice * it.quantity).toLocaleString()}`;
                   }).join('\n') || '';
 
                   fullTextStr = language === 'SW'
-                    ? `*MUHTASARI WA MAUZI - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nMteja: ${completedOrder.customerName}\n\n*MCHANGANUO WA BIDHAA:*\n${completeItemsText}\n\n*Kiasi Jumla:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Njia ya Malipo:* ${completedOrder.paymentMethod}\n*Saa na Tarehe:* ${completedOrder.timestamp}\n\nAngalia cheti kielektroniki rasmi hapa:\n${targetQR}`
-                    : `*SALES RECEIPT SUMMARY - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nClient: ${completedOrder.customerName}\n\n*ITEMS PURCHASED:*\n${completeItemsText}\n\n*Grand Total:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Method:* ${completedOrder.paymentMethod}\n*Timestamp:* ${completedOrder.timestamp}\n\nSecure PDF verification link:\n${targetQR}`;
+                    ? `*MUHTASARI WA MAUZI - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nMteja: Walk-In Customer\n\n*MCHANGANUO WA BIDHAA:*\n${completeItemsText}\n\n*Kiasi Jumla:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Njia ya Malipo:* ${completedOrder.paymentMethod}\n*Saa na Tarehe:* ${completedOrder.timestamp}\n\nAngalia cheti kielektroniki rasmi hapa:\n${targetQR}`
+                    : `*SALES RECEIPT SUMMARY - ${completedOrder.invoiceNumber || completedOrder.orderId.substring(0,8)}*\n\nClient: Walk-In Customer\n\n*ITEMS PURCHASED:*\n${completeItemsText}\n\n*Grand Total:* TZS ${completedOrder.grandTotal.toLocaleString()}\n*Method:* ${completedOrder.paymentMethod}\n*Timestamp:* ${completedOrder.timestamp}\n\nSecure PDF verification link:\n${targetQR}`;
                 }
 
                 const phoneParam = cleanedPhone ? `phone=${cleanedPhone}&` : '';

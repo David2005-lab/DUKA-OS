@@ -96,6 +96,13 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
   useEffect(() => {
     loadAllData();
+    const handleLiveUpdate = () => loadAllData();
+    window.addEventListener('db-update', handleLiveUpdate);
+    window.addEventListener('storage', handleLiveUpdate);
+    return () => {
+      window.removeEventListener('db-update', handleLiveUpdate);
+      window.removeEventListener('storage', handleLiveUpdate);
+    };
   }, [currentBranch]);
 
   // Handle supplier save

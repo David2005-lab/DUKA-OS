@@ -55,6 +55,13 @@ export default function EcommerceStore({ language, currentBranch }: EcommerceSto
 
   useEffect(() => {
     loadProducts();
+    const handleLiveUpdate = () => loadProducts();
+    window.addEventListener('db-update', handleLiveUpdate);
+    window.addEventListener('storage', handleLiveUpdate);
+    return () => {
+      window.removeEventListener('db-update', handleLiveUpdate);
+      window.removeEventListener('storage', handleLiveUpdate);
+    };
   }, [currentBranch]);
 
   // Filters

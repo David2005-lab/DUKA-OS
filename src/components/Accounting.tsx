@@ -59,6 +59,13 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
 
   useEffect(() => {
     loadData();
+    const handleLiveUpdate = () => loadData();
+    window.addEventListener('db-update', handleLiveUpdate);
+    window.addEventListener('storage', handleLiveUpdate);
+    return () => {
+      window.removeEventListener('db-update', handleLiveUpdate);
+      window.removeEventListener('storage', handleLiveUpdate);
+    };
   }, [currentBranch]);
 
   // Aggregate stats based STRICTLY on actual data

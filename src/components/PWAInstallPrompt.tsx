@@ -73,7 +73,7 @@ export const PWAInstallHeaderButton: React.FC<PWAInstallPromptProps> = ({ langua
       }
     >
       <Download className={`h-3.5 w-3.5 ${isInstallable ? 'text-white' : 'text-blue-600'}`} />
-      <span className="hidden sm:inline">
+      <span>
         {isSw ? (isInstallable ? 'Weka App' : 'Pata App') : isInstallable ? 'Install App' : 'Get App'}
       </span>
     </button>
