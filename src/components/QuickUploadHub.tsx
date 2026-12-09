@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { db } from '../db';
 import { Product, LanguageCode } from '../types';
+import { compressImageDataUrl } from '../utils/firebaseSync';
 
 interface QuickUploadHubProps {
   language?: LanguageCode;
@@ -209,19 +210,23 @@ export default function QuickUploadHub({
       }
       const reader = new FileReader();
       reader.onloadend = () => {
-        const base64 = reader.result as string;
-        setFilePreview(base64);
+        const rawBase64 = typeof reader.result === 'string' ? reader.result : '';
+        if (!rawBase64) return;
+        void compressImageDataUrl(rawBase64, 300, 28000).then((compressed) => {
+          const finalImg = compressed || rawBase64;
+          setFilePreview(finalImg);
 
-        const products = db.getProducts();
-        if (products.length > 0) {
-          const target = products[0];
-          target.images = [base64];
-          db.saveProducts(products);
-          addLog(isSw ? `Imefaulu: Picha imeunganishwa kwa "${target.name}".` : `Success: Attached product photo to "${target.name}".`);
-          onRefreshData();
-        } else {
-          addLog(isSw ? 'Onyesho la picha limehifadhiwa. Sajili bidhaa kwanza kwenye Stoki.' : 'Saved image preview. Add a product in Inventory first to attach photos.');
-        }
+          const products = db.getProducts();
+          if (products.length > 0) {
+            const target = products.find((p) => !p.images || p.images.length === 0) || products[0];
+            target.images = [finalImg];
+            db.saveProducts(products);
+            addLog(isSw ? `Imefaulu: Picha imeunganishwa kwa "${target.name}".` : `Success: Attached product photo to "${target.name}".`);
+            onRefreshData();
+          } else {
+            addLog(isSw ? 'Onyesho la picha limehifadhiwa. Sajili bidhaa kwanza kwenye Stoki.' : 'Saved image preview. Add a product in Inventory first to attach photos.');
+          }
+        });
       };
       reader.readAsDataURL(file);
     }

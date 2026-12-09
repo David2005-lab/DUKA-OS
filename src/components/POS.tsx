@@ -55,13 +55,27 @@ interface POSProps {
   userEmail: string;
 }
 
+const getProductThumbUrl = (p: Product): string => {
+  if (Array.isArray(p.images)) {
+    const found = p.images.find((img) => typeof img === 'string' && img.trim().length > 0);
+    if (found) return found.trim();
+  }
+  const extra = p as Product & { imageUrl?: string; photoUrl?: string; image?: string };
+  for (const cand of [extra.imageUrl, extra.photoUrl, extra.image]) {
+    if (typeof cand === 'string' && cand.trim().length > 0) {
+      return cand.trim();
+    }
+  }
+  return '';
+};
+
 export default function POS({ language, currentBranch, userEmail }: POSProps) {
   const t = translations[language];
 
   // States
   const [products, setProducts] = useState<Product[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
+  const [failedThumbKeys, setFailedThumbKeys] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
 
   // WhatsApp states for POS completion receipts
@@ -894,31 +908,32 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                       }`}
                     >
                       {/* Thumbnail / Product Photo */}
-                      <div className="h-24 w-full mb-2 bg-white dark:bg-slate-900 rounded-lg border border-slate-100 dark:border-slate-800 flex items-center justify-center text-slate-400 relative overflow-hidden">
+                      <div className="h-28 w-full mb-2 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800 flex items-center justify-center text-slate-400 relative overflow-hidden">
                         {(() => {
-                          const thumbUrl = p.images?.find((img) => Boolean(img && img.trim()));
-                          if (thumbUrl && !failedThumbIds[p.id]) {
+                          const thumbUrl = getProductThumbUrl(p);
+                          const thumbKey = `${p.id}::${thumbUrl.slice(0, 64)}`;
+                          if (thumbUrl && !failedThumbKeys[thumbKey]) {
                             return (
                               <img
                                 src={thumbUrl}
-                                className="h-full w-full object-contain p-0.5"
+                                className="h-full w-full object-cover"
                                 alt={p.name}
                                 referrerPolicy="no-referrer"
-                                onError={() => setFailedThumbIds((prev) => ({ ...prev, [p.id]: true }))}
+                                onError={() => setFailedThumbKeys((prev) => ({ ...prev, [thumbKey]: true }))}
                               />
                             );
                           }
                           return (
                             <div className="flex flex-col items-center justify-center gap-0.5 text-slate-300">
-                              <Package className="h-7 w-7" />
-                              <span className="text-[8px] font-bold uppercase tracking-wider text-slate-400">
-                                {p.category.slice(0, 8)}
+                              <Package className="h-8 w-8" />
+                              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                                {p.category.slice(0, 10)}
                               </span>
                             </div>
                           );
                         })()}
-                        <div className="absolute top-1 right-1">
-                          <span className={`text-[8.5px] px-1.5 py-0.5 rounded-full font-bold shadow-2xs ${
+                        <div className="absolute top-1.5 right-1.5">
+                          <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold shadow-sm border border-white/60 ${
                             isOut ? 'bg-red-200 text-red-900' : isLow ? 'bg-amber-100 text-amber-900' : 'bg-green-100 text-green-900'
                           }`}>
                             {qty} {p.unit || 'pcs'}
@@ -1208,20 +1223,21 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
               ) : (
                 cart.map((item) => {
                   const liveProd = products.find((p) => p.id === item.product.id) || item.product;
-                  const thumbUrl = liveProd.images?.find((img) => Boolean(img && img.trim()));
+                  const thumbUrl = getProductThumbUrl(liveProd);
+                  const thumbKey = `${liveProd.id}::${thumbUrl.slice(0, 64)}`;
                   return (
                   <div 
                     key={item.product.id}
                     className="flex items-center justify-between gap-2.5 p-2.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-100 dark:border-slate-800 text-xs animate-fade-in"
                   >
-                    <div className="h-11 w-11 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 overflow-hidden shrink-0 flex items-center justify-center">
-                      {thumbUrl && !failedThumbIds[liveProd.id] ? (
+                    <div className="h-12 w-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 overflow-hidden shrink-0 flex items-center justify-center">
+                      {thumbUrl && !failedThumbKeys[thumbKey] ? (
                         <img
                           src={thumbUrl}
                           alt={liveProd.name}
-                          className="h-full w-full object-contain p-0.5"
+                          className="h-full w-full object-cover"
                           referrerPolicy="no-referrer"
-                          onError={() => setFailedThumbIds((prev) => ({ ...prev, [liveProd.id]: true }))}
+                          onError={() => setFailedThumbKeys((prev) => ({ ...prev, [thumbKey]: true }))}
                         />
                       ) : (
                         <Package className="h-5 w-5 text-slate-300" />

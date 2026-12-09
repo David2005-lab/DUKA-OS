@@ -514,7 +514,7 @@ export async function compressImageDataUrl(
   });
 }
 
-const IMAGE_SYNC_MIGRATION_KEY = 'SmartERP_ImageCloudMigration_v2';
+const IMAGE_SYNC_MIGRATION_KEY = 'SmartERP_ImageCloudMigration_v3';
 
 /**
  * Downscales any oversized local product/profile images so they sync intact across all devices,
@@ -534,11 +534,22 @@ export async function optimizeStoredImagesForCloudSync(): Promise<{
 
     const nextProducts = await Promise.all(
       products.map(async prod => {
-        if (!Array.isArray(prod.images) || prod.images.length === 0) return prod;
-        const nextImgs: string[] = [];
-        let prodChanged = false;
+        const extra = prod as typeof prod & { imageUrl?: string; photoUrl?: string; image?: string };
+        const fallbackRaw = [extra.imageUrl, extra.photoUrl, extra.image].find(
+          v => typeof v === 'string' && v.trim().length > 0
+        );
+        const sourceImages =
+          Array.isArray(prod.images) && prod.images.some(img => typeof img === 'string' && img.trim().length > 0)
+            ? prod.images
+            : fallbackRaw
+            ? [fallbackRaw.trim()]
+            : [];
 
-        for (const rawImg of prod.images) {
+        if (sourceImages.length === 0) return prod;
+        const nextImgs: string[] = [];
+        let prodChanged = sourceImages !== prod.images;
+
+        for (const rawImg of sourceImages) {
           if (typeof rawImg !== 'string' || !rawImg.trim()) continue;
           hasAnyProductImage = true;
           if (rawImg.startsWith('data:image/') && !rawImg.startsWith('data:image/svg') && rawImg.length > 30000) {
@@ -1207,14 +1218,25 @@ export async function restoreWorkspaceFromCloud(user: User): Promise<{
           .sort((a, b) => a.chunkIndex - b.chunkIndex)
           .forEach(ch => combinedItems.push(...ch.items));
       }
-      const json = JSON.stringify(combinedItems);
+      let existingLocal: any[] = [];
+      try {
+        const rawLocal = localStorage.getItem(storageKey);
+        if (rawLocal) existingLocal = JSON.parse(rawLocal);
+      } catch {
+        existingLocal = [];
+      }
+      const finalItems =
+        modId === 'products' && Array.isArray(existingLocal) && existingLocal.length > 0
+          ? mergeRecordsById(existingLocal, combinedItems)
+          : combinedItems;
+      const json = JSON.stringify(finalItems);
       try {
         localStorage.setItem(storageKey, json);
       } catch {
         // Keep full set in IndexedDB vault even if localStorage is constrained
       }
       void vaultPut(storageKey, json);
-      if (modId === 'products') counts.products = combinedItems.length;
+      if (modId === 'products') counts.products = finalItems.length;
       if (modId === 'invoices') counts.invoices = combinedItems.length;
       if (modId === 'customers') counts.customers = combinedItems.length;
       if (modId === 'transactions') counts.transactions = combinedItems.length;
@@ -2207,14 +2229,14 @@ function mergeRecordsById(localArr: any[], remoteArr: any[]): any[] {
     if (item && typeof item === 'object' && item.id) {
       const key = String(item.id);
       const prev = byId.get(key);
-      if (
-        prev &&
+      const prevHasImages =
+        Boolean(prev) &&
         Array.isArray(prev.images) &&
-        prev.images.some((img: unknown) => typeof img === 'string' && img.trim().length > 0) &&
+        prev.images.some((img: unknown) => typeof img === 'string' && img.trim().length > 0);
+      const remoteHasImages =
         Array.isArray(item.images) &&
-        item.images.length > 0 &&
-        !item.images.some((img: unknown) => typeof img === 'string' && img.trim().length > 0)
-      ) {
+        item.images.some((img: unknown) => typeof img === 'string' && img.trim().length > 0);
+      if (prevHasImages && !remoteHasImages) {
         byId.set(key, { ...item, images: prev.images });
       } else {
         byId.set(key, item);
