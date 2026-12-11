@@ -886,7 +886,11 @@
         },
         "status": {
           "type": "string",
-          "enum": ["Pending", "Confirmed", "Completed", "Cancelled"]
+          "enum": ["Pending", "Received", "Confirmed", "Completed", "Rejected", "Cancelled"]
+        },
+        "sellerComment": {
+          "type": "string",
+          "maxLength": 300
         },
         "createdAtClient": {
           "type": "string",
@@ -917,7 +921,83 @@
         "items",
         "totalAmount",
         "status",
+        "sellerComment",
         "createdAtClient",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicOrderTracker": {
+      "title": "PublicOrderTracker",
+      "description": "Zero-PII live order status and seller comment tracker watched by the customer after placing an order.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "storeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "branchName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Received", "Confirmed", "Completed", "Rejected", "Cancelled"]
+        },
+        "sellerComment": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "itemsCount": {
+          "type": "integer"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "updatedAtClient": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "orderNumber",
+        "storeId",
+        "ownerUid",
+        "shopName",
+        "branchName",
+        "status",
+        "sellerComment",
+        "itemsCount",
+        "totalAmount",
+        "updatedAtClient",
         "createdAt",
         "updatedAt"
       ]
@@ -975,6 +1055,10 @@
     "/publicStores/{storeId}/orders/{orderId}": {
       "schema": { "$ref": "#/entities/PublicStoreOrder" },
       "description": "Customer orders placed on a shop's public storefront, each tracked with its unique Order Number."
+    },
+    "/publicStores/{storeId}/orderTrackers/{orderId}": {
+      "schema": { "$ref": "#/entities/PublicOrderTracker" },
+      "description": "Zero-PII live status and seller comment tracker for customer notifications."
     }
   }
 }

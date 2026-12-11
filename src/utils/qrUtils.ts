@@ -563,6 +563,27 @@ export function parseScannedQrPayload(rawText: string): {
           }
         };
       }
+      const storeParam = urlObj.searchParams.get('store') || undefined;
+      const orderParam = urlObj.searchParams.get('order') || undefined;
+
+      if (orderParam || storeParam) {
+        return {
+          kind: 'receipt',
+          primaryCode: orderParam || storeParam || text,
+          refId: orderParam || storeParam,
+          summary: {
+            docType: orderParam ? 'Customer Order Receipt QR' : 'Online Storefront QR',
+            reference: orderParam || storeParam || 'STORE',
+            title: orderParam ? `Order Ref ${orderParam}` : 'Digital Storefront Link',
+            statusText: orderParam ? 'TRACKABLE' : 'LIVE STORE',
+            extraRows: [
+              ...(storeParam ? [{ label: 'Store ID', value: storeParam }] : []),
+              ...(orderParam ? [{ label: 'Order ID', value: orderParam }] : []),
+              { label: 'URL', value: cleanUrl }
+            ]
+          }
+        };
+      }
     } catch {
       // fall through
     }

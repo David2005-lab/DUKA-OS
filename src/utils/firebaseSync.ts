@@ -2655,6 +2655,14 @@ export interface PublicStoreOrderItem {
   imageUrl?: string;
 }
 
+export type PublicOrderStatus =
+  | 'Pending'
+  | 'Received'
+  | 'Confirmed'
+  | 'Completed'
+  | 'Rejected'
+  | 'Cancelled';
+
 export interface PublicStoreOrder {
   id: string;
   orderNumber: string;
@@ -2670,8 +2678,23 @@ export interface PublicStoreOrder {
   note: string;
   items: PublicStoreOrderItem[];
   totalAmount: number;
-  status: 'Pending' | 'Confirmed' | 'Completed' | 'Cancelled';
+  status: PublicOrderStatus;
+  sellerComment: string;
   createdAtClient: string;
+}
+
+export interface PublicOrderTracker {
+  id: string;
+  orderNumber: string;
+  storeId: string;
+  ownerUid: string;
+  shopName: string;
+  branchName: string;
+  status: PublicOrderStatus;
+  sellerComment: string;
+  itemsCount: number;
+  totalAmount: number;
+  updatedAtClient: string;
 }
 
 const PUBLIC_STORE_ID_KEY = 'SmartERP_PublicStoreId';
@@ -2794,8 +2817,9 @@ export async function publishPublicStoreCatalog(
   );
   const targetMaxDim = perImageBudget >= 14000 ? 280 : 180;
 
+  const seenItemIds = new Set<string>();
   let items: PublicStoreItem[] = await Promise.all(
-    allProducts.map(async p => {
+    allProducts.map(async (p, idx) => {
       const rawImg = getRawProductPrimaryImage(p);
       let finalImg = '';
       if (rawImg) {
@@ -2809,8 +2833,15 @@ export async function publishPublicStoreCatalog(
         }
       }
 
+      const rawId = String(p.id || p.sku || `item-${idx}`).trim() || `item-${idx}`;
+      let safeId = rawId.slice(0, 56);
+      if (seenItemIds.has(safeId)) {
+        safeId = `${safeId.slice(0, 48)}-${idx}`;
+      }
+      seenItemIds.add(safeId);
+
       return {
-        id: String(p.id || '').slice(0, 64),
+        id: safeId,
         name: String(p.name || 'Product').trim().slice(0, 120),
         sku: String(p.sku || '').trim().slice(0, 48),
         category: String(p.category || 'General').trim().slice(0, 60),
@@ -2964,8 +2995,8 @@ export async function submitPublicStoreOrder(
   const orderNumber = generatePublicOrderNumber();
   const createdAtClient = new Date().toISOString().slice(0, 40);
 
-  const sanitizedItems: PublicStoreOrderItem[] = input.items.slice(0, 100).map(it => ({
-    id: String(it.id || '').slice(0, 64),
+  const sanitizedItems: PublicStoreOrderItem[] = input.items.slice(0, 100).map((it, idx) => ({
+    id: String(it.id || `item-${idx}`).slice(0, 64),
     name: String(it.name || 'Item').slice(0, 120),
     sku: String(it.sku || '').slice(0, 48),
     unit: String(it.unit || 'pcs').slice(0, 24),
@@ -2974,32 +3005,58 @@ export async function submitPublicStoreOrder(
     ...(it.imageUrl && it.imageUrl.length <= 28000 ? { imageUrl: it.imageUrl } : {})
   }));
 
-  const payload = {
+  const shopNameClean = (catalog.shopName || 'Duka OS Shop').trim().slice(0, 120) || 'Duka OS Shop';
+  const branchNameClean = (catalog.branchName || 'Main Branch').trim().slice(0, 120);
+  const totalClean = Math.max(0, Math.round(Number(input.totalAmount) || 0));
+
+  const payload: PublicStoreOrder = {
     id: orderId,
     orderNumber,
     storeId: catalog.storeId,
     ownerUid: catalog.ownerUid,
-    shopName: (catalog.shopName || 'Duka OS Shop').slice(0, 120),
+    shopName: shopNameClean,
     branchId: (catalog.branchId || 'branch-main').slice(0, 128),
-    branchName: (catalog.branchName || 'Main Branch').slice(0, 120),
-    customerName: (input.customerName || 'Customer').trim().slice(0, 120),
-    customerPhone: (input.customerPhone || '-').trim().slice(0, 40),
+    branchName: branchNameClean,
+    customerName: (input.customerName || 'Customer').trim().slice(0, 120) || 'Customer',
+    customerPhone: (input.customerPhone || '000').trim().slice(0, 40) || '000',
     fulfillmentMode: input.fulfillmentMode,
     deliveryAddress: (input.deliveryAddress || '').trim().slice(0, 240),
     note: (input.note || '').trim().slice(0, 300),
     items: sanitizedItems,
-    totalAmount: Math.max(0, Math.round(Number(input.totalAmount) || 0)),
-    status: 'Pending' as const,
+    totalAmount: totalClean,
+    status: 'Pending',
+    sellerComment: '',
     createdAtClient
+  };
+
+  const trackerPayload: PublicOrderTracker = {
+    id: orderId,
+    orderNumber,
+    storeId: catalog.storeId,
+    ownerUid: catalog.ownerUid,
+    shopName: shopNameClean,
+    branchName: branchNameClean,
+    status: 'Pending',
+    sellerComment: '',
+    itemsCount: sanitizedItems.length,
+    totalAmount: totalClean,
+    updatedAtClient: createdAtClient
   };
 
   const path = `publicStores/${catalog.storeId}/orders/${orderId}`;
   try {
-    await setDoc(doc(firestoreDb, 'publicStores', catalog.storeId, 'orders', orderId), {
+    const batch = writeBatch(firestoreDb);
+    batch.set(doc(firestoreDb, 'publicStores', catalog.storeId, 'orders', orderId), {
       ...payload,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
+    batch.set(doc(firestoreDb, 'publicStores', catalog.storeId, 'orderTrackers', orderId), {
+      ...trackerPayload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -3020,7 +3077,11 @@ export async function fetchPublicStoreOrders(storeId: string): Promise<PublicSto
     );
     const list: PublicStoreOrder[] = [];
     snap.forEach(d => {
-      list.push(d.data() as PublicStoreOrder);
+      const raw = d.data() as PublicStoreOrder;
+      list.push({
+        ...raw,
+        sellerComment: typeof raw.sellerComment === 'string' ? raw.sellerComment : ''
+      });
     });
     list.sort((a, b) => (b.createdAtClient || '').localeCompare(a.createdAtClient || ''));
     return list;
@@ -3032,22 +3093,83 @@ export async function fetchPublicStoreOrders(storeId: string): Promise<PublicSto
 export async function updatePublicStoreOrderStatus(
   storeId: string,
   orderId: string,
-  status: 'Confirmed' | 'Completed' | 'Cancelled'
+  status: PublicOrderStatus,
+  sellerComment: string = ''
 ): Promise<void> {
   const user = firebaseAuth.currentUser;
   if (!user || !user.emailVerified) {
     throw new Error('EMAIL_VERIFICATION_REQUIRED');
   }
+  const cleanComment = (sellerComment || '').trim().slice(0, 300);
+  const updatedAtClient = new Date().toISOString().slice(0, 40);
   const path = `publicStores/${storeId}/orders/${orderId}`;
+  const orderRef = doc(firestoreDb, 'publicStores', storeId, 'orders', orderId);
+  const trackerRef = doc(firestoreDb, 'publicStores', storeId, 'orderTrackers', orderId);
+
   try {
-    await updateDoc(doc(firestoreDb, 'publicStores', storeId, 'orders', orderId), {
+    const trackerSnap = await getDoc(trackerRef);
+    const batch = writeBatch(firestoreDb);
+    batch.update(orderRef, {
       status,
+      sellerComment: cleanComment,
       updatedAt: serverTimestamp()
     });
+    if (trackerSnap.exists()) {
+      batch.update(trackerRef, {
+        status,
+        sellerComment: cleanComment,
+        updatedAtClient,
+        updatedAt: serverTimestamp()
+      });
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+export async function fetchPublicOrderTracker(
+  storeId: string,
+  orderId: string
+): Promise<PublicOrderTracker | null> {
+  const cleanStore = (storeId || '').trim();
+  const cleanOrder = (orderId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanStore) || !/^[a-zA-Z0-9_-]{1,128}$/.test(cleanOrder)) {
+    return null;
+  }
+  try {
+    const snap = await getDoc(doc(firestoreDb, 'publicStores', cleanStore, 'orderTrackers', cleanOrder));
+    if (!snap.exists()) return null;
+    return snap.data() as PublicOrderTracker;
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeToPublicOrderTracker(
+  storeId: string,
+  orderId: string,
+  onChange: (tracker: PublicOrderTracker) => void
+): () => void {
+  const cleanStore = (storeId || '').trim();
+  const cleanOrder = (orderId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanStore) || !/^[a-zA-Z0-9_-]{1,128}$/.test(cleanOrder)) {
+    return () => {};
+  }
+  const trackerRef = doc(firestoreDb, 'publicStores', cleanStore, 'orderTrackers', cleanOrder);
+  return onSnapshot(
+    trackerRef,
+    snap => {
+      if (snap.exists()) {
+        onChange(snap.data() as PublicOrderTracker);
+      }
+    },
+    err => {
+      console.warn('Order tracker snapshot warning:', err?.message || err);
+    }
+  );
+}
+
 
 
 

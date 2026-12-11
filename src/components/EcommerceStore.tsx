@@ -35,7 +35,10 @@ import {
   CheckSquare,
   XCircle,
   Mail,
-  Store
+  Store,
+  MessageSquareText,
+  FileText,
+  Download
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Product } from '../types';
@@ -49,8 +52,15 @@ import {
   fetchPublicStoreOrders,
   updatePublicStoreOrderStatus,
   generatePublicOrderNumber,
-  PublicStoreOrder
+  PublicStoreOrder,
+  PublicOrderStatus
 } from '../utils/firebaseSync';
+import {
+  downloadOrderA4Pdf,
+  downloadQrCounterPosterPdf,
+  getOrderStatusMeta,
+  printOrderThermalSlip
+} from '../utils/orderDocumentPrint';
 import OwnerPinModal from './OwnerPinModal';
 
 interface EcommerceStoreProps {
@@ -100,8 +110,12 @@ export default function EcommerceStore({
   const [ordersError, setOrdersError] = useState('');
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [orderSearch, setOrderSearch] = useState('');
-  const [orderStatusFilter, setOrderStatusFilter] = useState<'All' | PublicStoreOrder['status']>('All');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'All' | PublicOrderStatus>('All');
   const [copiedOrderNum, setCopiedOrderNum] = useState<string | null>(null);
+  const [orderCommentDrafts, setOrderCommentDrafts] = useState<Record<string, string>>({});
+  const [lastKioskOrderRecord, setLastKioskOrderRecord] = useState<PublicStoreOrder | null>(null);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
+  const [downloadingPosterPdf, setDownloadingPosterPdf] = useState(false);
 
   // Public QR Storefront Modal & Publish state
   const [showQrModal, setShowQrModal] = useState(false);
@@ -347,12 +361,14 @@ export default function EcommerceStore({
       })),
       totalAmount: cartSubtotal,
       status: 'Completed',
+      sellerComment: '',
       createdAtClient: new Date().toISOString()
     };
 
     const nextLocal = [kioskRecord, ...readLocalKioskOrders(currentBranch)];
     writeLocalKioskOrders(currentBranch, nextLocal);
     setLocalKioskOrders(nextLocal);
+    setLastKioskOrderRecord(kioskRecord);
 
     setLastOrderRef(orderNumber);
     setCart([]);
@@ -366,9 +382,18 @@ export default function EcommerceStore({
 
   const handleOrderAction = async (
     ord: PublicStoreOrder,
-    nextStatus: 'Confirmed' | 'Completed' | 'Cancelled'
+    nextStatus: PublicOrderStatus,
+    commentOverride?: string
   ) => {
     setUpdatingOrderId(ord.id);
+    const finalComment = (
+      commentOverride !== undefined
+        ? commentOverride
+        : orderCommentDrafts[ord.id] ?? ord.sellerComment ?? ''
+    )
+      .trim()
+      .slice(0, 300);
+
     try {
       const isCloudOrder = cloudOrders.some(c => c.id === ord.id);
       if (nextStatus === 'Completed' && ord.status !== 'Completed') {
@@ -398,13 +423,15 @@ export default function EcommerceStore({
       }
 
       if (isCloudOrder) {
-        await updatePublicStoreOrderStatus(ord.storeId, ord.id, nextStatus);
+        await updatePublicStoreOrderStatus(ord.storeId, ord.id, nextStatus, finalComment);
         setCloudOrders(prev =>
-          prev.map(item => (item.id === ord.id ? { ...item, status: nextStatus } : item))
+          prev.map(item =>
+            item.id === ord.id ? { ...item, status: nextStatus, sellerComment: finalComment } : item
+          )
         );
       } else {
         const updated = localKioskOrders.map(item =>
-          item.id === ord.id ? { ...item, status: nextStatus } : item
+          item.id === ord.id ? { ...item, status: nextStatus, sellerComment: finalComment } : item
         );
         writeLocalKioskOrders(currentBranch, updated);
         setLocalKioskOrders(updated);
@@ -683,7 +710,7 @@ export default function EcommerceStore({
         </div>
 
         {checkedOutSuccess && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between gap-3 animate-fade-in">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
             <div className="flex items-center gap-3">
               <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
               <div>
@@ -702,13 +729,74 @@ export default function EcommerceStore({
                 </span>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setCheckedOutSuccess(false)}
-              className="text-emerald-700 hover:text-emerald-900 font-bold px-2 cursor-pointer"
-            >
-              ✕
-            </button>
+            <div className="flex items-center gap-2">
+              {lastKioskOrderRecord && (
+                <>
+                  <button
+                    type="button"
+                    disabled={downloadingPdfId === lastKioskOrderRecord.id}
+                    onClick={async () => {
+                      setDownloadingPdfId(lastKioskOrderRecord.id);
+                      try {
+                        await downloadOrderA4Pdf(
+                          lastKioskOrderRecord,
+                          {
+                            shopName: profile.name,
+                            branchName: activeBranchObj?.name,
+                            address: activeBranchAddress,
+                            region: profile.region,
+                            phone: activeBranchPhone,
+                            whatsapp: profile.whatsapp,
+                            email: profile.email,
+                            website: profile.website,
+                            tinNumber: profile.tinNumber
+                          },
+                          sw
+                        );
+                      } finally {
+                        setDownloadingPdfId(null);
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <FileText className="h-3.5 w-3.5 text-rose-400" />
+                    <span>PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      printOrderThermalSlip(
+                        lastKioskOrderRecord,
+                        {
+                          shopName: profile.name,
+                          branchName: activeBranchObj?.name,
+                          address: activeBranchAddress,
+                          region: profile.region,
+                          phone: activeBranchPhone,
+                          whatsapp: profile.whatsapp,
+                          email: profile.email,
+                          website: profile.website,
+                          tinNumber: profile.tinNumber
+                        },
+                        sw,
+                        80
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-900 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    <span>Thermal</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setCheckedOutSuccess(false)}
+                className="text-emerald-700 hover:text-emerald-900 font-bold px-2 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
           </div>
         )}
 
@@ -768,7 +856,7 @@ export default function EcommerceStore({
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {(['All', 'Pending', 'Confirmed', 'Completed', 'Cancelled'] as const).map(st => (
+                {(['All', 'Pending', 'Received', 'Confirmed', 'Completed', 'Rejected', 'Cancelled'] as const).map(st => (
                   <button
                     key={st}
                     type="button"
@@ -785,18 +873,26 @@ export default function EcommerceStore({
                         : `All (${mergedOrders.length})`
                       : st === 'Pending'
                       ? sw
-                        ? 'Zinasubiri'
+                        ? 'Inasubiri'
                         : 'Pending'
+                      : st === 'Received'
+                      ? sw
+                        ? 'Imepokelewa'
+                        : 'Received'
                       : st === 'Confirmed'
                       ? sw
-                        ? 'Zimethibitishwa'
+                        ? 'Imethibitishwa'
                         : 'Confirmed'
                       : st === 'Completed'
                       ? sw
-                        ? 'Zimekamilika'
+                        ? 'Imekamilika'
                         : 'Completed'
+                      : st === 'Rejected'
+                      ? sw
+                        ? 'Imekataliwa'
+                        : 'Rejected'
                       : sw
-                      ? 'Zimeghairiwa'
+                      ? 'Imeghairiwa'
                       : 'Cancelled'}
                   </button>
                 ))}
@@ -843,35 +939,24 @@ export default function EcommerceStore({
             ) : (
               <div className="space-y-3">
                 {filteredOrders.map(ord => {
-                  const statusColor =
-                    ord.status === 'Completed'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : ord.status === 'Confirmed'
-                      ? 'bg-blue-50 text-blue-700 border-blue-200'
-                      : ord.status === 'Cancelled'
-                      ? 'bg-rose-50 text-rose-700 border-rose-200'
-                      : 'bg-amber-50 text-amber-800 border-amber-200';
-                  const statusLabel =
-                    ord.status === 'Pending'
-                      ? sw
-                        ? 'Inasubiri'
-                        : 'Pending'
-                      : ord.status === 'Confirmed'
-                      ? sw
-                        ? 'Imethibitishwa'
-                        : 'Confirmed'
-                      : ord.status === 'Completed'
-                      ? sw
-                        ? 'Imekamilika'
-                        : 'Completed'
-                      : sw
-                      ? 'Imeghairiwa'
-                      : 'Cancelled';
-
+                  const statusMeta = getOrderStatusMeta(ord.status, sw);
+                  const draftComment = orderCommentDrafts[ord.id] ?? ord.sellerComment ?? '';
                   const cleanCustPhone = (ord.customerPhone || '').replace(/\D/g, '');
                   const custWaMsg = sw
-                    ? `Habari ${ord.customerName}, oda yako #${ord.orderNumber} katika ${ord.shopName} (${ord.branchName}) imepokelewa. Jumla: TZS ${ord.totalAmount.toLocaleString()}.`
-                    : `Hello ${ord.customerName}, update on your order #${ord.orderNumber} at ${ord.shopName} (${ord.branchName}). Total: TZS ${ord.totalAmount.toLocaleString()}.`;
+                    ? `Habari ${ord.customerName}, oda yako #${ord.orderNumber} katika ${ord.shopName} (${ord.branchName}): Hali - ${statusMeta.label}.${draftComment ? ` Maoni: ${draftComment}` : ''} Jumla: TZS ${ord.totalAmount.toLocaleString()}.`
+                    : `Hello ${ord.customerName}, update on order #${ord.orderNumber} at ${ord.shopName} (${ord.branchName}): Status - ${statusMeta.label}.${draftComment ? ` Note: ${draftComment}` : ''} Total: TZS ${ord.totalAmount.toLocaleString()}.`;
+
+                  const shopMetaForDoc = {
+                    shopName: ord.shopName || profile.name,
+                    branchName: ord.branchName || activeBranchObj?.name,
+                    address: activeBranchAddress,
+                    region: profile.region,
+                    phone: activeBranchPhone,
+                    whatsapp: profile.whatsapp,
+                    email: profile.email,
+                    website: profile.website,
+                    tinNumber: profile.tinNumber
+                  };
 
                   return (
                     <div
@@ -900,8 +985,8 @@ export default function EcommerceStore({
                               )}
                               <span>{copiedOrderNum === ord.orderNumber ? (sw ? 'Imenakiliwa' : 'Copied') : 'Copy'}</span>
                             </button>
-                            <span className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${statusColor}`}>
-                              {statusLabel}
+                            <span className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${statusMeta.badgeClasses}`}>
+                              {statusMeta.label}
                             </span>
                             <span className="text-[11px] text-slate-500">
                               {ord.createdAtClient
@@ -936,13 +1021,41 @@ export default function EcommerceStore({
                           )}
                         </div>
 
-                        <div className="text-right">
-                          <span className="text-[11px] text-slate-500 block">
-                            {sw ? 'Jumla ya Oda' : 'Order Total'}
-                          </span>
-                          <strong className="font-mono font-extrabold text-sm text-slate-900 tabular-nums">
-                            TZS {Number(ord.totalAmount || 0).toLocaleString()}
-                          </strong>
+                        <div className="text-right space-y-1.5">
+                          <div>
+                            <span className="text-[11px] text-slate-500 block">
+                              {sw ? 'Jumla ya Oda' : 'Order Total'}
+                            </span>
+                            <strong className="font-mono font-extrabold text-sm text-slate-900 tabular-nums">
+                              TZS {Number(ord.totalAmount || 0).toLocaleString()}
+                            </strong>
+                          </div>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={downloadingPdfId === ord.id}
+                              onClick={async () => {
+                                setDownloadingPdfId(ord.id);
+                                try {
+                                  await downloadOrderA4Pdf(ord, shopMetaForDoc, sw);
+                                } finally {
+                                  setDownloadingPdfId(null);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                            >
+                              <FileText className="h-3 w-3 text-rose-400" />
+                              <span>{downloadingPdfId === ord.id ? '...' : 'PDF (A4)'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => printOrderThermalSlip(ord, shopMetaForDoc, sw, 80)}
+                              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Printer className="h-3 w-3 text-blue-600" />
+                              <span>Thermal</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -965,9 +1078,52 @@ export default function EcommerceStore({
                         ))}
                       </div>
 
+                      {/* Seller Comment Box (live notification to customer) */}
+                      <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center gap-2">
+                        <div className="relative flex-1">
+                          <MessageSquareText className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-blue-600" />
+                          <input
+                            type="text"
+                            maxLength={300}
+                            value={draftComment}
+                            onChange={e =>
+                              setOrderCommentDrafts(prev => ({
+                                ...prev,
+                                [ord.id]: e.target.value
+                              }))
+                            }
+                            placeholder={
+                              sw
+                                ? 'Andika maoni kwa mteja (mf. "Oda ipo tayari kuchukuliwa saa 10" au sababu ya kukataa)...'
+                                : 'Write a live comment to customer (e.g. pickup time, stock note, or rejection reason)...'
+                            }
+                            className="w-full bg-white border border-blue-200 rounded-lg pl-8 pr-3 py-1.5 text-[11px] text-slate-900 focus:outline-none focus:border-blue-600"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={updatingOrderId === ord.id}
+                          onClick={() => void handleOrderAction(ord, ord.status, draftComment)}
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] cursor-pointer disabled:opacity-60 shrink-0"
+                        >
+                          {sw ? 'Tuma Maoni' : 'Save Note'}
+                        </button>
+                      </div>
+
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {ord.status === 'Pending' && (
+                            <button
+                              type="button"
+                              disabled={updatingOrderId === ord.id}
+                              onClick={() => void handleOrderAction(ord, 'Received')}
+                              className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>{sw ? 'Pokea Oda (Received)' : 'Mark Received'}</span>
+                            </button>
+                          )}
+                          {(ord.status === 'Pending' || ord.status === 'Received') && (
                             <button
                               type="button"
                               disabled={updatingOrderId === ord.id}
@@ -978,7 +1134,7 @@ export default function EcommerceStore({
                               <span>{sw ? 'Thibitisha Oda' : 'Confirm Order'}</span>
                             </button>
                           )}
-                          {(ord.status === 'Pending' || ord.status === 'Confirmed') && (
+                          {(ord.status === 'Pending' || ord.status === 'Received' || ord.status === 'Confirmed') && (
                             <>
                               <button
                                 type="button"
@@ -992,11 +1148,11 @@ export default function EcommerceStore({
                               <button
                                 type="button"
                                 disabled={updatingOrderId === ord.id}
-                                onClick={() => void handleOrderAction(ord, 'Cancelled')}
+                                onClick={() => void handleOrderAction(ord, 'Rejected')}
                                 className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
                               >
                                 <XCircle className="h-3.5 w-3.5" />
-                                <span>{sw ? 'Ghairi' : 'Cancel'}</span>
+                                <span>{sw ? 'Kataa Oda (Rejected)' : 'Reject Order'}</span>
                               </button>
                             </>
                           )}
@@ -1516,60 +1672,97 @@ export default function EcommerceStore({
                 )}
               </div>
 
-              {/* Printable Counter QR Stand */}
+              {/* Executive Printable Counter QR Poster */}
               <div
                 id="public-store-qr-poster"
-                className="bg-white border-2 border-slate-900 rounded-2xl p-6 text-center space-y-3"
+                className="bg-white border-2 border-slate-900 rounded-2xl overflow-hidden text-center shadow-sm"
               >
-                <div className="space-y-1.5 flex flex-col items-center">
+                {/* Top Navy Executive Header Band */}
+                <div className="bg-slate-900 text-white px-5 py-5 space-y-2 flex flex-col items-center">
                   {profile.logoUrl && (
                     <img
                       src={profile.logoUrl}
                       alt={profile.name}
                       referrerPolicy="no-referrer"
-                      className="h-12 w-12 rounded-xl object-cover border border-slate-200"
+                      className="h-14 w-14 rounded-2xl object-contain bg-white p-1 border-2 border-emerald-400"
                     />
                   )}
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-blue-600 block">
-                    {sw ? 'SKANI HAPA KUONA DUKA LETU' : 'SCAN TO VIEW OUR ONLINE STORE'}
+                  <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-emerald-400">
+                    {sw ? 'DUKA LA MTANDAONI · SKANI HAPA' : 'DIGITAL STOREFRONT · SCAN TO SHOP'}
                   </span>
-                  <h4 className="text-lg font-extrabold text-slate-900">
+                  <h4 className="text-xl font-black tracking-tight text-white">
                     {profile.name || 'Duka OS Shop'}
                   </h4>
-                  <span className="px-2.5 py-0.5 rounded-md bg-slate-900 text-white font-bold text-[11px]">
-                    {qrBranchObj?.name || (sw ? 'Tawi Kuu' : 'Main Branch')}
-                  </span>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <span className="px-3 py-0.5 rounded-full bg-blue-600 text-white font-bold text-[11px]">
+                      {qrBranchObj?.name || (sw ? 'Tawi Kuu' : 'Main Branch')}
+                    </span>
+                    {qrBranchObj?.manager && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200 font-semibold text-[10px]">
+                        {sw ? 'Msimamizi:' : 'Manager:'} {qrBranchObj.manager}
+                      </span>
+                    )}
+                  </div>
                   {((qrBranchObj?.location || profile.address) || profile.region) && (
-                    <p className="text-[11px] text-slate-600">
+                    <p className="text-[11px] text-slate-300">
                       {[qrBranchObj?.location || profile.address, profile.region].filter(Boolean).join(', ')}
                     </p>
                   )}
-                  {qrBranchObj?.manager && (
-                    <p className="text-[10px] text-slate-500">
-                      {sw ? 'Msimamizi:' : 'Manager:'} {qrBranchObj.manager}
-                    </p>
-                  )}
                 </div>
 
-                <div className="inline-block p-3 bg-white border border-slate-200 rounded-xl">
-                  <QRCodeSVG
-                    value={publicQrUrl}
-                    size={190}
-                    level="M"
-                    fgColor="#0f172a"
-                    bgColor="#ffffff"
-                    includeMargin={true}
-                  />
+                {/* Center QR Stage with Executive Corner Frame */}
+                <div className="p-5 bg-white space-y-4">
+                  <div className="relative inline-block p-4 bg-slate-50 border border-slate-200 rounded-2xl">
+                    <span className="absolute -top-0.5 -left-0.5 w-4 h-4 border-t-[3px] border-l-[3px] border-slate-900 rounded-tl-md" />
+                    <span className="absolute -top-0.5 -right-0.5 w-4 h-4 border-t-[3px] border-r-[3px] border-slate-900 rounded-tr-md" />
+                    <span className="absolute -bottom-0.5 -left-0.5 w-4 h-4 border-b-[3px] border-l-[3px] border-slate-900 rounded-bl-md" />
+                    <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 border-b-[3px] border-r-[3px] border-slate-900 rounded-br-md" />
+                    <QRCodeSVG
+                      value={publicQrUrl}
+                      size={200}
+                      level="M"
+                      fgColor="#0f172a"
+                      bgColor="#ffffff"
+                      includeMargin={true}
+                    />
+                  </div>
+
+                  <p className="text-xs font-extrabold text-slate-900 tracking-wide uppercase">
+                    {sw ? 'Elekeza Kamera ya Simu Hapa' : 'Point Your Phone Camera Here'}
+                  </p>
+
+                  {/* 3-Step Visual Customer Guide */}
+                  <div className="grid grid-cols-3 gap-2 text-left">
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="font-mono font-black text-[10px] text-blue-600 block">
+                        {sw ? '1. SKANI QR' : '1. SCAN QR'}
+                      </span>
+                      <span className="text-[10px] text-slate-600 leading-tight block mt-0.5">
+                        {sw ? 'Fungua orodha kwa simu' : 'Open catalog on phone'}
+                      </span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="font-mono font-black text-[10px] text-blue-600 block">
+                        {sw ? '2. CHAGUA' : '2. SELECT'}
+                      </span>
+                      <span className="text-[10px] text-slate-600 leading-tight block mt-0.5">
+                        {sw ? 'Ona bei, picha & stoki' : 'Check prices & stock'}
+                      </span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="font-mono font-black text-[10px] text-blue-600 block">
+                        {sw ? '3. FUATILIA' : '3. TRACK'}
+                      </span>
+                      <span className="text-[10px] text-slate-600 leading-tight block mt-0.5">
+                        {sw ? 'Pata #ORD & taarifa' : 'Get #ORD & live updates'}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
-                <p className="text-xs font-semibold text-slate-700 max-w-xs mx-auto leading-relaxed">
-                  {sw
-                    ? 'Elekeza kamera ya simu yako hapa kuona bidhaa zilizopo, bei zake, na kuagiza oda yenye namba (#ORD).'
-                    : 'Point your phone camera here to browse items, check prices, and submit an order with an Order Number (#ORD).'}
-                </p>
-
-                <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-600 font-mono space-y-0.5">
-                  <div>
+                {/* Dark Footer Contact Strip */}
+                <div className="bg-slate-900 text-white px-4 py-3 text-[11px] font-mono space-y-0.5">
+                  <div className="font-bold text-emerald-300">
                     {[
                       qrBranchObj?.phone || profile.phone,
                       profile.whatsapp && profile.whatsapp !== (qrBranchObj?.phone || profile.phone)
@@ -1579,9 +1772,13 @@ export default function EcommerceStore({
                       .filter(Boolean)
                       .join(' · ')}
                   </div>
-                  {(profile.email || profile.tinNumber) && (
-                    <div className="text-[10px] text-slate-500">
-                      {[profile.email, profile.tinNumber ? `TIN: ${profile.tinNumber}` : '']
+                  {(profile.email || profile.website || profile.tinNumber) && (
+                    <div className="text-[10px] text-slate-300">
+                      {[
+                        profile.email,
+                        profile.website,
+                        profile.tinNumber ? `TIN: ${profile.tinNumber}` : ''
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     </div>
@@ -1589,7 +1786,7 @@ export default function EcommerceStore({
                 </div>
               </div>
 
-              {/* Link & Print Controls */}
+              {/* Link, PDF Poster & Print Controls */}
               {effectiveStoreId ? (
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
@@ -1610,7 +1807,36 @@ export default function EcommerceStore({
                     </button>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      disabled={downloadingPosterPdf}
+                      onClick={async () => {
+                        setDownloadingPosterPdf(true);
+                        try {
+                          await downloadQrCounterPosterPdf({
+                            shopName: profile.name || 'Duka OS Shop',
+                            branchName: qrBranchObj?.name || (sw ? 'Tawi Kuu' : 'Main Branch'),
+                            address: qrBranchObj?.location || profile.address,
+                            region: profile.region,
+                            manager: qrBranchObj?.manager,
+                            phone: qrBranchObj?.phone || profile.phone,
+                            whatsapp: profile.whatsapp,
+                            email: profile.email,
+                            website: profile.website,
+                            tinNumber: profile.tinNumber,
+                            qrUrl: publicQrUrl,
+                            sw
+                          });
+                        } finally {
+                          setDownloadingPosterPdf(false);
+                        }
+                      }}
+                      className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>{downloadingPosterPdf ? '...' : sw ? 'Pakua Poster PDF' : 'Download Poster PDF'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() =>
@@ -1619,16 +1845,16 @@ export default function EcommerceStore({
                           `QR_Store_${profile.name || 'Shop'}_${qrBranchObj?.name || 'Branch'}`
                         )
                       }
-                      className="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                      className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="h-4 w-4" />
-                      <span>{sw ? 'Chapisha Bango la QR (Counter)' : 'Print QR Counter Poster'}</span>
+                      <span>{sw ? 'Chapisha Bango' : 'Print Poster'}</span>
                     </button>
                     <a
                       href={publicQrUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="py-2.5 px-4 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-bold text-xs flex items-center justify-center gap-1.5"
+                      className="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       <span>{sw ? 'Jaribu Link' : 'Preview'}</span>

@@ -385,13 +385,15 @@ service cloud.firestore {
         'id', 'orderNumber', 'storeId', 'ownerUid', 'shopName',
         'branchId', 'branchName', 'customerName', 'customerPhone',
         'fulfillmentMode', 'deliveryAddress', 'note', 'items',
-        'totalAmount', 'status', 'createdAtClient', 'createdAt', 'updatedAt'
+        'totalAmount', 'status', 'sellerComment', 'createdAtClient',
+        'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
         'id', 'orderNumber', 'storeId', 'ownerUid', 'shopName',
         'branchId', 'branchName', 'customerName', 'customerPhone',
         'fulfillmentMode', 'deliveryAddress', 'note', 'items',
-        'totalAmount', 'status', 'createdAtClient', 'createdAt', 'updatedAt'
+        'totalAmount', 'status', 'sellerComment', 'createdAtClient',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.id) &&
       data.id == expectedOrderId &&
@@ -411,8 +413,38 @@ service cloud.firestore {
       (data.items[0] is map) &&
       (data.totalAmount is int || data.totalAmount is float) &&
       data.totalAmount >= 0 &&
-      data.status in ['Pending', 'Confirmed', 'Completed', 'Cancelled'] &&
+      data.status in ['Pending', 'Received', 'Confirmed', 'Completed', 'Rejected', 'Cancelled'] &&
+      data.sellerComment is string && data.sellerComment.size() <= 300 &&
       data.createdAtClient is string && data.createdAtClient.size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPublicOrderTracker(data, expectedStoreId, expectedOrderId) {
+      return data.keys().hasAll([
+        'id', 'orderNumber', 'storeId', 'ownerUid', 'shopName', 'branchName',
+        'status', 'sellerComment', 'itemsCount', 'totalAmount', 'updatedAtClient',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'orderNumber', 'storeId', 'ownerUid', 'shopName', 'branchName',
+        'status', 'sellerComment', 'itemsCount', 'totalAmount', 'updatedAtClient',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == expectedOrderId &&
+      data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 48 &&
+      isValidId(data.storeId) &&
+      data.storeId == expectedStoreId &&
+      isValidId(data.ownerUid) &&
+      data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120 &&
+      data.branchName is string && data.branchName.size() <= 120 &&
+      data.status in ['Pending', 'Received', 'Confirmed', 'Completed', 'Rejected', 'Cancelled'] &&
+      data.sellerComment is string && data.sellerComment.size() <= 300 &&
+      data.itemsCount is int && data.itemsCount >= 1 && data.itemsCount <= 100 &&
+      (data.totalAmount is int || data.totalAmount is float) &&
+      data.totalAmount >= 0 &&
+      data.updatedAtClient is string && data.updatedAtClient.size() <= 40 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -807,6 +839,7 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/publicStores/$(storeId)).data.published == true
           && incoming().ownerUid == get(/databases/$(database)/documents/publicStores/$(storeId)).data.ownerUid
           && incoming().status == 'Pending'
+          && incoming().sellerComment == ''
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
 
@@ -821,7 +854,40 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             (isPublicStoreOwner(storeId)
-              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sellerComment', 'updatedAt']))
+            || isAdmin()
+          );
+
+        allow delete: if isValidId(storeId) && isValidId(orderId) && (isPublicStoreOwner(storeId) || isAdmin());
+      }
+
+      match /orderTrackers/{orderId} {
+        allow get: if isValidId(storeId) && isValidId(orderId);
+        allow list: if isPublicStoreOwner(storeId) || isAdmin();
+
+        allow create: if isValidId(storeId)
+          && isValidId(orderId)
+          && isValidPublicOrderTracker(incoming(), storeId, orderId)
+          && exists(/databases/$(database)/documents/publicStores/$(storeId))
+          && get(/databases/$(database)/documents/publicStores/$(storeId)).data.published == true
+          && incoming().ownerUid == get(/databases/$(database)/documents/publicStores/$(storeId)).data.ownerUid
+          && incoming().status == 'Pending'
+          && incoming().sellerComment == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(storeId)
+          && isValidId(orderId)
+          && isValidPublicOrderTracker(incoming(), storeId, orderId)
+          && incoming().id == existing().id
+          && incoming().orderNumber == existing().orderNumber
+          && incoming().storeId == existing().storeId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isPublicStoreOwner(storeId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sellerComment', 'updatedAtClient', 'updatedAt']))
             || isAdmin()
           );
 
