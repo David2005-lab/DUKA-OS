@@ -142,7 +142,9 @@ import {
   ShopMemberRecord,
   ShopRole,
   CloudUserAccountSummary,
-  firebaseAuth
+  firebaseAuth,
+  getSavedPublicStoreId,
+  publishPublicStoreCatalog
 } from './utils/firebaseSync';
 import { CloudAuthForm } from './components/CloudAuthForm';
 import {
@@ -535,6 +537,7 @@ export default function App() {
   useEffect(() => {
     let cloudDebounceTimer: ReturnType<typeof setTimeout> | null = null;
     let offlineDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let storefrontDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     // Initial silent offline snapshot on boot once workspace loads
     const bootSnapTimer = setTimeout(() => {
@@ -585,6 +588,21 @@ export default function App() {
         cloudDebounceTimer = setTimeout(() => {
           void runCloudSync(cloudUser, true);
         }, 1800);
+
+        if (
+          getSavedPublicStoreId() === cloudUser.uid &&
+          (!changedStorageKey ||
+            changedStorageKey === 'SmartERP_Products' ||
+            changedStorageKey === 'SmartERP_Profile' ||
+            changedStorageKey === 'SmartERP_Branches')
+        ) {
+          if (storefrontDebounceTimer) clearTimeout(storefrontDebounceTimer);
+          storefrontDebounceTimer = setTimeout(() => {
+            void publishPublicStoreCatalog(currentBranch, true).catch(() => {
+              // background refresh errors ignored; manual Publish button remains available
+            });
+          }, 5000);
+        }
       }
     };
 
@@ -646,8 +664,9 @@ export default function App() {
       clearInterval(periodicAutoBackupTimer);
       if (cloudDebounceTimer) clearTimeout(cloudDebounceTimer);
       if (offlineDebounceTimer) clearTimeout(offlineDebounceTimer);
+      if (storefrontDebounceTimer) clearTimeout(storefrontDebounceTimer);
     };
-  }, [cloudUser, cloudEmailVerified, joinedShop?.shopId, isSyncing, closeBackupReminderEnabled]);
+  }, [cloudUser, cloudEmailVerified, joinedShop?.shopId, isSyncing, closeBackupReminderEnabled, currentBranch]);
 
   // Detect Incognito/Private browsing risk, local storage quota warnings, and JSON backup events
   useEffect(() => {

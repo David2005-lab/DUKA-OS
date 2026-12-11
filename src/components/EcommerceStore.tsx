@@ -267,11 +267,13 @@ export default function EcommerceStore({
             : 'Please verify your Cloud Backup email address first, then click Publish again.'
         });
       } else {
+        console.error('Public storefront publish error:', err);
+        const detail = err instanceof Error ? err.message : '';
         setQrPublishMsg({
           type: 'err',
           text: sw
-            ? 'Imeshindikana kupakia orodha mtandaoni. Hakikisha intaneti inafanya kazi kisha jaribu tena.'
-            : 'Could not publish storefront online. Check your internet connection and try again.'
+            ? `Imeshindikana kupakia orodha mtandaoni. Hakikisha intaneti inafanya kazi kisha jaribu tena.${detail ? ` (${detail.slice(0, 80)})` : ''}`
+            : `Could not publish storefront online. Check your internet connection and try again.${detail ? ` (${detail.slice(0, 80)})` : ''}`
         });
       }
     } finally {
@@ -279,7 +281,22 @@ export default function EcommerceStore({
     }
   };
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://duka-os-v6bh.onrender.com';
+  const PUBLIC_RENDER_ORIGIN = 'https://duka-os-v6bh.onrender.com';
+  const getPublicStoreOrigin = () => {
+    if (typeof window === 'undefined') return PUBLIC_RENDER_ORIGIN;
+    const host = window.location.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.startsWith('ais-dev-') ||
+      host.startsWith('ais-pre-')
+    ) {
+      return PUBLIC_RENDER_ORIGIN;
+    }
+    return window.location.origin;
+  };
+
+  const origin = getPublicStoreOrigin();
   const effectiveStoreId = firebaseAuth.currentUser?.uid || savedStoreId;
   const publicQrUrl = effectiveStoreId
     ? `${origin}/?store=${encodeURIComponent(effectiveStoreId)}`
