@@ -29,7 +29,8 @@ import {
   Copy,
   Check,
   Receipt,
-  ClipboardList
+  ClipboardList,
+  RefreshCw
 } from 'lucide-react';
 import {
   fetchPublicStoreCatalog,
@@ -86,6 +87,8 @@ export default function PublicStorefront({
     }
   });
 
+  const [reloadTick, setReloadTick] = useState(0);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -98,8 +101,8 @@ export default function PublicStorefront({
         if (!data) {
           setLoadError(
             sw
-              ? 'Duka hili halijawekwa mtandaoni bado au kiungo si sahihi.'
-              : 'This storefront is not published yet or the link is invalid.'
+              ? 'Duka hili halijawekwa mtandaoni bado au kiungo si sahihi. Mmiliki afungue "QR Code ya Duka" kisha abonyeze "Sasisha / Chapisha".'
+              : 'This storefront is not published yet or the link is invalid. The shop owner should click "Publish / Update" in Shop QR Catalog.'
           );
         } else {
           setCatalog(data);
@@ -120,7 +123,7 @@ export default function PublicStorefront({
     return () => {
       active = false;
     };
-  }, [storeId, sw]);
+  }, [storeId, sw, reloadTick]);
 
   if (loading) {
     return (
@@ -151,16 +154,26 @@ export default function PublicStorefront({
             {sw ? 'Duka Halijapatikana' : 'Storefront Unavailable'}
           </h1>
           <p className="text-xs text-slate-600 leading-relaxed">{loadError}</p>
-          {onExitPublicStore && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             <button
               type="button"
-              onClick={onExitPublicStore}
-              className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              onClick={() => setReloadTick(t => t + 1)}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>{sw ? 'Rudi Kwenye Mfumo' : 'Back to App'}</span>
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>{sw ? 'Jaribu Tena' : 'Retry'}</span>
             </button>
-          )}
+            {onExitPublicStore && (
+              <button
+                type="button"
+                onClick={onExitPublicStore}
+                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>{sw ? 'Rudi Kwenye Mfumo' : 'Back to App'}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -185,7 +198,7 @@ export default function PublicStorefront({
     setCart(prev => {
       const existing = prev.find(c => c.item.id === item.id);
       if (existing) {
-        if (existing.qty + 1 > item.stockQty) return prev;
+        if (item.stockQty > 0 && existing.qty + 1 > item.stockQty) return prev;
         return prev.map(c => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c));
       }
       return [...prev, { item, qty: 1 }];
@@ -198,7 +211,7 @@ export default function PublicStorefront({
         .map(c => {
           if (c.item.id !== itemId) return c;
           const next = c.qty + delta;
-          if (next > c.item.stockQty) return c;
+          if (c.item.stockQty > 0 && next > c.item.stockQty) return c;
           return { ...c, qty: next };
         })
         .filter(c => c.qty > 0)
@@ -384,6 +397,14 @@ export default function PublicStorefront({
             )}
             <button
               type="button"
+              onClick={() => setReloadTick(t => t + 1)}
+              className="p-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 cursor-pointer"
+              title={sw ? 'Onyesha bei za sasa' : 'Refresh prices'}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() => setShowMyOrdersDrawer(true)}
               className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -497,8 +518,16 @@ export default function PublicStorefront({
 
                     <div className="flex items-center justify-between text-[11px] text-slate-500">
                       <span>{item.category}</span>
-                      <span className="font-mono text-emerald-700 font-semibold tabular-nums">
-                        {item.stockQty} {item.unit || 'pcs'}
+                      <span
+                        className={`font-mono font-semibold tabular-nums ${
+                          item.stockQty > 0 ? 'text-emerald-700' : 'text-amber-700'
+                        }`}
+                      >
+                        {item.stockQty > 0
+                          ? `${item.stockQty} ${item.unit || 'pcs'}`
+                          : sw
+                          ? 'Uliza Dukani'
+                          : 'Ask Shop'}
                       </span>
                     </div>
                     <h2 className="text-sm font-bold text-slate-900">{item.name}</h2>

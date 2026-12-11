@@ -186,7 +186,9 @@ export default function EcommerceStore({
   };
 
   const loadProductsAndProfile = () => {
-    setProducts(db.getProducts().filter(p => (p.branchStock[currentBranch] ?? 0) > 0));
+    setProducts(
+      db.getProducts().filter(p => (p.branchStock?.[currentBranch] ?? p.quantity ?? 0) > 0)
+    );
     setProfile(db.getProfile());
     setBranches(db.getBranches());
     const id = getSavedPublicStoreId(currentBranch);
@@ -209,6 +211,13 @@ export default function EcommerceStore({
     };
   }, [currentBranch]);
 
+  useEffect(() => {
+    if (!showQrModal) return;
+    if (firebaseAuth.currentUser?.emailVerified && navigator.onLine) {
+      void handlePublishQrStore(qrTargetBranch);
+    }
+  }, [showQrModal, qrTargetBranch]);
+
   const activeBranchObj = branches.find(b => b.id === currentBranch) || branches[0];
   const qrBranchObj = branches.find(b => b.id === qrTargetBranch) || activeBranchObj;
   const activeBranchAddress = activeBranchObj?.location?.trim() || profile.address?.trim() || '';
@@ -227,7 +236,7 @@ export default function EcommerceStore({
   const addToCart = (product: Product) => {
     setCheckedOutSuccess(false);
     const existing = cart.find(item => item.product.id === product.id);
-    const branchStockQty = product.branchStock[currentBranch] ?? 0;
+    const branchStockQty = product.branchStock?.[currentBranch] ?? product.quantity ?? 0;
 
     if (existing) {
       if (existing.qty + 1 > branchStockQty) {
@@ -250,7 +259,7 @@ export default function EcommerceStore({
 
     const matchedProd = products.find(p => p.id === pId);
     if (!matchedProd) return;
-    const branchStockQty = matchedProd.branchStock[currentBranch] ?? 0;
+    const branchStockQty = matchedProd.branchStock?.[currentBranch] ?? matchedProd.quantity ?? 0;
 
     const newQty = existing.qty + delta;
     if (newQty <= 0) {
@@ -1444,8 +1453,8 @@ export default function EcommerceStore({
                 </select>
                 <p className="text-[11px] text-slate-500">
                   {sw
-                    ? `Bidhaa zilizopo stoki kwenye "${qrBranchObj?.name || 'Duka hili'}": ${db.getProducts().filter(p => (p.branchStock[qrTargetBranch] ?? 0) > 0).length}`
-                    : `In-stock items in "${qrBranchObj?.name || 'This Shop'}": ${db.getProducts().filter(p => (p.branchStock[qrTargetBranch] ?? 0) > 0).length}`}
+                    ? `Bidhaa zenye bei zitakazoonekana kwenye "${qrBranchObj?.name || 'Duka hili'}": ${db.getProducts().filter(p => (p.branchStock?.[qrTargetBranch] ?? p.quantity ?? 0) > 0 || Number(p.sellingPrice || 0) > 0).length}`
+                    : `Priced items published for "${qrBranchObj?.name || 'This Shop'}": ${db.getProducts().filter(p => (p.branchStock?.[qrTargetBranch] ?? p.quantity ?? 0) > 0 || Number(p.sellingPrice || 0) > 0).length}`}
                 </p>
               </div>
 

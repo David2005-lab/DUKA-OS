@@ -2759,10 +2759,28 @@ export async function publishPublicStoreCatalog(
   const branches = db.getBranches();
   const branchObj = branches.find(b => b.id === branchKey) || branches[0];
 
-  const allProducts = db
-    .getProducts()
-    .filter(p => (p.branchStock[branchKey] ?? p.quantity ?? 0) > 0)
-    .slice(0, 500);
+  const rawProducts = db.getProducts();
+  const getBranchStockQty = (p: Product): number => {
+    if (p.branchStock && typeof p.branchStock[branchKey] === 'number') {
+      return Math.max(0, Math.round(Number(p.branchStock[branchKey]) || 0));
+    }
+    return Math.max(0, Math.round(Number(p.quantity) || 0));
+  };
+
+  // Prioritize items actually in stock in this branch first, then remaining priced items
+  // so scanning any shop's QR code never renders blank when items/prices exist.
+  const branchInStock = rawProducts.filter(
+    p => p && typeof p.name === 'string' && p.name.trim().length > 0 && getBranchStockQty(p) > 0
+  );
+  const branchOutOrPriced = rawProducts.filter(
+    p =>
+      p &&
+      typeof p.name === 'string' &&
+      p.name.trim().length > 0 &&
+      getBranchStockQty(p) <= 0 &&
+      Number(p.sellingPrice || 0) > 0
+  );
+  const allProducts = [...branchInStock, ...branchOutOrPriced].slice(0, 500);
 
   const dataImageCount = allProducts.filter(p => {
     const raw = getRawProductPrimaryImage(p);
@@ -2800,7 +2818,7 @@ export async function publishPublicStoreCatalog(
         sellingPrice: Math.max(0, Math.round(Number(p.sellingPrice) || 0)),
         wholesalePrice: Math.max(0, Math.round(Number(p.wholesalePrice || p.sellingPrice) || 0)),
         minWholesaleQty: Math.max(1, Math.round(Number(p.minWholesaleQty) || 5)),
-        stockQty: Math.max(0, Math.round(Number(p.branchStock[branchKey] ?? p.quantity ?? 0))),
+        stockQty: getBranchStockQty(p),
         description: String(p.description || '').trim().slice(0, 160),
         ...(finalImg ? { imageUrl: finalImg } : {})
       };

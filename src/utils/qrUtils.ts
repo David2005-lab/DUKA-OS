@@ -19,6 +19,22 @@ export interface QRGeneratorEventDetail {
 
 const OPEN_QR_MODAL_EVENT = 'duka-open-qr-studio';
 
+const PUBLIC_QR_ORIGIN = 'https://duka-os-v6bh.onrender.com';
+
+function getPublicQrOrigin(): string {
+  if (typeof window === 'undefined') return PUBLIC_QR_ORIGIN;
+  const host = window.location.hostname.toLowerCase();
+  if (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.startsWith('ais-dev-') ||
+    host.startsWith('ais-pre-')
+  ) {
+    return PUBLIC_QR_ORIGIN;
+  }
+  return window.location.origin;
+}
+
 /**
  * Build a fast-scanning, detail-complete QR payload for an Inventory Product.
  * Kept compact (~110-140 chars) so QR modules remain large and scan instantly on any camera.
@@ -34,7 +50,7 @@ export function buildProductQrPayload(
   const stock = product.branchStock?.[currentBranch] ?? product.quantity ?? 0;
   const unit = product.unit || 'pcs';
   const wholesale = product.wholesalePrice || product.sellingPrice;
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://dukaos.devtek.co.tz';
+  const origin = getPublicQrOrigin();
 
   if (mode === 'barcode') {
     return barcode;
@@ -93,7 +109,7 @@ export function buildInvoiceQrPayload(
 ): string {
   const company = (profile?.name || 'Duka OS').slice(0, 28);
   const tin = profile?.tinNumber || '111-222-333';
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://dukaos.devtek.co.tz';
+  const origin = getPublicQrOrigin();
   const clientName = (invoice.customerDetails?.fullName || 'Walk-In Customer').slice(0, 32);
   const clientPhone = invoice.customerDetails?.phone || '';
   const itemsList = (invoice.items || [])
@@ -161,7 +177,7 @@ export function buildReceiptQrPayload(
   mode: 'details' | 'verifyUrl' = 'details'
 ): string {
   const company = (profile?.name || 'Duka OS').slice(0, 28);
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://dukaos.devtek.co.tz';
+  const origin = getPublicQrOrigin();
   const orderRef = receipt.orderId || receipt.id || receipt.invoiceNumber;
   const cashier = receipt.cashierName || 'POS Cashier';
   const customer = receipt.customerName || 'Walk-In Customer';
@@ -215,7 +231,7 @@ export function buildQuotationQrPayload(
   mode: 'details' | 'verifyUrl' = 'details'
 ): string {
   const company = (profile?.name || 'Duka OS').slice(0, 28);
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://dukaos.devtek.co.tz';
+  const origin = getPublicQrOrigin();
   const client = (quotation.clientName || 'Valued Client').slice(0, 32);
   const itemsList = (quotation.items || [])
     .slice(0, 3)

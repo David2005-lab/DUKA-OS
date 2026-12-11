@@ -758,9 +758,9 @@ service cloud.firestore {
     // Public Customer QR Storefront Catalog per Shop/Branch & Incoming Orders
     match /publicStores/{storeId} {
       allow get: if isValidId(storeId) && (
-        (resource != null && existing().published == true)
-        || (resource != null && isVerifiedUser() && existing().ownerUid == request.auth.uid)
-        || isOwner(storeId)
+        resource == null
+        || existing().published == true
+        || (isVerifiedUser() && existing().ownerUid == request.auth.uid)
         || isAdmin()
       );
       allow list: if (isVerifiedUser() && existing().ownerUid == request.auth.uid) || isAdmin();

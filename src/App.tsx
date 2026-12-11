@@ -418,6 +418,12 @@ export default function App() {
         // First time this email connects: immediately create initial cloud backup
         await runCloudSync(user, true);
       }
+
+      if (db.getProducts().length > 0) {
+        void publishPublicStoreCatalog(db.getCurrentBranch(), true).catch(() => {
+          // background storefront refresh; manual publish also available in Shop QR modal
+        });
+      }
     } catch {
       setIsRestoringCloud(false);
       // Non-fatal offline or transient error; local storage stays intact
@@ -590,7 +596,7 @@ export default function App() {
         }, 1800);
 
         if (
-          getSavedPublicStoreId(currentBranch) &&
+          db.getProducts().length > 0 &&
           (!changedStorageKey ||
             changedStorageKey === 'SmartERP_Products' ||
             changedStorageKey === 'SmartERP_Profile' ||
@@ -601,7 +607,7 @@ export default function App() {
             void publishPublicStoreCatalog(currentBranch, true).catch(() => {
               // background refresh errors ignored; manual Publish button remains available
             });
-          }, 5000);
+          }, 3500);
         }
       }
     };
