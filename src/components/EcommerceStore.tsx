@@ -50,6 +50,7 @@ import {
   getSavedPublicStoreId,
   computePublicStoreId,
   fetchPublicStoreOrders,
+  subscribeToPublicStoreOrders,
   updatePublicStoreOrderStatus,
   generatePublicOrderNumber,
   PublicStoreOrder,
@@ -67,12 +68,14 @@ interface EcommerceStoreProps {
   language: 'EN' | 'SW';
   currentBranch: string;
   onRequestCloudAuth?: () => void;
+  onOpenPos?: () => void;
 }
 
 export default function EcommerceStore({
   language,
   currentBranch,
-  onRequestCloudAuth
+  onRequestCloudAuth,
+  onOpenPos
 }: EcommerceStoreProps) {
   const sw = language === 'SW';
 
@@ -216,10 +219,21 @@ export default function EcommerceStore({
     loadProductsAndProfile();
     void loadIncomingOrders(currentBranch);
 
+    const storeIdForBranch = firebaseAuth.currentUser?.uid
+      ? computePublicStoreId(firebaseAuth.currentUser.uid, currentBranch)
+      : getSavedPublicStoreId(currentBranch);
+    const unsubOrders =
+      storeIdForBranch && firebaseAuth.currentUser?.emailVerified
+        ? subscribeToPublicStoreOrders(storeIdForBranch, list => {
+            setCloudOrders(list);
+          })
+        : () => {};
+
     const handleLiveUpdate = () => loadProductsAndProfile();
     window.addEventListener('db-update', handleLiveUpdate);
     window.addEventListener('storage', handleLiveUpdate);
     return () => {
+      unsubOrders();
       window.removeEventListener('db-update', handleLiveUpdate);
       window.removeEventListener('storage', handleLiveUpdate);
     };
@@ -423,7 +437,13 @@ export default function EcommerceStore({
       }
 
       if (isCloudOrder) {
-        await updatePublicStoreOrderStatus(ord.storeId, ord.id, nextStatus, finalComment);
+        await updatePublicStoreOrderStatus(
+          ord.storeId,
+          ord.id,
+          nextStatus,
+          finalComment,
+          ord.orderNumber
+        );
         setCloudOrders(prev =>
           prev.map(item =>
             item.id === ord.id ? { ...item, status: nextStatus, sellerComment: finalComment } : item
@@ -446,6 +466,18 @@ export default function EcommerceStore({
       );
     } finally {
       setUpdatingOrderId(null);
+    }
+  };
+
+  const handleSendOrderToPOS = (ord: PublicStoreOrder) => {
+    try {
+      localStorage.setItem('SmartERP_PendingOrderToPOS', JSON.stringify(ord));
+    } catch {
+      // ignore storage quota errors
+    }
+    window.dispatchEvent(new CustomEvent('load-online-order-to-pos', { detail: ord }));
+    if (onOpenPos) {
+      onOpenPos();
     }
   };
 
@@ -1136,6 +1168,18 @@ export default function EcommerceStore({
                           )}
                           {(ord.status === 'Pending' || ord.status === 'Received' || ord.status === 'Confirmed') && (
                             <>
+                              <button
+                                type="button"
+                                onClick={() => handleSendOrderToPOS(ord)}
+                                className={`px-3 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shadow-xs ${
+                                  ord.status === 'Confirmed'
+                                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                                    : 'bg-slate-900 hover:bg-slate-800 text-white'
+                                }`}
+                              >
+                                <ShoppingCart className="h-3.5 w-3.5" />
+                                <span>{sw ? 'Peleka POS Lipia' : 'Send to POS Checkout'}</span>
+                              </button>
                               <button
                                 type="button"
                                 disabled={updatingOrderId === ord.id}

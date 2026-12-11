@@ -2694,6 +2694,8 @@ export interface PublicOrderTracker {
   sellerComment: string;
   itemsCount: number;
   totalAmount: number;
+  items?: PublicStoreOrderItem[];
+  createdAtClient?: string;
   updatedAtClient: string;
 }
 
@@ -2979,6 +2981,20 @@ export function generatePublicOrderNumber(): string {
   return `ORD-${y}${m}${d}-${rand}`;
 }
 
+export function normalizeOrderTrackerLookupId(raw: string): string {
+  let clean = (raw || '').trim().replace(/^#+/, '').replace(/\s+/g, '');
+  if (!clean) return '';
+  if (/^\d{8}-\d{4}$/.test(clean)) {
+    clean = `ORD-${clean}`;
+  } else if (/^ORD-\d{8}-\d{4}$/i.test(clean)) {
+    clean = clean.toUpperCase();
+  }
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(clean)) {
+    return '';
+  }
+  return clean;
+}
+
 export async function submitPublicStoreOrder(
   catalog: PublicStoreCatalog,
   input: {
@@ -3005,9 +3021,22 @@ export async function submitPublicStoreOrder(
     ...(it.imageUrl && it.imageUrl.length <= 28000 ? { imageUrl: it.imageUrl } : {})
   }));
 
+  // Compact zero-PII items summary stored on public tracker for cross-scan order recovery
+  const trackerItems: PublicStoreOrderItem[] = sanitizedItems.map(it => ({
+    id: it.id,
+    name: it.name,
+    sku: it.sku,
+    unit: it.unit,
+    quantity: it.quantity,
+    sellingPrice: it.sellingPrice
+  }));
+
   const shopNameClean = (catalog.shopName || 'Duka OS Shop').trim().slice(0, 120) || 'Duka OS Shop';
   const branchNameClean = (catalog.branchName || 'Main Branch').trim().slice(0, 120);
   const totalClean = Math.max(0, Math.round(Number(input.totalAmount) || 0));
+
+  const cleanPhoneRaw = (input.customerPhone || '').trim().slice(0, 40);
+  const safeCustomerPhone = cleanPhoneRaw.length >= 3 ? cleanPhoneRaw : `${cleanPhoneRaw}000`.slice(0, 3);
 
   const payload: PublicStoreOrder = {
     id: orderId,
@@ -3018,7 +3047,7 @@ export async function submitPublicStoreOrder(
     branchId: (catalog.branchId || 'branch-main').slice(0, 128),
     branchName: branchNameClean,
     customerName: (input.customerName || 'Customer').trim().slice(0, 120) || 'Customer',
-    customerPhone: (input.customerPhone || '000').trim().slice(0, 40) || '000',
+    customerPhone: safeCustomerPhone,
     fulfillmentMode: input.fulfillmentMode,
     deliveryAddress: (input.deliveryAddress || '').trim().slice(0, 240),
     note: (input.note || '').trim().slice(0, 300),
@@ -3029,17 +3058,18 @@ export async function submitPublicStoreOrder(
     createdAtClient
   };
 
-  const trackerPayload: PublicOrderTracker = {
-    id: orderId,
+  const baseTrackerPayload = {
     orderNumber,
     storeId: catalog.storeId,
     ownerUid: catalog.ownerUid,
     shopName: shopNameClean,
     branchName: branchNameClean,
-    status: 'Pending',
+    status: 'Pending' as PublicOrderStatus,
     sellerComment: '',
     itemsCount: sanitizedItems.length,
     totalAmount: totalClean,
+    items: trackerItems,
+    createdAtClient,
     updatedAtClient: createdAtClient
   };
 
@@ -3051,8 +3081,16 @@ export async function submitPublicStoreOrder(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
+    // Index tracker by both internal orderId AND customer-facing orderNumber (#ORD-...)
     batch.set(doc(firestoreDb, 'publicStores', catalog.storeId, 'orderTrackers', orderId), {
-      ...trackerPayload,
+      id: orderId,
+      ...baseTrackerPayload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    batch.set(doc(firestoreDb, 'publicStores', catalog.storeId, 'orderTrackers', orderNumber), {
+      id: orderNumber,
+      ...baseTrackerPayload,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
@@ -3090,11 +3128,47 @@ export async function fetchPublicStoreOrders(storeId: string): Promise<PublicSto
   }
 }
 
+export function subscribeToPublicStoreOrders(
+  storeId: string,
+  onOrders: (orders: PublicStoreOrder[]) => void,
+  onError?: (errMessage: string) => void
+): () => void {
+  const cleanId = (storeId || '').trim();
+  const user = firebaseAuth.currentUser;
+  if (!cleanId || !/^[a-zA-Z0-9_-]{1,128}$/.test(cleanId) || !user || !user.emailVerified) {
+    return () => {};
+  }
+  const ordersQuery = query(collection(firestoreDb, 'publicStores', cleanId, 'orders'), limit(100));
+  return onSnapshot(
+    ordersQuery,
+    snap => {
+      const list: PublicStoreOrder[] = [];
+      snap.forEach(d => {
+        const raw = d.data() as PublicStoreOrder;
+        list.push({
+          ...raw,
+          sellerComment: typeof raw.sellerComment === 'string' ? raw.sellerComment : ''
+        });
+      });
+      list.sort((a, b) => (b.createdAtClient || '').localeCompare(a.createdAtClient || ''));
+      onOrders(list);
+    },
+    err => {
+      if (onError) {
+        onError(err?.message || 'Unable to listen for customer orders.');
+      } else {
+        console.warn('Public store orders subscription warning:', err?.message || err);
+      }
+    }
+  );
+}
+
 export async function updatePublicStoreOrderStatus(
   storeId: string,
   orderId: string,
   status: PublicOrderStatus,
-  sellerComment: string = ''
+  sellerComment: string = '',
+  knownOrderNumber: string = ''
 ): Promise<void> {
   const user = firebaseAuth.currentUser;
   if (!user || !user.emailVerified) {
@@ -3108,6 +3182,18 @@ export async function updatePublicStoreOrderStatus(
 
   try {
     const trackerSnap = await getDoc(trackerRef);
+    const resolvedOrderNo =
+      normalizeOrderTrackerLookupId(knownOrderNumber) ||
+      (trackerSnap.exists()
+        ? normalizeOrderTrackerLookupId(String((trackerSnap.data() as PublicOrderTracker).orderNumber || ''))
+        : '');
+
+    const orderNumTrackerRef =
+      resolvedOrderNo && resolvedOrderNo !== orderId
+        ? doc(firestoreDb, 'publicStores', storeId, 'orderTrackers', resolvedOrderNo)
+        : null;
+    const orderNumTrackerSnap = orderNumTrackerRef ? await getDoc(orderNumTrackerRef) : null;
+
     const batch = writeBatch(firestoreDb);
     batch.update(orderRef, {
       status,
@@ -3122,6 +3208,14 @@ export async function updatePublicStoreOrderStatus(
         updatedAt: serverTimestamp()
       });
     }
+    if (orderNumTrackerRef && orderNumTrackerSnap?.exists()) {
+      batch.update(orderNumTrackerRef, {
+        status,
+        sellerComment: cleanComment,
+        updatedAtClient,
+        updatedAt: serverTimestamp()
+      });
+    }
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -3130,11 +3224,11 @@ export async function updatePublicStoreOrderStatus(
 
 export async function fetchPublicOrderTracker(
   storeId: string,
-  orderId: string
+  idOrOrderNumber: string
 ): Promise<PublicOrderTracker | null> {
   const cleanStore = (storeId || '').trim();
-  const cleanOrder = (orderId || '').trim();
-  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanStore) || !/^[a-zA-Z0-9_-]{1,128}$/.test(cleanOrder)) {
+  const cleanOrder = normalizeOrderTrackerLookupId(idOrOrderNumber);
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanStore) || !cleanOrder) {
     return null;
   }
   try {
@@ -3148,12 +3242,12 @@ export async function fetchPublicOrderTracker(
 
 export function subscribeToPublicOrderTracker(
   storeId: string,
-  orderId: string,
+  idOrOrderNumber: string,
   onChange: (tracker: PublicOrderTracker) => void
 ): () => void {
   const cleanStore = (storeId || '').trim();
-  const cleanOrder = (orderId || '').trim();
-  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanStore) || !/^[a-zA-Z0-9_-]{1,128}$/.test(cleanOrder)) {
+  const cleanOrder = normalizeOrderTrackerLookupId(idOrOrderNumber);
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanStore) || !cleanOrder) {
     return () => {};
   }
   const trackerRef = doc(firestoreDb, 'publicStores', cleanStore, 'orderTrackers', cleanOrder);

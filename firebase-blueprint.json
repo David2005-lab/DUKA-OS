@@ -973,6 +973,14 @@
         "totalAmount": {
           "type": "number"
         },
+        "items": {
+          "type": "array",
+          "description": "Bounded zero-PII array (<=100) of ordered product line items."
+        },
+        "createdAtClient": {
+          "type": "string",
+          "maxLength": 40
+        },
         "updatedAtClient": {
           "type": "string",
           "maxLength": 40

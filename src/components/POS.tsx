@@ -29,7 +29,14 @@ import {
   Calculator,
   Bluetooth,
   Package,
-  AlertTriangle
+  AlertTriangle,
+  ClipboardList,
+  RefreshCw,
+  MessageSquareText,
+  XCircle,
+  CheckSquare,
+  Phone,
+  User
 } from 'lucide-react';
 import { Product, POSOrder, Transaction, Invoice } from '../types';
 import { db } from '../db';
@@ -49,6 +56,21 @@ import {
   connectBluetoothPrinter,
   printPosReceiptThermal
 } from '../utils/bluetoothPrinter';
+import {
+  firebaseAuth,
+  computePublicStoreId,
+  getSavedPublicStoreId,
+  fetchPublicStoreOrders,
+  subscribeToPublicStoreOrders,
+  updatePublicStoreOrderStatus,
+  PublicStoreOrder,
+  PublicOrderStatus
+} from '../utils/firebaseSync';
+import {
+  downloadOrderA4Pdf,
+  getOrderStatusMeta,
+  printOrderThermalSlip
+} from '../utils/orderDocumentPrint';
 
 interface POSProps {
   language: 'EN' | 'SW';
@@ -101,7 +123,16 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   const [pricingMode, setPricingMode] = useState<'Retail' | 'Wholesale'>(() => {
     return (localStorage.getItem('SmartERP_POSPricingMode') as 'Retail' | 'Wholesale') || 'Retail';
   });
-  const [posSection, setPosSection] = useState<'terminal' | 'history'>('terminal');
+  const [posSection, setPosSection] = useState<'terminal' | 'orders' | 'history'>('terminal');
+  const [linkedOnlineOrder, setLinkedOnlineOrder] = useState<PublicStoreOrder | null>(null);
+  const [posCloudOrders, setPosCloudOrders] = useState<PublicStoreOrder[]>([]);
+  const [posLocalOrders, setPosLocalOrders] = useState<PublicStoreOrder[]>([]);
+  const [posOrdersLoading, setPosOrdersLoading] = useState(false);
+  const [posOrdersSearch, setPosOrdersSearch] = useState('');
+  const [posOrdersStatusFilter, setPosOrdersStatusFilter] = useState<'All' | PublicOrderStatus>('All');
+  const [posOrderCommentDrafts, setPosOrderCommentDrafts] = useState<Record<string, string>>({});
+  const [updatingPosOrderId, setUpdatingPosOrderId] = useState<string | null>(null);
+  const [downloadingOrderPdfId, setDownloadingOrderPdfId] = useState<string | null>(null);
   const posHistoryCols: TableColumnDef[] = [
     { id: 'ref', label: 'Ref ID', pinned: true },
     { id: 'date', label: 'Date', defaultVisibleMobile: true },
@@ -197,8 +228,147 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     );
   };
 
+  const readLocalKioskOrdersForBranch = (branchKey: string): PublicStoreOrder[] => {
+    try {
+      const raw = localStorage.getItem(`DukaOS_LocalKioskOrders_${branchKey || 'branch-main'}`);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as PublicStoreOrder[]) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const writeLocalKioskOrdersForBranch = (branchKey: string, list: PublicStoreOrder[]) => {
+    try {
+      localStorage.setItem(
+        `DukaOS_LocalKioskOrders_${branchKey || 'branch-main'}`,
+        JSON.stringify(list.slice(0, 120))
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const loadPosCustomerOrders = async (branchKey = currentBranch) => {
+    setPosLocalOrders(readLocalKioskOrdersForBranch(branchKey));
+    const storeIdForBranch = firebaseAuth.currentUser?.uid
+      ? computePublicStoreId(firebaseAuth.currentUser.uid, branchKey)
+      : getSavedPublicStoreId(branchKey);
+
+    if (!storeIdForBranch || !firebaseAuth.currentUser?.emailVerified) {
+      setPosCloudOrders([]);
+      return;
+    }
+
+    setPosOrdersLoading(true);
+    try {
+      const list = await fetchPublicStoreOrders(storeIdForBranch);
+      setPosCloudOrders(list);
+    } catch {
+      // keep existing orders if offline
+    } finally {
+      setPosOrdersLoading(false);
+    }
+  };
+
+  const loadOrderIntoPOSCart = (ord: PublicStoreOrder) => {
+    const liveProducts = db.getProducts();
+    const mappedItems: {
+      product: Product;
+      quantity: number;
+      discount: number;
+      isUnlisted?: boolean;
+      unlistedDetails?: string;
+    }[] = [];
+    const adjustedNames: string[] = [];
+
+    for (const item of ord.items) {
+      const match =
+        liveProducts.find(p => p.id === item.id) ||
+        (item.sku
+          ? liveProducts.find(p => p.sku && p.sku.toLowerCase() === item.sku.toLowerCase())
+          : undefined) ||
+        liveProducts.find(p => p.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+
+      if (match) {
+        const availableStock = match.branchStock[currentBranch] ?? match.quantity ?? 0;
+        if (availableStock > 0) {
+          const finalQty = Math.min(Math.max(1, item.quantity), availableStock);
+          if (finalQty < item.quantity) {
+            adjustedNames.push(`${match.name} (${finalQty}/${item.quantity})`);
+          }
+          mappedItems.push({
+            product: match,
+            quantity: finalQty,
+            discount: 0
+          });
+          continue;
+        }
+      }
+
+      // Fallback custom line item so seller can still complete payment cleanly
+      const fallbackProd: Product = {
+        id: item.id || `ord-item-${Date.now()}-${mappedItems.length}`,
+        name: item.name,
+        description: `Oda #${ord.orderNumber}`,
+        images: item.imageUrl ? [item.imageUrl] : [],
+        videos: [],
+        sku: item.sku || ord.orderNumber,
+        barcode: '',
+        qrCode: '',
+        category: language === 'SW' ? 'Oda ya Mtandaoni' : 'Customer Order',
+        brand: '',
+        supplierId: '',
+        manufacturer: '',
+        serialNumber: '',
+        batchNumber: '',
+        expiryDate: '',
+        costPrice: 0,
+        sellingPrice: Math.max(0, Number(item.sellingPrice) || 0),
+        wholesalePrice: Math.max(0, Number(item.sellingPrice) || 0),
+        taxRate: 18,
+        quantity: 999999,
+        reorderLevel: 0,
+        branchStock: { [currentBranch]: 999999 },
+        variants: [],
+        unit: item.unit || 'pcs'
+      };
+      mappedItems.push({
+        product: fallbackProd,
+        quantity: Math.max(1, item.quantity),
+        discount: 0,
+        isUnlisted: true,
+        unlistedDetails: `Oda #${ord.orderNumber}`
+      });
+    }
+
+    if (mappedItems.length === 0) return;
+    setCart(mappedItems);
+    setLinkedOnlineOrder(ord);
+    setCompletedOrder(null);
+    if (ord.customerPhone && ord.customerPhone !== '-') {
+      setWhatsappPhone(ord.customerPhone);
+    }
+    setPosSection('terminal');
+    setScanToast({
+      message:
+        adjustedNames.length > 0
+          ? language === 'SW'
+            ? `Oda #${ord.orderNumber} imewekwa POS (${ord.customerName}). Baadhi ya stoki imepunguzwa: ${adjustedNames.join(', ')}`
+            : `Order #${ord.orderNumber} loaded into POS. Stock capped on: ${adjustedNames.join(', ')}`
+          : language === 'SW'
+          ? `Oda #${ord.orderNumber} (${ord.customerName}) iko tayari kwa malipo POS.`
+          : `Order #${ord.orderNumber} (${ord.customerName}) loaded into POS ready for checkout.`,
+      type: adjustedNames.length > 0 ? 'warning' : 'success'
+    });
+    setTimeout(() => setScanToast(null), 5500);
+  };
+
   useEffect(() => {
     loadPOSData();
+    void loadPosCustomerOrders(currentBranch);
+
     const addProdId = localStorage.getItem('SmartERP_AddProductToPOSId');
     if (addProdId) {
       const allProds = db.getProducts();
@@ -214,14 +384,49 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       localStorage.removeItem('SmartERP_AddProductToPOSId');
     }
 
+    const pendingOrderRaw = localStorage.getItem('SmartERP_PendingOrderToPOS');
+    if (pendingOrderRaw) {
+      localStorage.removeItem('SmartERP_PendingOrderToPOS');
+      try {
+        const parsedOrd = JSON.parse(pendingOrderRaw) as PublicStoreOrder;
+        if (parsedOrd && Array.isArray(parsedOrd.items) && parsedOrd.items.length > 0) {
+          loadOrderIntoPOSCart(parsedOrd);
+        }
+      } catch {
+        // ignore invalid payload
+      }
+    }
+
+    const storeIdForBranch = firebaseAuth.currentUser?.uid
+      ? computePublicStoreId(firebaseAuth.currentUser.uid, currentBranch)
+      : getSavedPublicStoreId(currentBranch);
+    const unsubOrders =
+      storeIdForBranch && firebaseAuth.currentUser?.emailVerified
+        ? subscribeToPublicStoreOrders(storeIdForBranch, list => {
+            setPosCloudOrders(list);
+          })
+        : () => {};
+
+    const handlePendingOrderEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<PublicStoreOrder>).detail;
+      if (detail && Array.isArray(detail.items) && detail.items.length > 0) {
+        localStorage.removeItem('SmartERP_PendingOrderToPOS');
+        loadOrderIntoPOSCart(detail);
+      }
+    };
+
     const handleLiveUpdate = () => {
       loadPOSData();
+      setPosLocalOrders(readLocalKioskOrdersForBranch(currentBranch));
     };
     window.addEventListener('db-update', handleLiveUpdate);
     window.addEventListener('storage', handleLiveUpdate);
+    window.addEventListener('load-online-order-to-pos', handlePendingOrderEvent);
     return () => {
+      unsubOrders();
       window.removeEventListener('db-update', handleLiveUpdate);
       window.removeEventListener('storage', handleLiveUpdate);
+      window.removeEventListener('load-online-order-to-pos', handlePendingOrderEvent);
     };
   }, [currentBranch]);
 
@@ -530,21 +735,23 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       invoiceTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
       createdAt: new Date().toISOString(),
       dueDate: new Date().toISOString().split('T')[0],
-      poNumber: 'N/A',
+      poNumber: linkedOnlineOrder ? linkedOnlineOrder.orderNumber : 'N/A',
       refNumber: uniqueVerificationHash,
       salesperson: `${activeCashier} (${activeShift})`,
       branchId: currentBranch,
-      customerId: 'walk-in',
+      customerId: linkedOnlineOrder ? linkedOnlineOrder.id : 'walk-in',
       customerDetails: {
-        fullName: 'Walk-In Customer',
+        fullName: linkedOnlineOrder?.customerName || 'Walk-In Customer',
         companyName: '',
         tinNumber: '',
         vatNumber: '',
         regNumber: '',
-        address: 'POS Register counters',
+        address:
+          linkedOnlineOrder?.deliveryAddress ||
+          (linkedOnlineOrder?.fulfillmentMode === 'pickup' ? 'Shop Counter Pickup' : 'POS Register counters'),
         region: profile?.region || 'HQ',
         country: profile?.country || 'TZ',
-        phone: 'Walk-In',
+        phone: linkedOnlineOrder?.customerPhone || 'Walk-In',
         email: 'walkin@smartbusiness-receipts.com'
       },
       status: 'Paid',
@@ -575,6 +782,40 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       verificationId: uniqueVerificationHash,
       qrCodeUrl: `${window.location.origin}/verify?type=receipt&id=${uniqueVerificationHash}&ref=${uniqueVerificationHash}`
     }, userEmail, { skipStockDeduction: true, skipLedgerTransaction: true });
+
+    // If checkout fulfilled a tracked customer order, mark that order Completed (live notification to customer)
+    if (linkedOnlineOrder) {
+      const fulfilledOrder = linkedOnlineOrder;
+      const doneNote =
+        fulfilledOrder.sellerComment ||
+        (language === 'SW'
+          ? `Malipo yamekamilika POS (${invoiceNumber})`
+          : `Paid & completed at POS (${invoiceNumber})`);
+
+      if (posCloudOrders.some(c => c.id === fulfilledOrder.id) || (fulfilledOrder.storeId && fulfilledOrder.storeId !== 'local' && !fulfilledOrder.id.startsWith('kiosk-'))) {
+        void updatePublicStoreOrderStatus(
+          fulfilledOrder.storeId,
+          fulfilledOrder.id,
+          'Completed',
+          doneNote,
+          fulfilledOrder.orderNumber
+        ).catch(() => {
+          // Non-fatal if offline right now
+        });
+        setPosCloudOrders(prev =>
+          prev.map(o =>
+            o.id === fulfilledOrder.id ? { ...o, status: 'Completed', sellerComment: doneNote } : o
+          )
+        );
+      } else {
+        const updatedLocal = posLocalOrders.map(o =>
+          o.id === fulfilledOrder.id ? { ...o, status: 'Completed', sellerComment: doneNote } : o
+        );
+        writeLocalKioskOrdersForBranch(currentBranch, updatedLocal);
+        setPosLocalOrders(updatedLocal);
+      }
+      setLinkedOnlineOrder(null);
+    }
 
     setCompletedOrder({
       orderId,
@@ -740,6 +981,110 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
   const sellingStats = getSellingStats();
 
+  const mergedPosCustomerOrders: PublicStoreOrder[] = (() => {
+    const byKey = new Map<string, PublicStoreOrder>();
+    for (const o of [...posCloudOrders, ...posLocalOrders]) {
+      const key = o.id || o.orderNumber;
+      if (!byKey.has(key)) byKey.set(key, o);
+    }
+    return Array.from(byKey.values()).sort((a, b) =>
+      (b.createdAtClient || '').localeCompare(a.createdAtClient || '')
+    );
+  })();
+
+  const activeCustomerOrdersCount = mergedPosCustomerOrders.filter(
+    o => o.status === 'Pending' || o.status === 'Received' || o.status === 'Confirmed'
+  ).length;
+
+  const filteredPosCustomerOrders = mergedPosCustomerOrders.filter(ord => {
+    const matchesStatus = posOrdersStatusFilter === 'All' || ord.status === posOrdersStatusFilter;
+    const q = posOrdersSearch.trim().toLowerCase();
+    const matchesQ =
+      !q ||
+      ord.orderNumber.toLowerCase().includes(q) ||
+      ord.customerName.toLowerCase().includes(q) ||
+      ord.customerPhone.toLowerCase().includes(q) ||
+      ord.items.some(it => it.name.toLowerCase().includes(q));
+    return matchesStatus && matchesQ;
+  });
+
+  const handlePosOrderStatusAction = async (
+    ord: PublicStoreOrder,
+    nextStatus: PublicOrderStatus,
+    commentOverride?: string
+  ) => {
+    setUpdatingPosOrderId(ord.id);
+    const finalComment = (
+      commentOverride !== undefined
+        ? commentOverride
+        : posOrderCommentDrafts[ord.id] ?? ord.sellerComment ?? ''
+    )
+      .trim()
+      .slice(0, 300);
+
+    try {
+      const isCloud =
+        posCloudOrders.some(c => c.id === ord.id) ||
+        (Boolean(ord.storeId) && ord.storeId !== 'local' && !ord.id.startsWith('kiosk-'));
+      if (isCloud) {
+        await updatePublicStoreOrderStatus(
+          ord.storeId,
+          ord.id,
+          nextStatus,
+          finalComment,
+          ord.orderNumber
+        );
+        setPosCloudOrders(prev =>
+          prev.map(item =>
+            item.id === ord.id
+              ? { ...item, status: nextStatus, sellerComment: finalComment }
+              : item
+          )
+        );
+      } else {
+        const nextLocal = posLocalOrders.map(item =>
+          item.id === ord.id ? { ...item, status: nextStatus, sellerComment: finalComment } : item
+        );
+        writeLocalKioskOrdersForBranch(currentBranch, nextLocal);
+        setPosLocalOrders(nextLocal);
+      }
+      setScanToast({
+        message:
+          language === 'SW'
+            ? `Oda #${ord.orderNumber} imesasishwa: ${getOrderStatusMeta(nextStatus, true).label}`
+            : `Order #${ord.orderNumber} updated: ${getOrderStatusMeta(nextStatus, false).label}`,
+        type: 'success'
+      });
+      setTimeout(() => setScanToast(null), 3500);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      alert(
+        language === 'SW'
+          ? `Imeshindikana kusasisha oda #${ord.orderNumber}: ${msg}`
+          : `Could not update order #${ord.orderNumber}: ${msg}`
+      );
+    } finally {
+      setUpdatingPosOrderId(null);
+    }
+  };
+
+  const posShopMetaForPrint = (() => {
+    const prof = db.getProfile();
+    const branchObj = db.getBranches().find(b => b.id === currentBranch);
+    return {
+      shopName: prof.name || 'Duka OS',
+      branchName: branchObj?.name || 'Main Branch',
+      address: branchObj?.location || prof.address || '',
+      region: prof.region || '',
+      phone: branchObj?.phone || prof.phone || '',
+      whatsapp: prof.whatsapp || '',
+      email: prof.email || '',
+      website: prof.website || '',
+      tinNumber: prof.tinNumber || '',
+      logoUrl: prof.logoUrl || ''
+    };
+  })();
+
   return (
     <div className="flex flex-col sm:h-[calc(100vh-140px)] lg:h-[calc(100vh-140px)] w-full gap-3 p-1 sm:overflow-hidden overflow-y-auto pb-16 sm:pb-0">
       
@@ -798,6 +1143,26 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             }`}
           >
             <span>{language === 'SW' ? 'Kaunta ya Mauzo' : 'Sales Counter'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPosSection('orders');
+              void loadPosCustomerOrders(currentBranch);
+            }}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+              posSection === 'orders'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <ClipboardList className="h-3.5 w-3.5 text-emerald-500" />
+            <span>{language === 'SW' ? 'Oda za Wateja' : 'Track Orders'}</span>
+            {activeCustomerOrdersCount > 0 && (
+              <span className="ml-0.5 px-1.5 py-0.2 rounded bg-emerald-500 text-slate-950 font-mono text-[10px] font-extrabold">
+                {activeCustomerOrdersCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1391,6 +1756,40 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
               </div>
             )}
 
+            {/* Linked Online / QR Order Payment Banner */}
+            {linkedOnlineOrder && (
+              <div className="mx-4 mt-3 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-950 text-xs flex items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <ClipboardList className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                    <strong className="font-mono font-extrabold">
+                      #{linkedOnlineOrder.orderNumber}
+                    </strong>
+                    <span>·</span>
+                    <span className="font-semibold truncate">{linkedOnlineOrder.customerName}</span>
+                    {linkedOnlineOrder.customerPhone && linkedOnlineOrder.customerPhone !== '-' && (
+                      <span className="font-mono text-[10px] text-blue-700">
+                        ({linkedOnlineOrder.customerPhone})
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-blue-700 mt-0.5">
+                    {language === 'SW'
+                      ? 'Kamilisha malipo hapa ili kukata stoki na kumtumia mteja risiti & taarifa moja kwa moja.'
+                      : 'Complete POS payment to deduct stock and update customer order live as Completed.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLinkedOnlineOrder(null)}
+                  className="p-1 rounded-lg hover:bg-blue-100 text-blue-700 cursor-pointer shrink-0"
+                  title={language === 'SW' ? 'Ondoa kiungo cha oda' : 'Unlink customer order'}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
             {/* Cart items panel */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {cart.length === 0 ? (
@@ -1617,6 +2016,275 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
           </div>
 
+        </div>
+      ) : posSection === 'orders' ? (
+        <div className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">
+          <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <ClipboardList className="h-4 w-4 text-emerald-600" />
+                <span>
+                  {language === 'SW'
+                    ? 'Oda za Wateja (Thibitisha & Peleka Kwenye Malipo POS)'
+                    : 'Customer Orders Tracker (Confirm & Send to POS Payment)'}
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {language === 'SW'
+                  ? 'Fuatilia oda za wateja waliotuma kwa QR Code au Tablet, pokea/thibitisha, kisha ingiza kwenye kaunta ya POS kufanya malipo.'
+                  : 'Track incoming QR and tablet orders, confirm or comment live, and load any accepted order straight into POS checkout.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void loadPosCustomerOrders(currentBranch)}
+              disabled={posOrdersLoading}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${posOrdersLoading ? 'animate-spin' : ''}`} />
+              <span>{language === 'SW' ? 'Onyesha Oda za Sasa' : 'Refresh Orders'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-col md:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                value={posOrdersSearch}
+                onChange={e => setPosOrdersSearch(e.target.value)}
+                placeholder={
+                  language === 'SW'
+                    ? 'Tafuta kwa #ORD-..., jina la mteja, simu au bidhaa...'
+                    : 'Search by #ORD-..., customer name, phone, or item...'
+                }
+                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+              {(['All', 'Pending', 'Received', 'Confirmed', 'Completed', 'Rejected'] as const).map(st => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setPosOrdersStatusFilter(st)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer ${
+                    posOrdersStatusFilter === st
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-white'
+                  }`}
+                >
+                  {st === 'All'
+                    ? language === 'SW'
+                      ? 'Zote'
+                      : 'All'
+                    : st === 'Pending'
+                    ? language === 'SW'
+                      ? 'Mpya'
+                      : 'Pending'
+                    : st === 'Received'
+                    ? language === 'SW'
+                      ? 'Imepokelewa'
+                      : 'Received'
+                    : st === 'Confirmed'
+                    ? language === 'SW'
+                      ? 'Imekubaliwa'
+                      : 'Confirmed'
+                    : st === 'Completed'
+                    ? language === 'SW'
+                      ? 'Imelipwa'
+                      : 'Completed'
+                    : language === 'SW'
+                    ? 'Imekataliwa'
+                    : 'Rejected'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredPosCustomerOrders.length === 0 ? (
+            <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-slate-500">
+              {language === 'SW'
+                ? 'Hakuna oda za wateja zilizopatikana kwa sasa.'
+                : 'No matching customer orders found right now.'}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredPosCustomerOrders.map(ord => {
+                const stMeta = getOrderStatusMeta(ord.status, language === 'SW');
+                const draftNote = posOrderCommentDrafts[ord.id] ?? ord.sellerComment ?? '';
+                const isActionable =
+                  ord.status === 'Pending' || ord.status === 'Received' || ord.status === 'Confirmed';
+
+                return (
+                  <div
+                    key={ord.id}
+                    className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong className="font-mono text-sm font-extrabold text-slate-900 dark:text-white">
+                            #{ord.orderNumber}
+                          </strong>
+                          <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${stMeta.badgeClasses}`}>
+                            {stMeta.label}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            {new Date(ord.createdAtClient).toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+                          <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
+                            <User className="h-3.5 w-3.5 text-slate-400" />
+                            <span>{ord.customerName}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-mono">
+                            <Phone className="h-3.5 w-3.5 text-slate-400" />
+                            <span>{ord.customerPhone}</span>
+                          </span>
+                          <span>
+                            {ord.fulfillmentMode === 'pickup'
+                              ? language === 'SW'
+                                ? 'Kuchukulia Dukani'
+                                : 'Shop Pickup'
+                              : `Delivery: ${ord.deliveryAddress || '-'}`}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="text-right space-y-1">
+                        <strong className="font-mono text-sm font-extrabold text-indigo-700 dark:text-indigo-400 block tabular-nums">
+                          TZS {Number(ord.totalAmount || 0).toLocaleString()}
+                        </strong>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={downloadingOrderPdfId === ord.id}
+                            onClick={async () => {
+                              setDownloadingOrderPdfId(ord.id);
+                              try {
+                                await downloadOrderA4Pdf(ord, posShopMetaForPrint, language === 'SW');
+                              } finally {
+                                setDownloadingOrderPdfId(null);
+                              }
+                            }}
+                            className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <FileText className="h-3 w-3 text-rose-400" />
+                            <span>{downloadingOrderPdfId === ord.id ? '...' : 'PDF'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => printOrderThermalSlip(ord, posShopMetaForPrint, language === 'SW', 80)}
+                            className="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Printer className="h-3 w-3 text-blue-600" />
+                            <span>Thermal</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl p-2.5 space-y-1 text-[11px]">
+                      {ord.items.map((it, idx) => (
+                        <div key={`${ord.id}-pos-${idx}`} className="flex justify-between gap-2">
+                          <span className="text-slate-700 dark:text-slate-200 truncate">
+                            {idx + 1}. {it.name} × {it.quantity}
+                          </span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                            TZS {(it.sellingPrice * it.quantity).toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 rounded-xl p-2">
+                      <div className="relative flex-1">
+                        <MessageSquareText className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-blue-600" />
+                        <input
+                          type="text"
+                          maxLength={300}
+                          value={draftNote}
+                          onChange={e =>
+                            setPosOrderCommentDrafts(prev => ({
+                              ...prev,
+                              [ord.id]: e.target.value
+                            }))
+                          }
+                          placeholder={
+                            language === 'SW'
+                              ? 'Andika ujumbe kwa mteja (mf. "Karibu kulipia kaunta")...'
+                              : 'Send live note to customer (e.g. "Ready at counter for payment")...'
+                          }
+                          className="w-full bg-white dark:bg-slate-950 border border-blue-200 dark:border-blue-800 rounded-lg pl-8 pr-3 py-1.5 text-[11px] text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={updatingPosOrderId === ord.id}
+                        onClick={() => void handlePosOrderStatusAction(ord, ord.status, draftNote)}
+                        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] cursor-pointer shrink-0"
+                      >
+                        {language === 'SW' ? 'Tuma Maoni' : 'Save Note'}
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {ord.status === 'Pending' && (
+                        <button
+                          type="button"
+                          disabled={updatingPosOrderId === ord.id}
+                          onClick={() => void handlePosOrderStatusAction(ord, 'Received')}
+                          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>{language === 'SW' ? 'Pokea (Received)' : 'Mark Received'}</span>
+                        </button>
+                      )}
+                      {(ord.status === 'Pending' || ord.status === 'Received') && (
+                        <button
+                          type="button"
+                          disabled={updatingPosOrderId === ord.id}
+                          onClick={() => void handlePosOrderStatusAction(ord, 'Confirmed')}
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                        >
+                          <CheckSquare className="h-3.5 w-3.5" />
+                          <span>{language === 'SW' ? 'Thibitisha (Confirm)' : 'Confirm Order'}</span>
+                        </button>
+                      )}
+                      {isActionable && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => loadOrderIntoPOSCart(ord)}
+                            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shadow-xs"
+                          >
+                            <ShoppingCart className="h-3.5 w-3.5" />
+                            <span>
+                              {language === 'SW'
+                                ? 'Ingiza POS & Fanya Malipo'
+                                : 'Load into POS & Pay'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={updatingPosOrderId === ord.id}
+                            onClick={() => void handlePosOrderStatusAction(ord, 'Rejected')}
+                            className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>{language === 'SW' ? 'Kataa' : 'Reject'}</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-6">

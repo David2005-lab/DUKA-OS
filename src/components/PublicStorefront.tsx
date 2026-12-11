@@ -46,6 +46,7 @@ import {
   submitPublicStoreOrder,
   subscribeToPublicOrderTracker,
   generatePublicOrderNumber,
+  normalizeOrderTrackerLookupId,
   PublicStoreCatalog,
   PublicStoreItem,
   PublicStoreOrder,
@@ -90,6 +91,143 @@ function writeCachedCatalog(storeId: string, data: PublicStoreCatalog): void {
   } catch {
     // ignore storage quota errors
   }
+}
+
+function getCookieOrderRefsKey(storeId: string): string {
+  const safeStore = storeId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  return `DukaOS_OrdRefs_${safeStore}`;
+}
+
+function readOrderRefsCookie(storeId: string): string[] {
+  if (typeof document === 'undefined') return [];
+  try {
+    const name = `${getCookieOrderRefsKey(storeId)}=`;
+    const parts = document.cookie.split(';');
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(name)) {
+        const val = decodeURIComponent(trimmed.slice(name.length));
+        return val
+          .split(',')
+          .map(s => s.trim())
+          .filter(s => /^[a-zA-Z0-9_-]{3,128}$/.test(s))
+          .slice(0, 12);
+      }
+    }
+  } catch {
+    // ignore cookie errors
+  }
+  return [];
+}
+
+function writeOrderRefsCookie(storeId: string, refs: string[]): void {
+  if (typeof document === 'undefined') return;
+  try {
+    const unique = Array.from(
+      new Set(refs.filter(s => /^[a-zA-Z0-9_-]{3,128}$/.test(s)))
+    ).slice(0, 12);
+    const maxAge = 60 * 60 * 24 * 30; // 30 days
+    document.cookie = `${getCookieOrderRefsKey(storeId)}=${encodeURIComponent(
+      unique.join(',')
+    )}; path=/; max-age=${maxAge}; SameSite=Lax`;
+  } catch {
+    // ignore cookie errors
+  }
+}
+
+const PUBLIC_ORDER_IDB_NAME = 'DukaOS_PublicOrdersDB';
+const PUBLIC_ORDER_IDB_STORE = 'orders_by_store';
+
+function openPublicOrderIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    try {
+      const req = indexedDB.open(PUBLIC_ORDER_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const dbInst = req.result;
+        if (!dbInst.objectStoreNames.contains(PUBLIC_ORDER_IDB_STORE)) {
+          dbInst.createObjectStore(PUBLIC_ORDER_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readOrdersFromPublicIdb(storeId: string): Promise<PublicStoreOrder[]> {
+  const dbInst = await openPublicOrderIdb();
+  if (!dbInst) return [];
+  return new Promise(resolve => {
+    try {
+      const tx = dbInst.transaction(PUBLIC_ORDER_IDB_STORE, 'readonly');
+      const req = tx.objectStore(PUBLIC_ORDER_IDB_STORE).get(storeId);
+      req.onsuccess = () => {
+        resolve(Array.isArray(req.result) ? (req.result as PublicStoreOrder[]) : []);
+      };
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+async function writeOrdersToPublicIdb(storeId: string, orders: PublicStoreOrder[]): Promise<void> {
+  const dbInst = await openPublicOrderIdb();
+  if (!dbInst) return;
+  try {
+    const tx = dbInst.transaction(PUBLIC_ORDER_IDB_STORE, 'readwrite');
+    tx.objectStore(PUBLIC_ORDER_IDB_STORE).put(orders.slice(0, 30), storeId);
+  } catch {
+    // ignore IDB write failures
+  }
+}
+
+function trackerToPublicOrder(
+  tracker: PublicOrderTracker,
+  existing?: Partial<PublicStoreOrder>,
+  sw = true
+): PublicStoreOrder {
+  const fallbackItems =
+    Array.isArray(tracker.items) && tracker.items.length > 0
+      ? tracker.items
+      : Array.isArray(existing?.items) && existing.items.length > 0
+      ? existing.items
+      : [
+          {
+            id: `summary-${tracker.orderNumber}`,
+            name: sw
+              ? `Oda #${tracker.orderNumber} (${tracker.itemsCount} bidhaa)`
+              : `Order #${tracker.orderNumber} (${tracker.itemsCount} items)`,
+            sku: tracker.orderNumber,
+            unit: 'order',
+            quantity: 1,
+            sellingPrice: Math.max(0, Number(tracker.totalAmount) || 0)
+          }
+        ];
+
+  return {
+    id: existing?.id || tracker.id,
+    orderNumber: tracker.orderNumber || existing?.orderNumber || tracker.id,
+    storeId: tracker.storeId || existing?.storeId || '',
+    ownerUid: tracker.ownerUid || existing?.ownerUid || '',
+    shopName: tracker.shopName || existing?.shopName || 'Duka OS Shop',
+    branchId: existing?.branchId || 'branch-main',
+    branchName: tracker.branchName || existing?.branchName || 'Main Branch',
+    customerName: existing?.customerName || (sw ? 'Mteja wa QR' : 'QR Customer'),
+    customerPhone: existing?.customerPhone || '-',
+    fulfillmentMode: existing?.fulfillmentMode || 'pickup',
+    deliveryAddress: existing?.deliveryAddress || '',
+    note: existing?.note || '',
+    items: fallbackItems,
+    totalAmount: Number(tracker.totalAmount ?? existing?.totalAmount ?? 0),
+    status: tracker.status,
+    sellerComment: tracker.sellerComment || '',
+    createdAtClient:
+      existing?.createdAtClient || tracker.createdAtClient || tracker.updatedAtClient || new Date().toISOString()
+  };
 }
 
 function normalizeCatalogItems(rawItems: PublicStoreItem[] | undefined): PublicStoreItem[] {
@@ -161,6 +299,10 @@ export default function PublicStorefront({
       return [];
     }
   });
+  const [unsyncedOrderIds, setUnsyncedOrderIds] = useState<Record<string, boolean>>({});
+  const [orderLookupInput, setOrderLookupInput] = useState('');
+  const [orderLookupLoading, setOrderLookupLoading] = useState(false);
+  const [orderLookupError, setOrderLookupError] = useState('');
 
   // Live scanned order tracker from URL (&order=<orderId>) if opened from printed receipt QR
   const [deepLinkedTracker, setDeepLinkedTracker] = useState<PublicOrderTracker | null>(null);
@@ -184,6 +326,75 @@ export default function PublicStorefront({
     }
     prevStatusSnapshotRef.current = baseline;
   }, [storeId]);
+
+  // Recover previously saved orders across QR re-scans via IndexedDB & Cookies -> Firestore trackers
+  useEffect(() => {
+    let active = true;
+    const recoverOrders = async () => {
+      const idbOrders = await readOrdersFromPublicIdb(storeId);
+      if (!active) return;
+
+      if (idbOrders.length > 0) {
+        setSavedOrders(prev => {
+          const map = new Map<string, PublicStoreOrder>();
+          [...prev, ...idbOrders].forEach(o => {
+            if (!map.has(o.orderNumber) && !map.has(o.id)) {
+              map.set(o.id, { ...o, sellerComment: o.sellerComment || '' });
+            }
+          });
+          const merged = Array.from(map.values())
+            .sort((a, b) => (b.createdAtClient || '').localeCompare(a.createdAtClient || ''))
+            .slice(0, 30);
+          try {
+            localStorage.setItem(storageKeyOrders, JSON.stringify(merged));
+          } catch {
+            // ignore
+          }
+          writeOrderRefsCookie(
+            storeId,
+            merged.map(o => o.orderNumber || o.id)
+          );
+          return merged;
+        });
+      }
+
+      const cookieRefs = readOrderRefsCookie(storeId);
+      if (cookieRefs.length > 0) {
+        const results = await Promise.all(
+          cookieRefs.slice(0, 6).map(ref => fetchPublicOrderTracker(storeId, ref))
+        );
+        if (!active) return;
+        const foundTrackers = results.filter((t): t is PublicOrderTracker => Boolean(t));
+        if (foundTrackers.length > 0) {
+          setSavedOrders(prev => {
+            const byKey = new Map<string, PublicStoreOrder>();
+            prev.forEach(o => byKey.set(o.orderNumber || o.id, o));
+            for (const tr of foundTrackers) {
+              const existing =
+                prev.find(x => x.id === tr.id || x.orderNumber === tr.orderNumber) || undefined;
+              const converted = trackerToPublicOrder(tr, existing, sw);
+              byKey.set(converted.orderNumber || converted.id, converted);
+            }
+            const next = Array.from(byKey.values())
+              .sort((a, b) => (b.createdAtClient || '').localeCompare(a.createdAtClient || ''))
+              .slice(0, 30);
+            try {
+              localStorage.setItem(storageKeyOrders, JSON.stringify(next));
+            } catch {
+              // ignore
+            }
+            void writeOrdersToPublicIdb(storeId, next);
+            return next;
+          });
+        }
+      }
+    };
+
+    void recoverOrders();
+    return () => {
+      active = false;
+    };
+  }, [storeId, storageKeyOrders]);
 
   // Fetch public catalog (cache-first for instant open, background silent refresh)
   useEffect(() => {
@@ -237,24 +448,48 @@ export default function PublicStorefront({
     };
   }, [storeId, reloadTick]);
 
-  // Check if a paper receipt QR opened this page with &order=<orderId>
+  // Check if a paper receipt QR opened this page with &order=<orderId|orderNumber>
   useEffect(() => {
     let unsub = () => {};
     try {
       const orderParam = new URLSearchParams(window.location.search).get('order')?.trim() || '';
       if (orderParam) {
+        const applyTracker = (tr: PublicOrderTracker) => {
+          setDeepLinkedTracker(tr);
+          setSavedOrders(prev => {
+            const existing = prev.find(
+              x => x.id === tr.id || x.orderNumber === tr.orderNumber
+            );
+            const mergedOrd = trackerToPublicOrder(tr, existing, sw);
+            const next = [
+              mergedOrd,
+              ...prev.filter(x => x.id !== mergedOrd.id && x.orderNumber !== mergedOrd.orderNumber)
+            ].slice(0, 30);
+            try {
+              localStorage.setItem(storageKeyOrders, JSON.stringify(next));
+            } catch {
+              // ignore
+            }
+            writeOrderRefsCookie(
+              storeId,
+              next.map(o => o.orderNumber || o.id)
+            );
+            void writeOrdersToPublicIdb(storeId, next);
+            return next;
+          });
+        };
         void fetchPublicOrderTracker(storeId, orderParam).then(tr => {
-          if (tr) setDeepLinkedTracker(tr);
+          if (tr) applyTracker(tr);
         });
         unsub = subscribeToPublicOrderTracker(storeId, orderParam, tracker => {
-          setDeepLinkedTracker(tracker);
+          applyTracker(tracker);
         });
       }
     } catch {
       // ignore URL errors
     }
     return () => unsub();
-  }, [storeId]);
+  }, [storeId, storageKeyOrders]);
 
   // Subscribe in real-time to up to 10 recent customer orders on this device
   const trackedOrderIdsKey = useMemo(
@@ -279,11 +514,14 @@ export default function PublicStorefront({
 
         setSavedOrders(prev => {
           const next = prev.map(ord =>
-            ord.id === orderId
+            ord.id === orderId || ord.orderNumber === tracker.orderNumber
               ? {
                   ...ord,
                   status: tracker.status,
-                  sellerComment: tracker.sellerComment || ''
+                  sellerComment: tracker.sellerComment || '',
+                  ...(Array.isArray(tracker.items) && tracker.items.length > 0 && ord.items.length === 0
+                    ? { items: tracker.items }
+                    : {})
                 }
               : ord
           );
@@ -292,6 +530,7 @@ export default function PublicStorefront({
           } catch {
             // ignore
           }
+          void writeOrdersToPublicIdb(storeId, next);
           return next;
         });
 
@@ -483,17 +722,98 @@ export default function PublicStorefront({
     return `https://wa.me/${cleanWhatsappDigits}?text=${encodeURIComponent(msg)}`;
   };
 
-  const persistLocalCustomerOrder = (ord: PublicStoreOrder) => {
+  const persistLocalCustomerOrder = (ord: PublicStoreOrder, syncedToCloud = true) => {
     prevStatusSnapshotRef.current[ord.id] = `${ord.status}::${ord.sellerComment || ''}`;
+    if (!syncedToCloud) {
+      setUnsyncedOrderIds(prev => ({ ...prev, [ord.id]: true }));
+    } else {
+      setUnsyncedOrderIds(prev => {
+        if (!prev[ord.id]) return prev;
+        const next = { ...prev };
+        delete next[ord.id];
+        return next;
+      });
+    }
     setSavedOrders(prev => {
-      const next = [ord, ...prev.filter(x => x.id !== ord.id)].slice(0, 30);
+      const next = [
+        ord,
+        ...prev.filter(x => x.id !== ord.id && x.orderNumber !== ord.orderNumber)
+      ].slice(0, 30);
       try {
         localStorage.setItem(storageKeyOrders, JSON.stringify(next));
       } catch {
         // ignore storage limits
       }
+      writeOrderRefsCookie(
+        storeId,
+        next.map(o => o.orderNumber || o.id)
+      );
+      void writeOrdersToPublicIdb(storeId, next);
       return next;
     });
+  };
+
+  const handleLookupOrderByNumber = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setOrderLookupError('');
+    const cleanRef = normalizeOrderTrackerLookupId(orderLookupInput);
+    if (!cleanRef) {
+      setOrderLookupError(
+        sw
+          ? 'Weka namba sahihi ya oda (mf. ORD-20261211-1234).'
+          : 'Enter a valid order number (e.g. ORD-20261211-1234).'
+      );
+      return;
+    }
+    setOrderLookupLoading(true);
+    try {
+      const tracker = await fetchPublicOrderTracker(storeId, cleanRef);
+      if (!tracker) {
+        setOrderLookupError(
+          sw
+            ? `Oda #${cleanRef} haijapatikana kwenye duka hili. Hakikisha herufi/tarakimu ziko sahihi au uliza muuzaji.`
+            : `Order #${cleanRef} was not found in this store. Check the number or contact the seller.`
+        );
+        return;
+      }
+      const existing = savedOrders.find(
+        x => x.id === tracker.id || x.orderNumber === tracker.orderNumber
+      );
+      const recovered = trackerToPublicOrder(tracker, existing, sw);
+      persistLocalCustomerOrder(recovered, true);
+      setOrderLookupInput('');
+      setShowMyOrdersDrawer(true);
+    } catch {
+      setOrderLookupError(
+        sw
+          ? 'Imeshindikana kutafuta oda. Angalia intaneti yako kisha jaribu tena.'
+          : 'Could not look up order right now. Please check your internet connection.'
+      );
+    } finally {
+      setOrderLookupLoading(false);
+    }
+  };
+
+  const handleRetrySyncUnsyncedOrder = async (ord: PublicStoreOrder) => {
+    if (!catalog) return;
+    setSubmittingOrder(true);
+    try {
+      const synced = await submitPublicStoreOrder(catalog, {
+        customerName: ord.customerName,
+        customerPhone: ord.customerPhone,
+        fulfillmentMode: ord.fulfillmentMode,
+        deliveryAddress: ord.deliveryAddress,
+        note: ord.note,
+        items: ord.items,
+        totalAmount: ord.totalAmount
+      });
+      persistLocalCustomerOrder(synced, true);
+      setConfirmedOrder(synced);
+    } catch {
+      // Keep local warning
+    } finally {
+      setSubmittingOrder(false);
+    }
   };
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
@@ -512,6 +832,7 @@ export default function PublicStorefront({
     }));
 
     let createdOrder: PublicStoreOrder;
+    let syncedToCloud = true;
     try {
       createdOrder = await submitPublicStoreOrder(catalog, {
         customerName: customerName.trim(),
@@ -523,6 +844,7 @@ export default function PublicStorefront({
         totalAmount: cartSubtotal
       });
     } catch {
+      syncedToCloud = false;
       createdOrder = {
         id: `ord-${Date.now()}`,
         orderNumber: generatePublicOrderNumber(),
@@ -546,7 +868,7 @@ export default function PublicStorefront({
       setSubmittingOrder(false);
     }
 
-    persistLocalCustomerOrder(createdOrder);
+    persistLocalCustomerOrder(createdOrder, syncedToCloud);
     setConfirmedOrder(createdOrder);
     setCart([]);
     setOrderNote('');
@@ -622,7 +944,7 @@ export default function PublicStorefront({
         {/* Deep-linked paper receipt QR lookup banner (?store=...&order=...) */}
         {deepLinkedTracker && (
           <div
-            className={`rounded-2xl border p-4 space-y-2 ${
+            className={`rounded-2xl border p-4 space-y-3 ${
               getOrderStatusMeta(deepLinkedTracker.status, sw).bannerClasses
             }`}
           >
@@ -657,14 +979,52 @@ export default function PublicStorefront({
                 {Number(deepLinkedTracker.totalAmount || 0).toLocaleString()}
               </strong>
             </p>
+            {Array.isArray(deepLinkedTracker.items) && deepLinkedTracker.items.length > 0 && (
+              <div className="bg-white/85 border border-black/10 rounded-xl p-2.5 text-[11px] text-slate-800 space-y-1">
+                {deepLinkedTracker.items.map(it => (
+                  <div key={it.id} className="flex justify-between gap-2">
+                    <span>
+                      {it.quantity}× {it.name}
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      TZS {(it.sellingPrice * it.quantity).toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
             {deepLinkedTracker.sellerComment && (
-              <div className="bg-white/85 border border-black/10 rounded-xl p-2.5 text-[11px] text-slate-900">
+              <div className="bg-white/90 border border-blue-200 rounded-xl p-2.5 text-[11px] text-slate-900">
                 <strong className="block text-[10px] uppercase tracking-wider text-blue-700 mb-0.5">
                   {sw ? 'Maoni ya Muuzaji' : 'Seller Comment'}
                 </strong>
                 {deepLinkedTracker.sellerComment}
               </div>
             )}
+            {(() => {
+              const deepOrderObj = trackerToPublicOrder(deepLinkedTracker, undefined, sw);
+              return (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={downloadingPdfId === deepOrderObj.id}
+                    onClick={() => void handleDownloadOrderPdf(deepOrderObj)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                  >
+                    <FileText className="h-3.5 w-3.5 text-rose-400" />
+                    <span>{downloadingPdfId === deepOrderObj.id ? '...' : 'PDF (A4)'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => printOrderThermalSlip(deepOrderObj, shopPrintMeta, sw, 80)}
+                    className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    <span>Thermal</span>
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -802,6 +1162,45 @@ export default function PublicStorefront({
           </div>
         </header>
 
+        {/* Quick Order Tracking Bar (#ORD-...) so customers returning via Shop QR on any scanner can recover orders */}
+        <form
+          onSubmit={e => void handleLookupOrderByNumber(e)}
+          className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center gap-2"
+        >
+          <div className="flex items-center gap-2 text-slate-700 shrink-0">
+            <Receipt className="h-4 w-4 text-blue-600" />
+            <span className="font-bold text-[11px]">
+              {sw ? 'Una Namba ya Oda?' : 'Have an Order #?'}
+            </span>
+          </div>
+          <div className="flex-1 flex items-center gap-2">
+            <input
+              type="text"
+              value={orderLookupInput}
+              onChange={e => {
+                setOrderLookupInput(e.target.value);
+                if (orderLookupError) setOrderLookupError('');
+              }}
+              placeholder={
+                sw
+                  ? 'Ingiza namba yako (mf. ORD-20261211-1234) kufuatilia hali & risiti...'
+                  : 'Enter #ORD-YYYYMMDD-XXXX to track status & download receipt...'
+              }
+              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+            />
+            <button
+              type="submit"
+              disabled={orderLookupLoading || !orderLookupInput.trim()}
+              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs shrink-0 cursor-pointer"
+            >
+              {orderLookupLoading ? '...' : sw ? 'Fuatilia Oda' : 'Track Order'}
+            </button>
+          </div>
+          {orderLookupError && (
+            <p className="text-[11px] font-semibold text-rose-600 sm:ml-2">{orderLookupError}</p>
+          )}
+        </form>
+
         {/* Active Customer Notification & Status Summary Card for Most Recent Order */}
         {latestOrder && latestOrderStatusInfo && (
           <div className={`rounded-2xl border p-4 space-y-3 ${latestOrderStatusInfo.bannerClasses}`}>
@@ -850,6 +1249,24 @@ export default function PublicStorefront({
                 </button>
               </div>
             </div>
+
+            {unsyncedOrderIds[latestOrder.id] && (
+              <div className="bg-amber-100 border border-amber-300 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-950">
+                <span>
+                  {sw
+                    ? 'Mtandao ulikatika wakati wa kutuma oda hii. Bonyeza hapa kuituma dukani sasa.'
+                    : 'Network interrupted when placing this order. Tap Retry to sync to shop now.'}
+                </span>
+                <button
+                  type="button"
+                  disabled={submittingOrder}
+                  onClick={() => void handleRetrySyncUnsyncedOrder(latestOrder)}
+                  className="px-2.5 py-1 rounded-lg bg-amber-900 text-white font-bold text-[10px] cursor-pointer"
+                >
+                  {sw ? 'Tuma Mtandaoni Sasa' : 'Retry Cloud Send'}
+                </button>
+              </div>
+            )}
 
             {latestOrder.sellerComment && (
               <div className="bg-white/90 border border-blue-200 rounded-xl p-3 flex items-start gap-2 text-slate-900">
@@ -1164,6 +1581,30 @@ export default function PublicStorefront({
                             <span>{copiedOrderNo ? (sw ? 'Imenakiliwa' : 'Copied') : sw ? 'Nakili' : 'Copy'}</span>
                           </button>
                         </div>
+
+                        {unsyncedOrderIds[confirmedOrder.id] && (
+                          <div className="bg-amber-100 border border-amber-300 rounded-xl p-2.5 space-y-1.5 text-[11px] text-amber-950">
+                            <p>
+                              {sw
+                                ? 'Mtandao ulikuwa hafifu; oda hii bado haijafika kwenye Cloud ya duka. Tuma kwa WhatsApp au bofya Jaribu Tena.'
+                                : 'Weak network: order is saved locally and not yet synced to the shop cloud. Send via WhatsApp or tap Retry.'}
+                            </p>
+                            <button
+                              type="button"
+                              disabled={submittingOrder}
+                              onClick={() => void handleRetrySyncUnsyncedOrder(confirmedOrder)}
+                              className="px-2.5 py-1 rounded-lg bg-amber-900 text-white font-bold text-[10px] cursor-pointer"
+                            >
+                              {sw ? 'Jaribu Kutuma Mtandaoni Tena' : 'Retry Cloud Sync'}
+                            </button>
+                          </div>
+                        )}
+
+                        <p className="text-[10px] opacity-80">
+                          {sw
+                            ? 'Hifadhi namba hii au pakua PDF/QR. Uki-scan QR ya duka tena kwenye simu nyingine, weka namba hii kuona hali ya oda yako.'
+                            : 'Save this number or download your PDF/QR. If you scan the shop QR on another browser, enter this number to track your order.'}
+                        </p>
 
                         {confirmedOrder.sellerComment && (
                           <div className="bg-white border border-blue-200 rounded-xl p-3 text-[11px] text-slate-900">
@@ -1490,11 +1931,50 @@ export default function PublicStorefront({
               </button>
             </div>
 
+            {/* Lookup any previous order by #ORD-... inside Oda Zangu drawer */}
+            <form
+              onSubmit={e => void handleLookupOrderByNumber(e)}
+              className="mb-4 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
+            >
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
+                {sw ? 'Rejesha Oda Kwa Namba (#ORD-...)' : 'Recover Order by Number (#ORD-...)'}
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={orderLookupInput}
+                  onChange={e => {
+                    setOrderLookupInput(e.target.value);
+                    if (orderLookupError) setOrderLookupError('');
+                  }}
+                  placeholder="ORD-20261211-1234"
+                  className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-900"
+                />
+                <button
+                  type="submit"
+                  disabled={orderLookupLoading || !orderLookupInput.trim()}
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold text-[11px] cursor-pointer"
+                >
+                  {orderLookupLoading ? '...' : sw ? 'Tafuta' : 'Find'}
+                </button>
+              </div>
+              {orderLookupError && (
+                <p className="text-[11px] text-rose-600 font-semibold">{orderLookupError}</p>
+              )}
+            </form>
+
             {savedOrders.length === 0 ? (
-              <div className="py-16 text-center text-slate-500">
-                {sw
-                  ? 'Bado hujatuma oda kwenye duka hili kutoka simu hii.'
-                  : 'You have not submitted an order at this store on this device yet.'}
+              <div className="py-10 text-center text-slate-500 space-y-2">
+                <p>
+                  {sw
+                    ? 'Oda zako za nyuma hazipo kwenye kumbukumbu ya kivinjari hiki bado.'
+                    : 'No saved orders found in this browser session yet.'}
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  {sw
+                    ? 'Kama ulitumia QR Scanner tofauti au simu nyingine, andika namba yako ya oda (#ORD-...) hapo juu kuona taarifa zake papo hapo.'
+                    : 'If you opened the QR code in another scanner app or browser, enter your #ORD-... number above to pull it instantly.'}
+                </p>
               </div>
             ) : (
               <div className="space-y-3">

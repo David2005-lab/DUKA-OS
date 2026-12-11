@@ -1485,6 +1485,7 @@ export default function App() {
             language={language}
             currentBranch={currentBranch}
             onRequestCloudAuth={() => setShowCloudModal(true)}
+            onOpenPos={() => setActiveTab('pos')}
           />
         );
       case 'aiAssistant':

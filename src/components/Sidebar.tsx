@@ -121,6 +121,8 @@ export default function Sidebar({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+  const notifRefMobile = useRef<HTMLDivElement>(null);
+  const notifRefDesktop = useRef<HTMLDivElement>(null);
 
   // Operator and shift state persistence
   const [activeOperator, setActiveOperator] = useState(() => localStorage.getItem('SmartERP_ActiveOperator') || '');
@@ -256,8 +258,14 @@ export default function Sidebar({
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (searchRef.current && !searchRef.current.contains(target)) {
         setSearchFocused(false);
+      }
+      const insideMobileNotif = notifRefMobile.current?.contains(target);
+      const insideDesktopNotif = notifRefDesktop.current?.contains(target);
+      if (!insideMobileNotif && !insideDesktopNotif) {
+        setShowNotifications(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -1009,9 +1017,10 @@ export default function Sidebar({
                 </button>
 
                 {/* Notifications Popover */}
-                <div className="relative shrink-0">
+                <div ref={notifRefMobile} className="relative shrink-0">
                   <button
-                    onClick={() => setShowNotifications(!showNotifications)}
+                    type="button"
+                    onClick={() => setShowNotifications(prev => !prev)}
                     className="p-1.5 border border-slate-200 bg-white rounded-md relative text-slate-600 cursor-pointer hover:bg-slate-100"
                     title={sw ? 'Taarifa za Mfumo' : 'System Notifications'}
                   >
@@ -1024,19 +1033,29 @@ export default function Sidebar({
                   </button>
 
                   {showNotifications && (
-                    <div className="absolute right-0 bottom-full mb-2 w-72 max-h-72 overflow-y-auto rounded-xl shadow-xl border bg-white border-slate-200 z-50 p-3">
-                      <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2">
+                    <div className="absolute right-0 bottom-full mb-2 w-72 max-h-72 overflow-y-auto rounded-xl shadow-xl border bg-white border-slate-200 z-[9990] p-3">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2 gap-2">
                         <span className="font-semibold text-xs text-slate-900">
                           {sw ? 'Taarifa & Arifa' : 'Notifications'}
                         </span>
-                        {unreadCount > 0 && (
+                        <div className="flex items-center gap-2">
+                          {unreadCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleMarkRead}
+                              className="text-blue-600 hover:underline text-[11px] font-medium cursor-pointer"
+                            >
+                              {sw ? 'Soma zote' : 'Mark read'}
+                            </button>
+                          )}
                           <button
-                            onClick={handleMarkRead}
-                            className="text-blue-600 hover:underline text-[11px] font-medium cursor-pointer"
+                            type="button"
+                            onClick={() => setShowNotifications(false)}
+                            className="p-0.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
                           >
-                            {sw ? 'Weka zote zimesomwa' : 'Mark all as read'}
+                            <X className="h-3.5 w-3.5" />
                           </button>
-                        )}
+                        </div>
                       </div>
                       <div className="space-y-1.5">
                         {notifications.length === 0 ? (
@@ -1078,9 +1097,9 @@ export default function Sidebar({
           3. DESKTOP VERTICAL PERSISTENT SIDEBAR
           ========================================================================= */}
       <aside
-        className={`hidden md:flex flex-col fixed top-0 left-0 bottom-0 h-screen min-h-screen border-r border-slate-200/90 bg-white shadow-2xs transition-all duration-200 ease-in-out z-30 ${
+        className={`hidden md:flex flex-col fixed top-0 left-0 bottom-0 h-screen min-h-screen border-r border-slate-200/90 bg-white shadow-2xs transition-all duration-200 ease-in-out z-40 ${
           isCollapsed ? 'w-18' : 'w-72'
-        } overflow-hidden justify-between select-none`}
+        } overflow-visible justify-between select-none`}
       >
         {/* Top Section: Brand & Search */}
         <div className="px-3.5 py-3.5 border-b border-slate-200/80 shrink-0 space-y-3 bg-gradient-to-b from-slate-50/70 to-white">
@@ -1519,9 +1538,10 @@ export default function Sidebar({
                 </button>
 
                 {/* Notifications Popover */}
-                <div className="relative shrink-0">
+                <div ref={notifRefDesktop} className="relative shrink-0">
                   <button
-                    onClick={() => setShowNotifications(!showNotifications)}
+                    type="button"
+                    onClick={() => setShowNotifications(prev => !prev)}
                     className="p-1.5 border border-slate-200 bg-white rounded-md relative text-slate-600 cursor-pointer hover:bg-slate-100"
                     title={sw ? 'Taarifa za Mfumo' : 'System Notifications'}
                   >
@@ -1534,19 +1554,29 @@ export default function Sidebar({
                   </button>
 
                   {showNotifications && (
-                    <div className="absolute left-full bottom-0 ml-2 w-72 max-h-80 overflow-y-auto rounded-xl shadow-xl border bg-white border-slate-200 z-50 p-3">
-                      <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2">
+                    <div className="fixed bottom-3 left-[296px] w-80 max-h-80 overflow-y-auto rounded-xl shadow-2xl border bg-white border-slate-200 z-[9990] p-3">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2 gap-2">
                         <span className="font-semibold text-xs text-slate-900">
                           {sw ? 'Taarifa & Arifa' : 'Notifications'}
                         </span>
-                        {unreadCount > 0 && (
+                        <div className="flex items-center gap-2">
+                          {unreadCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleMarkRead}
+                              className="text-blue-600 hover:underline text-[11px] font-medium cursor-pointer"
+                            >
+                              {sw ? 'Weka zote zimesomwa' : 'Mark all as read'}
+                            </button>
+                          )}
                           <button
-                            onClick={handleMarkRead}
-                            className="text-blue-600 hover:underline text-[11px] font-medium cursor-pointer"
+                            type="button"
+                            onClick={() => setShowNotifications(false)}
+                            className="p-0.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
                           >
-                            {sw ? 'Weka zote zimesomwa' : 'Mark all as read'}
+                            <X className="h-3.5 w-3.5" />
                           </button>
-                        )}
+                        </div>
                       </div>
                       <div className="space-y-1.5">
                         {notifications.length === 0 ? (

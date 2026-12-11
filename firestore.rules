@@ -428,8 +428,8 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'id', 'orderNumber', 'storeId', 'ownerUid', 'shopName', 'branchName',
-        'status', 'sellerComment', 'itemsCount', 'totalAmount', 'updatedAtClient',
-        'createdAt', 'updatedAt'
+        'status', 'sellerComment', 'itemsCount', 'totalAmount', 'items',
+        'createdAtClient', 'updatedAtClient', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.id) &&
       data.id == expectedOrderId &&
@@ -444,6 +444,8 @@ service cloud.firestore {
       data.itemsCount is int && data.itemsCount >= 1 && data.itemsCount <= 100 &&
       (data.totalAmount is int || data.totalAmount is float) &&
       data.totalAmount >= 0 &&
+      (!('items' in data) || (data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && (data.items[0] is map))) &&
+      (!('createdAtClient' in data) || (data.createdAtClient is string && data.createdAtClient.size() <= 40)) &&
       data.updatedAtClient is string && data.updatedAtClient.size() <= 40 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
