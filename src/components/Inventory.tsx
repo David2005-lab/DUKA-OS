@@ -28,7 +28,7 @@ import {
   KeyRound,
   Send
 } from 'lucide-react';
-import { Product, Branch, StockTransfer } from '../types';
+import { Product, Branch, StockTransfer, UnlistedSaleAlert } from '../types';
 import { db } from '../db';
 import { translations } from '../translations';
 import { ExportButton } from './ExportButton';
@@ -64,6 +64,8 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
   const [catalogFilterMode, setCatalogFilterMode] = useState<'all' | 'low-stock' | 'expiry-alert'>('all');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [activeLicense, setActiveLicense] = useState<LicenseInfo>(() => getActiveLicense());
+  const [unlistedAlerts, setUnlistedAlerts] = useState<UnlistedSaleAlert[]>([]);
+  const [resolvingAlert, setResolvingAlert] = useState<UnlistedSaleAlert | null>(null);
 
   const inventoryCols: TableColumnDef[] = [
     { id: 'product', label: language === 'SW' ? 'Bidhaa' : 'Product Info', pinned: true },
@@ -156,6 +158,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
     setProducts(db.getProducts());
     setBranches(db.getBranches());
     setTransfers(db.getTransfers());
+    setUnlistedAlerts(db.getUnlistedSales().filter((a) => a.status === 'Pending'));
 
     const isFilterSku = localStorage.getItem('SmartERP_Inventory_SkuFilter');
     if (isFilterSku) {
@@ -377,14 +380,55 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
         unit: pUnit
       };
       db.addProduct(newProduct, userEmail);
+      if (resolvingAlert) {
+        db.resolveUnlistedSale(resolvingAlert.id, newProduct.id, userEmail);
+        setInventoryScanToast({
+          message:
+            language === 'SW'
+              ? `Bidhaa "${newProduct.name}" imesajiliwa rasmi kwenye Stoki na tahadhari imeondolewa.`
+              : `"${newProduct.name}" has been registered into Stock and the alert has been cleared.`,
+          type: 'success'
+        });
+        setTimeout(() => setInventoryScanToast(null), 5000);
+      }
     }
 
     resetForm();
     loadData();
   };
 
+  const handleRegisterUnlistedAlert = (alertItem: UnlistedSaleAlert) => {
+    setEditProduct(null);
+    setResolvingAlert(alertItem);
+    setPName(alertItem.productName);
+    setPDesc(alertItem.details || '');
+    const autoSku = generateSkuFromName(alertItem.productName) || `UNL-${Date.now().toString().slice(-4)}`;
+    setPSku(autoSku);
+    setPBarcode('');
+    setPCategory('General');
+    setPBrand('');
+    setPSupplier('');
+    setPCost(0);
+    setPSell(alertItem.soldPrice);
+    setPWholesale(Math.round(alertItem.soldPrice * 0.9));
+    setPTax(18);
+    setPQty(0);
+    setPReorder(5);
+    setPExpiry('');
+    setPBatch('');
+    setPSerial('');
+    setPUnit('pcs');
+    setPColor('');
+    setPSize('');
+    setPImages([]);
+    setIsSkuLocked(false);
+    setActiveSubTab('catalog');
+    setShowAddForm(true);
+  };
+
   const resetForm = () => {
     setEditProduct(null);
+    setResolvingAlert(null);
     setShowAddForm(false);
     setPName('');
     setPDesc('');
@@ -704,6 +748,95 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
           </button>
         </div>
       </div>
+
+      {/* Persistent Alert: Unlisted Items Sold via POS Waiting for Stock Registration */}
+      {unlistedAlerts.length > 0 && (
+        <div className="bg-amber-50 dark:bg-amber-950/35 border-2 border-amber-400 dark:border-amber-700 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 animate-fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200 dark:border-amber-800/70 pb-3">
+            <div className="flex items-start sm:items-center gap-3">
+              <div className="h-10 w-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-black text-xs sm:text-sm uppercase tracking-tight text-amber-950 dark:text-amber-100">
+                    {language === 'SW'
+                      ? `Tahadhari: Bidhaa ${unlistedAlerts.length} Zimeuzwa POS Bila Kuwepo Kwenye Stoki`
+                      : `Action Required: ${unlistedAlerts.length} Unlisted Item(s) Sold at POS`}
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase">
+                    {unlistedAlerts.length} {language === 'SW' ? 'Zinasubiri Usajili' : 'Pending'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 mt-0.5">
+                  {language === 'SW'
+                    ? 'Bidhaa hizi ziliuzwa dukani kabla hazijaingizwa kwenye orodha. Bonyeza "Sajili Kwenye Stoki" ili zionekane kwenye mfumo na stoki ifuatiliwe.'
+                    : 'These items were sold on POS without being registered in Stock. Click "Register to Stock" so they appear in catalog and inventory tracking.'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {unlistedAlerts.map((alertItem) => (
+              <div
+                key={alertItem.id}
+                className="bg-white dark:bg-slate-950 border border-amber-200 dark:border-amber-800/70 rounded-xl p-3.5 flex flex-col justify-between gap-3 shadow-2xs"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug">
+                      {alertItem.productName}
+                    </h4>
+                    <span className="text-[10px] font-mono font-black text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 shrink-0">
+                      x{alertItem.quantitySold} @ TZS {alertItem.soldPrice.toLocaleString()}
+                    </span>
+                  </div>
+                  {alertItem.details && (
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
+                      <span className="font-bold text-slate-400 mr-1">
+                        {language === 'SW' ? 'Maelezo:' : 'Details:'}
+                      </span>
+                      {alertItem.details}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500 pt-0.5">
+                    <span>
+                      {language === 'SW' ? 'Risiti:' : 'Receipt:'}{' '}
+                      <strong className="font-mono text-slate-700 dark:text-slate-300">{alertItem.invoiceNumber}</strong>
+                    </span>
+                    <span>•</span>
+                    <span>{new Date(alertItem.soldAt).toLocaleString()}</span>
+                    <span>•</span>
+                    <span className="truncate max-w-[160px]">{alertItem.soldBy}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      db.dismissUnlistedSale(alertItem.id, userEmail);
+                      loadData();
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-[10px] font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 cursor-pointer"
+                  >
+                    {language === 'SW' ? 'Ondoa' : 'Dismiss'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRegisterUnlistedAlert(alertItem)}
+                    className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-black text-[11px] uppercase flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{language === 'SW' ? 'Sajili Kwenye Stoki Sasa' : 'Register to Stock Now'}</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {activeSubTab === 'catalog' && (() => {
         // Compute modern analytics store metrics for the current active branch
@@ -1051,6 +1184,24 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                   </button>
                 </div>
 
+                {resolvingAlert && (
+                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-950 dark:text-amber-100 flex items-start gap-2.5">
+                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="font-extrabold block">
+                        {language === 'SW'
+                          ? `Unasajili bidhaa iliyouzwa POS bila kuwepo Stoki (${resolvingAlert.invoiceNumber})`
+                          : `Registering unlisted POS item (${resolvingAlert.invoiceNumber})`}
+                      </strong>
+                      <span className="text-[11px] opacity-90">
+                        {language === 'SW'
+                          ? `Jina, maelezo na bei ya kuuzia (TZS ${resolvingAlert.soldPrice.toLocaleString()}) vimejazwa tayari. Weka bei ya kununulia na idadi ya stoki iliyobaki dukani kisha hifadhi.`
+                          : `Name, details, and selling price (TZS ${resolvingAlert.soldPrice.toLocaleString()}) have been pre-filled. Enter cost price and remaining shelf quantity, then save.`}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 <form onSubmit={handleSaveProduct} className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                   {/* --- 1. PRODUCT PHOTO SECTION (NEWLY ADDED) --- */}
                   <div className="col-span-full bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 space-y-3">
@@ -1339,9 +1490,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                       </label>
                       <input
                         type="number"
+                        min={0}
                         required
-                        value={pQty || ''}
-                        onChange={(e) => setPQty(Number(e.target.value))}
+                        value={pQty}
+                        onChange={(e) => setPQty(Math.max(0, Number(e.target.value)))}
                         className="w-full border border-slate-250 dark:border-slate-800 rounded-lg p-2 bg-slate-50 dark:bg-slate-900 mt-1 text-slate-950 dark:text-white"
                       />
                     </div>

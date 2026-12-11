@@ -40,10 +40,11 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { db } from '../db';
-import { vaultPut } from './indexedDbVault';
+import { vaultPut, captureOfflineRecoverySnapshot } from './indexedDbVault';
 import {
   getActiveLicense,
   saveActiveLicense,
+  isLicenseExpired,
   maskActivationKey,
   sha256Hex,
   applyCloudLicenseStatus,
@@ -1123,7 +1124,10 @@ export async function syncWorkspaceToCloud(
  * Restores all Duka OS business modules from Firestore for the signed-in email
  * (for cross-device recovery if a phone or computer is lost/replaced).
  */
-export async function restoreWorkspaceFromCloud(user: User): Promise<{
+export async function restoreWorkspaceFromCloud(
+  user: User,
+  options?: { mode?: 'merge' | 'replace' }
+): Promise<{
   restored: boolean;
   shopName: string;
   syncedAtClient: string;
@@ -1160,6 +1164,10 @@ export async function restoreWorkspaceFromCloud(user: User): Promise<{
     };
   }
 
+  // Always capture an offline safety snapshot on this device BEFORE applying any cloud state
+  await captureOfflineRecoverySnapshot('pre-restore', 'Kabla ya Kurejesha Kutoka Cloud', true);
+
+  const mode = options?.mode || 'merge';
   const modulesPath = `userAccounts/${user.uid}/backupModules`;
   const chunksPath = `userAccounts/${user.uid}/backupChunks`;
   let modsSnap;
@@ -1194,6 +1202,7 @@ export async function restoreWorkspaceFromCloud(user: User): Promise<{
     suppliers: 0,
     branches: 0
   };
+  let localAheadDetected = false;
 
   modsSnap.forEach(docSnap => {
     const modId = docSnap.id as BackupModuleId;
@@ -1205,11 +1214,63 @@ export async function restoreWorkspaceFromCloud(user: User): Promise<{
     if (!storageKey) return;
 
     if (modId === 'profile' && data.config && Object.keys(data.config).length > 0) {
-      const json = JSON.stringify(data.config);
+      let existingProf: Record<string, unknown> = {};
+      try {
+        const rawP = localStorage.getItem(storageKey);
+        if (rawP) existingProf = JSON.parse(rawP);
+      } catch {
+        existingProf = {};
+      }
+      const remoteName = String(data.config.name || '').trim();
+      const localName = String(existingProf.name || '').trim();
+      const localIsCustom = Boolean(
+        localName && localName !== 'DUKA OS ENTERPRISE' && localName !== 'SMART ERP ENTERPRISE'
+      );
+      const remoteIsPlaceholder =
+        !remoteName || remoteName === 'DUKA OS ENTERPRISE' || remoteName === 'SMART ERP ENTERPRISE';
+
+      const mergedProfile =
+        mode === 'merge' && localIsCustom && remoteIsPlaceholder
+          ? { ...data.config, ...existingProf }
+          : mode === 'merge' && localIsCustom
+          ? { ...existingProf, ...data.config, logoUrl: data.config.logoUrl || existingProf.logoUrl }
+          : data.config;
+
+      const json = JSON.stringify(mergedProfile);
       localStorage.setItem(storageKey, json);
       void vaultPut(storageKey, json);
     } else if (modId === 'license' && data.config && (data.config as unknown as LicenseInfo).key) {
-      saveActiveLicense(data.config as unknown as LicenseInfo);
+      const cloudLic = data.config as unknown as LicenseInfo;
+      const localLic = getActiveLicense();
+      const localIsPaidActive =
+        Boolean(localLic.key) &&
+        !localLic.isTrial &&
+        !localLic.revoked &&
+        !isLicenseExpired(localLic);
+      const cloudIsPaidActive =
+        Boolean(cloudLic.key) &&
+        !cloudLic.isTrial &&
+        !cloudLic.revoked &&
+        !isLicenseExpired(cloudLic);
+
+      // Never let a cloud Trial / expired / older license downgrade a valid active paid local license
+      const sameKey =
+        (localLic.key || '').trim().toUpperCase() === (cloudLic.key || '').trim().toUpperCase();
+      if (!localIsPaidActive || sameKey || (cloudIsPaidActive && mode === 'replace')) {
+        saveActiveLicense(cloudLic);
+      } else if (cloudIsPaidActive) {
+        const localExp = localLic.expiresAt === 'LIFETIME' ? Number.MAX_SAFE_INTEGER : Date.parse(localLic.expiresAt || '') || 0;
+        const cloudExp = cloudLic.expiresAt === 'LIFETIME' ? Number.MAX_SAFE_INTEGER : Date.parse(cloudLic.expiresAt || '') || 0;
+        if (cloudExp > localExp) {
+          saveActiveLicense(cloudLic);
+        } else {
+          localAheadDetected = true;
+          markDirtyCloudModuleByStorageKey(storageKey);
+        }
+      } else {
+        localAheadDetected = true;
+        markDirtyCloudModuleByStorageKey(storageKey);
+      }
     } else if (Array.isArray(data.items)) {
       const combinedItems = [...data.items];
       const extraChunks = overflowByModule.get(modId);
@@ -1226,9 +1287,15 @@ export async function restoreWorkspaceFromCloud(user: User): Promise<{
         existingLocal = [];
       }
       const finalItems =
-        modId === 'products' && Array.isArray(existingLocal) && existingLocal.length > 0
+        mode === 'merge' && Array.isArray(existingLocal) && existingLocal.length > 0
           ? mergeRecordsById(existingLocal, combinedItems)
           : combinedItems;
+
+      if (mode === 'merge' && finalItems.length > combinedItems.length) {
+        localAheadDetected = true;
+        markDirtyCloudModuleByStorageKey(storageKey);
+      }
+
       const json = JSON.stringify(finalItems);
       try {
         localStorage.setItem(storageKey, json);
@@ -1237,18 +1304,23 @@ export async function restoreWorkspaceFromCloud(user: User): Promise<{
       }
       void vaultPut(storageKey, json);
       if (modId === 'products') counts.products = finalItems.length;
-      if (modId === 'invoices') counts.invoices = combinedItems.length;
-      if (modId === 'customers') counts.customers = combinedItems.length;
-      if (modId === 'transactions') counts.transactions = combinedItems.length;
-      if (modId === 'suppliers') counts.suppliers = combinedItems.length;
-      if (modId === 'branches') counts.branches = combinedItems.length;
+      if (modId === 'invoices') counts.invoices = finalItems.length;
+      if (modId === 'customers') counts.customers = finalItems.length;
+      if (modId === 'transactions') counts.transactions = finalItems.length;
+      if (modId === 'suppliers') counts.suppliers = finalItems.length;
+      if (modId === 'branches') counts.branches = finalItems.length;
     }
   });
 
   localStorage.setItem(LAST_SYNC_AT_KEY, accountSummary.syncedAtClient || new Date().toISOString());
   localStorage.setItem(LAST_SYNC_EMAIL_KEY, accountSummary.email || user.email || '');
   localStorage.setItem(LAST_RESTORED_UID_KEY, user.uid);
-  clearPendingCloudSync();
+  if (!localAheadDetected) {
+    clearPendingCloudSync();
+  }
+
+  // Capture a clean post-restore offline snapshot so the restored dataset is protected locally too
+  await captureOfflineRecoverySnapshot('auto', 'Baada ya Kurejesha Cloud', false);
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event('db-update'));
@@ -2220,30 +2292,51 @@ export async function joinShopWorkspace(
 
 function mergeRecordsById(localArr: any[], remoteArr: any[]): any[] {
   const byId = new Map<string, any>();
+  const noIdItems: any[] = [];
   localArr.forEach(item => {
     if (item && typeof item === 'object' && item.id) {
       byId.set(String(item.id), item);
+    } else if (item !== undefined && item !== null) {
+      noIdItems.push(item);
     }
   });
   remoteArr.forEach(item => {
     if (item && typeof item === 'object' && item.id) {
       const key = String(item.id);
       const prev = byId.get(key);
+      if (!prev) {
+        byId.set(key, item);
+        return;
+      }
+      const prevTs = Date.parse(String(prev.updatedAt || prev.createdAt || '')) || 0;
+      const itemTs = Date.parse(String(item.updatedAt || item.createdAt || '')) || 0;
       const prevHasImages =
-        Boolean(prev) &&
         Array.isArray(prev.images) &&
         prev.images.some((img: unknown) => typeof img === 'string' && img.trim().length > 0);
       const remoteHasImages =
         Array.isArray(item.images) &&
         item.images.some((img: unknown) => typeof img === 'string' && img.trim().length > 0);
-      if (prevHasImages && !remoteHasImages) {
-        byId.set(key, { ...item, images: prev.images });
+
+      // Keep whichever version is newer by timestamp, preserving images if missing on the winner
+      const baseWinner = prevTs > itemTs ? prev : item;
+      const fallbackImages = prevHasImages ? prev.images : remoteHasImages ? item.images : undefined;
+      if (
+        fallbackImages &&
+        (!Array.isArray(baseWinner.images) ||
+          !baseWinner.images.some((img: unknown) => typeof img === 'string' && img.trim().length > 0))
+      ) {
+        byId.set(key, { ...baseWinner, images: fallbackImages });
       } else {
-        byId.set(key, item);
+        byId.set(key, baseWinner);
+      }
+    } else if (item !== undefined && item !== null) {
+      const serialized = JSON.stringify(item);
+      if (!noIdItems.some(n => JSON.stringify(n) === serialized)) {
+        noIdItems.push(item);
       }
     }
   });
-  return Array.from(byId.values());
+  return [...Array.from(byId.values()), ...noIdItems];
 }
 
 function applyRemoteShopModule(modId: ShopSyncModuleId, data: { items?: unknown[]; config?: Record<string, unknown> }): boolean {

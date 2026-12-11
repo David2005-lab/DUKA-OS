@@ -94,10 +94,13 @@ import {
   resetLicenseBindingInCloud,
   fetchBoundKeyHashesForAdmin,
   fetchAdminCloudDirectory,
+  syncWorkspaceToCloud,
+  markDirtyCloudModuleByStorageKey,
   CloudUserAccountSummary,
   CloudIssuedLicenseRecord,
   CloudLicenseBindingRecord
 } from '../utils/firebaseSync';
+import { captureOfflineRecoverySnapshot, syncLocalToVaultNow } from '../utils/indexedDbVault';
 import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 
 interface SubscriptionModalProps {
@@ -316,8 +319,26 @@ export default function SubscriptionModal({
       }
     }
 
+    // Always preserve a pre-license offline recovery snapshot before switching licenses
+    await captureOfflineRecoverySnapshot(
+      'pre-license',
+      `Kabla ya Leseni: ${result.license.tier} (${result.license.clientName})`,
+      true
+    );
+
     saveActiveLicense(result.license);
     onLicenseChange(result.license);
+    markDirtyCloudModuleByStorageKey('SmartERP_ActiveLicense_v1');
+    void syncLocalToVaultNow();
+    if (
+      firebaseAuth.currentUser?.emailVerified &&
+      typeof navigator !== 'undefined' &&
+      navigator.onLine
+    ) {
+      void syncWorkspaceToCloud(firebaseAuth.currentUser, { fullSync: true }).catch(() => {
+        // Offline vault retains changes until next online sync
+      });
+    }
 
     // Record activation in administrator-only license audit log (with masked key)
     recordAdminLicenseAudit(
@@ -733,11 +754,23 @@ export default function SubscriptionModal({
     document.body.removeChild(link);
   };
 
-  const handleApplyLicenseDirectly = (tier: LicenseTier, durationDays: number | 'LIFETIME', clientName?: string) => {
+  const handleApplyLicenseDirectly = async (tier: LicenseTier, durationDays: number | 'LIFETIME', clientName?: string) => {
     const profile = db.getProfile();
+    await captureOfflineRecoverySnapshot('pre-license', `Kabla ya Leseni: ${tier}`, true);
     const info = generateActivationCode(tier, durationDays, clientName || profile?.name || 'Duka OS Client');
     saveActiveLicense(info);
     onLicenseChange(info);
+    markDirtyCloudModuleByStorageKey('SmartERP_ActiveLicense_v1');
+    void syncLocalToVaultNow();
+    if (
+      firebaseAuth.currentUser?.emailVerified &&
+      typeof navigator !== 'undefined' &&
+      navigator.onLine
+    ) {
+      void syncWorkspaceToCloud(firebaseAuth.currentUser, { fullSync: true }).catch(() => {
+        // Non-fatal
+      });
+    }
     recordAdminLicenseAudit(
       'KEY_ACTIVATED',
       info,

@@ -28,7 +28,8 @@ import {
   ShieldCheck,
   Calculator,
   Bluetooth,
-  Package
+  Package,
+  AlertTriangle
 } from 'lucide-react';
 import { Product, POSOrder, Transaction, Invoice } from '../types';
 import { db } from '../db';
@@ -83,7 +84,13 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [whatsappFormat, setWhatsappFormat] = useState<'pdf' | 'summary'>('pdf');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [cart, setCart] = useState<{ product: Product; quantity: number; discount: number }[]>([]);
+  const [cart, setCart] = useState<{ product: Product; quantity: number; discount: number; isUnlisted?: boolean; unlistedDetails?: string }[]>([]);
+  const [isUnlistedModalOpen, setIsUnlistedModalOpen] = useState(false);
+  const [unlistedName, setUnlistedName] = useState('');
+  const [unlistedDetails, setUnlistedDetails] = useState('');
+  const [unlistedPrice, setUnlistedPrice] = useState('');
+  const [unlistedQty, setUnlistedQty] = useState('1');
+  const [unlistedUnit, setUnlistedUnit] = useState('pcs');
   const [taxRate, setTaxRate] = useState(18); // Default 18% VAT
   const [globalDiscount, setGlobalDiscount] = useState(0); // overall flat discount
   const [paymentMethod, setPaymentMethod] = useState('Cash');
@@ -115,7 +122,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     cashierName?: string; 
     shiftName?: string;
     paymentMethod?: string;
-    items?: { product: Product; quantity: number; discount: number }[];
+    items?: { product: Product; quantity: number; discount: number; isUnlisted?: boolean; unlistedDetails?: string }[];
   } | null>(null);
 
   const [btPrinterName, setBtPrinterName] = useState<string | null>(() => getPairedPrinterName());
@@ -255,10 +262,12 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     const item = cart.find((i) => i.product.id === productId);
     if (!item) return;
 
-    const branchQty = item.product.branchStock[currentBranch] ?? 0;
-    if (qty > branchQty) {
-      alert(language === 'SW' ? 'Stoki haitoshi katika tawi hili!' : 'Insufficient branch stock!');
-      return;
+    if (!item.isUnlisted) {
+      const branchQty = item.product.branchStock[currentBranch] ?? 0;
+      if (qty > branchQty) {
+        alert(language === 'SW' ? 'Stoki haitoshi katika tawi hili!' : 'Insufficient branch stock!');
+        return;
+      }
     }
 
     if (qty <= 0) {
@@ -266,6 +275,80 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     } else {
       setCart(cart.map((i) => i.product.id === productId ? { ...i, quantity: qty } : i));
     }
+  };
+
+  const openUnlistedModal = (prefillName?: string) => {
+    setUnlistedName((prefillName || '').trim());
+    setUnlistedDetails('');
+    setUnlistedPrice('');
+    setUnlistedQty('1');
+    setUnlistedUnit('pcs');
+    setIsUnlistedModalOpen(true);
+  };
+
+  const handleAddUnlistedToCart = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = unlistedName.trim();
+    const cleanDetails = unlistedDetails.trim();
+    const numericPrice = Number(unlistedPrice);
+    const numericQty = Math.max(1, Math.floor(Number(unlistedQty) || 1));
+
+    if (!cleanName) {
+      alert(language === 'SW' ? 'Tafadhali andika jina la bidhaa!' : 'Please enter the product name!');
+      return;
+    }
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      alert(language === 'SW' ? 'Tafadhali weka bei sahihi ya kuuzia (zaidi ya 0)!' : 'Please enter a valid selling price (greater than 0)!');
+      return;
+    }
+
+    const tempId = `unlisted-item-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+    const tempProduct: Product = {
+      id: tempId,
+      name: cleanName,
+      description: cleanDetails,
+      images: [],
+      videos: [],
+      sku: 'UNLISTED',
+      barcode: '',
+      qrCode: '',
+      category: language === 'SW' ? 'Nje ya Orodha' : 'Unlisted',
+      brand: '',
+      supplierId: '',
+      manufacturer: '',
+      serialNumber: '',
+      batchNumber: '',
+      expiryDate: '',
+      costPrice: 0,
+      sellingPrice: numericPrice,
+      wholesalePrice: numericPrice,
+      taxRate: taxRate,
+      quantity: 999999,
+      reorderLevel: 0,
+      branchStock: { [currentBranch]: 999999 },
+      variants: [],
+      unit: unlistedUnit.trim() || 'pcs'
+    };
+
+    setCart((prev) => [
+      ...prev,
+      {
+        product: tempProduct,
+        quantity: numericQty,
+        discount: 0,
+        isUnlisted: true,
+        unlistedDetails: cleanDetails
+      }
+    ]);
+    setIsUnlistedModalOpen(false);
+    setScanToast({
+      message:
+        language === 'SW'
+          ? `"${cleanName}" imeongezwa kikapuni (Nje ya Orodha). Malipo yakikamilika, Stoki itakupa tahadhari uisajili.`
+          : `"${cleanName}" added to cart (Unlisted). After checkout, Stock will alert you to register it.`,
+      type: 'info'
+    });
+    setTimeout(() => setScanToast(null), 5000);
   };
 
   const updateCartItemDiscount = (productId: string, disc: number) => {
@@ -310,7 +393,13 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     if (cart.length === 0) return;
     const newHold: POSOrder = {
       id: `hold-${Date.now()}`,
-      items: cart.map((i) => ({ product: i.product, quantity: i.quantity, discount: i.discount })),
+      items: cart.map((i) => ({
+        product: i.product,
+        quantity: i.quantity,
+        discount: i.discount,
+        isUnlisted: i.isUnlisted,
+        unlistedDetails: i.unlistedDetails
+      })),
       discountTotal: totalDiscount,
       taxTotal: taxAmount,
       grandTotal: grandTotal,
@@ -326,7 +415,15 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
   const handleResumeCart = (held: POSOrder) => {
     // Load back
-    setCart(held.items.map((i) => ({ product: i.product, quantity: i.quantity, discount: i.discount })));
+    setCart(
+      held.items.map((i) => ({
+        product: i.product,
+        quantity: i.quantity,
+        discount: i.discount,
+        isUnlisted: i.isUnlisted,
+        unlistedDetails: i.unlistedDetails
+      }))
+    );
     const updated = heldCarts.filter((c) => c.id !== held.id);
     saveHeldCarts(updated);
     db.logAudit('UPDATE', 'POSCart', 'Resumed suspended shopping cart order', userEmail);
@@ -345,9 +442,10 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       return;
     }
 
-    // Verify stock against latest DB quantities
+    // Verify stock against latest DB quantities (exempt unlisted custom items)
     const productsDb = db.getProducts();
     const hasError = cart.some((item) => {
+      if (item.isUnlisted) return false;
       const liveProd = productsDb.find((p) => p.id === item.product.id);
       const bStock = liveProd
         ? (liveProd.branchStock[currentBranch] ?? liveProd.quantity ?? 0)
@@ -363,8 +461,9 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     const orderId = `pos-${Date.now()}`;
     const invoiceNumber = `POS-${new Date().toISOString().substring(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
 
-    // Deduct sold quantities ONCE per item
+    // Deduct sold quantities ONCE per listed item; unlisted items bypass stock deduction
     cart.forEach((item) => {
+      if (item.isUnlisted) return;
       const pIdx = productsDb.findIndex((p) => p.id === item.product.id);
       if (pIdx !== -1) {
         const prod = productsDb[pIdx];
@@ -373,6 +472,33 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
         prod.quantity = Object.values(prod.branchStock).reduce((sum, val) => sum + val, 0);
         db.updateProduct(prod, userEmail);
       }
+    });
+
+    // Record persistent Stock alerts for any unlisted items sold during this checkout
+    const unlistedCartItems = cart.filter((item) => item.isUnlisted);
+    unlistedCartItems.forEach((item) => {
+      const unitSoldPrice = pricingMode === 'Wholesale'
+        ? (item.product.wholesalePrice || item.product.sellingPrice)
+        : item.product.sellingPrice;
+      db.addUnlistedSale({
+        productName: item.product.name,
+        details: item.unlistedDetails || item.product.description || '',
+        soldPrice: unitSoldPrice,
+        quantitySold: item.quantity,
+        branchId: currentBranch,
+        orderId,
+        invoiceNumber,
+        soldBy: `${activeCashier} (${activeShift}) • ${userEmail}`
+      });
+      db.addNotification(
+        language === 'SW'
+          ? `Tahadhari ya Stoki: "${item.product.name}" imeuzwa bila kusajiliwa`
+          : `Stock Alert: Unlisted "${item.product.name}" sold`,
+        language === 'SW'
+          ? `Imeuzwa POS (x${item.quantity} @ TZS ${unitSoldPrice.toLocaleString()}). Fungua Stoki & Uhamisho kuisajili rasmi.`
+          : `Sold at POS (x${item.quantity} @ TZS ${unitSoldPrice.toLocaleString()}). Open Inventory & Stock to register it.`,
+        'Low_Stock'
+      );
     });
 
     // Write Sales Ledger Record automatically
@@ -478,6 +604,16 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     setAmountPaid('');
     setGlobalDiscount(0);
     setSplitPayment(false);
+    if (unlistedCartItems.length > 0) {
+      setScanToast({
+        message:
+          language === 'SW'
+            ? `Mauzo yamekamilika! Tahadhari ${unlistedCartItems.length} imetumwa kwenye Stoki & Uhamisho ili bidhaa isajiliwe.`
+            : `Checkout complete! ${unlistedCartItems.length} Stock alert(s) created so unlisted item(s) get registered.`,
+        type: 'info'
+      });
+      setTimeout(() => setScanToast(null), 6000);
+    }
     loadPOSData();
   };
 
@@ -828,6 +964,19 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   <Camera className="h-4 w-4" />
                   <span>{language === 'SW' ? 'Kamera Scan' : 'Camera Scan'}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => openUnlistedModal(searchQuery)}
+                  className="bg-amber-500 hover:bg-amber-600 text-white font-black text-xs uppercase px-3.5 py-2 rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-colors"
+                  title={
+                    language === 'SW'
+                      ? 'Uza bidhaa ambayo ipo dukani lakini bado haijawekwa kwenye orodha ya POS'
+                      : 'Sell an item available in shop that has not yet been added to POS catalog'
+                  }
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{language === 'SW' ? 'Uza Nje ya Orodha' : 'Sell Unlisted'}</span>
+                </button>
               </form>
 
               {/* Suspend Orders indicator */}
@@ -882,10 +1031,38 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 <ShoppingCart className="h-10 w-10 text-slate-300 mb-2" />
                 <span className="font-extrabold text-sm uppercase text-slate-500">{t.noData}</span>
                 <p className="text-xs text-slate-400 mt-1">{t.noDataDesc}</p>
+                <button
+                  type="button"
+                  onClick={() => openUnlistedModal(searchQuery)}
+                  className="mt-4 bg-amber-500 hover:bg-amber-600 text-white font-black text-xs uppercase px-4 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-sm transition-colors"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{language === 'SW' ? 'Uza Bidhaa Bila Orodha (Jina & Bei)' : 'Sell Unlisted Item Now'}</span>
+                </button>
               </div>
             ) : filteredProducts.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center text-xs text-slate-405">
-                No matching items found. Add items to Inventory or change filters.
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-slate-405 bg-white dark:bg-slate-950 rounded-xl border border-slate-100 dark:border-slate-800">
+                <p className="text-xs font-semibold text-slate-500">
+                  {language === 'SW'
+                    ? 'Bidhaa hii haipo kwenye orodha ya POS au stoki.'
+                    : 'No matching items found in POS catalog.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openUnlistedModal(searchQuery)}
+                  className="mt-3 bg-amber-500 hover:bg-amber-600 text-white font-black text-xs uppercase px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-sm transition-colors"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>
+                    {searchQuery.trim()
+                      ? language === 'SW'
+                        ? `Uza "${searchQuery.trim()}" Nje ya Orodha`
+                        : `Sell "${searchQuery.trim()}" as Unlisted`
+                      : language === 'SW'
+                        ? 'Uza Bidhaa Nje ya Orodha'
+                        : 'Sell Unlisted Item'}
+                  </span>
+                </button>
               </div>
             ) : (
               <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-3 pr-1">
@@ -1245,10 +1422,22 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     </div>
 
                     <div className="flex-1 min-w-0 pr-1">
-                      <h4 className="font-bold text-slate-900 dark:text-white line-clamp-1">{item.product.name}</h4>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="font-bold text-slate-900 dark:text-white line-clamp-1">{item.product.name}</h4>
+                        {item.isUnlisted && (
+                          <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 shrink-0">
+                            {language === 'SW' ? 'Nje ya Orodha' : 'Unlisted'}
+                          </span>
+                        )}
+                      </div>
+                      {(item.unlistedDetails || item.product.description) && item.isUnlisted && (
+                        <p className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">
+                          {item.unlistedDetails || item.product.description}
+                        </p>
+                      )}
                       <span className="text-[10px] text-slate-400 font-mono">
                         TZS {(pricingMode === 'Wholesale' ? (item.product.wholesalePrice || item.product.sellingPrice) : item.product.sellingPrice).toLocaleString()} {item.product.unit ? '/'+item.product.unit : ''}
-                        {pricingMode === 'Wholesale' && <span className="text-[8px] text-amber-600 dark:text-amber-400 font-black ml-1 uppercase">(Wholesale)</span>}
+                        {pricingMode === 'Wholesale' && !item.isUnlisted && <span className="text-[8px] text-amber-600 dark:text-amber-400 font-black ml-1 uppercase">(Wholesale)</span>}
                       </span>
                       {item.discount > 0 && <span className="text-[10px] text-rose-500 font-bold ml-1.5">(- TZS {item.discount.toLocaleString()})</span>}
                     </div>
@@ -1813,6 +2002,133 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
         activeShift={activeShift}
         userEmail={userEmail}
       />
+
+      {/* Quick Sell Unlisted Item Modal */}
+      {isUnlistedModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/80 z-[105] flex items-center justify-center p-4 backdrop-blur-sm animate-fade-in text-xs">
+          <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-amber-50/70 dark:bg-amber-950/30 flex justify-between items-center">
+              <div className="flex items-center gap-2.5">
+                <span className="p-2 rounded-xl bg-amber-500 text-white shadow-xs">
+                  <AlertTriangle className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3 className="font-black text-slate-900 dark:text-white uppercase tracking-tight text-xs">
+                    {language === 'SW' ? 'Uza Bidhaa Isiyokuwa Kwenye Orodha' : 'Sell Unlisted Item'}
+                  </h3>
+                  <p className="text-[10px] text-amber-800 dark:text-amber-300 font-semibold">
+                    {language === 'SW'
+                      ? 'Stoki itakupa tahadhari baada ya mauzo ili uisajili.'
+                      : 'Stock will show a registration alert after sale.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsUnlistedModalOpen(false)}
+                className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddUnlistedToCart} className="p-5 space-y-4">
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  {language === 'SW' ? 'Jina la Bidhaa *' : 'Product Name *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={unlistedName}
+                  onChange={(e) => setUnlistedName(e.target.value)}
+                  placeholder={language === 'SW' ? 'Mfano: Sabuni ya Omo 500g / Betri AA' : 'E.g. Omo Detergent 500g / AA Battery'}
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  {language === 'SW' ? 'Maelezo ya Bidhaa (Details)' : 'Product Details / Notes'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={unlistedDetails}
+                  onChange={(e) => setUnlistedDetails(e.target.value)}
+                  placeholder={language === 'SW' ? 'Mfano: Rangi, saizi, kampuni au maelezo yoyote muhimu...' : 'E.g. Color, size, brand, or extra notes...'}
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-1">
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    {language === 'SW' ? 'Bei (TZS) *' : 'Price (TZS) *'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={unlistedPrice}
+                    onChange={(e) => setUnlistedPrice(e.target.value)}
+                    placeholder="5000"
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-bold font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div className="col-span-1">
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    {language === 'SW' ? 'Idadi *' : 'Quantity *'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={unlistedQty}
+                    onChange={(e) => setUnlistedQty(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-bold font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div className="col-span-1">
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    {language === 'SW' ? 'Kipimo' : 'Unit'}
+                  </label>
+                  <input
+                    type="text"
+                    value={unlistedUnit}
+                    onChange={(e) => setUnlistedUnit(e.target.value)}
+                    placeholder="pcs"
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                {language === 'SW'
+                  ? 'Ukikamilisha mauzo, risiti na mapato yataingia kawaida, na orodha ya Stoki itatoa tahadhari ukirudi kuisajili bidhaa hii rasmi.'
+                  : 'Upon checkout, the receipt and sales revenue are recorded normally, and your Stock list will show an alert prompting you to register this product.'}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsUnlistedModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                >
+                  {language === 'SW' ? 'Ghairi' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black uppercase flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{language === 'SW' ? 'Weka Kikapuni' : 'Add to Cart'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -10,7 +10,7 @@ async function bootstrapApp() {
   try {
     await Promise.race([
       hydrateLocalFromVaultIfNeeded(),
-      new Promise(resolve => setTimeout(resolve, 600))
+      new Promise(resolve => setTimeout(resolve, 2500))
     ]);
   } catch {
     // Non-fatal

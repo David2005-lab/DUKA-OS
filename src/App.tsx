@@ -141,7 +141,11 @@ import {
   firebaseAuth
 } from './utils/firebaseSync';
 import { CloudAuthForm } from './components/CloudAuthForm';
-import { detectPrivateBrowsingRisk } from './utils/indexedDbVault';
+import {
+  detectPrivateBrowsingRisk,
+  captureOfflineRecoverySnapshot,
+  syncLocalToVaultNow
+} from './utils/indexedDbVault';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -355,13 +359,11 @@ export default function App() {
         const localLastSyncedAt = getLastCloudSyncMeta().lastSyncedAt || '';
         const hasRemoteNewerSnapshot =
           Boolean(cloudSummary.syncedAtClient) && cloudSummary.syncedAtClient > localLastSyncedAt;
-        const needsOneTimeImageRefresh =
-          localStorage.getItem('SmartERP_ImageRestoreCheck_v2') !== 'done';
 
         if (!hasLocalWorkspaceData()) {
-          // Brand-new or wiped device: recover automatically!
+          // Brand-new or wiped device: recover automatically without losing anything
           setIsRestoringCloud(true);
-          const restored = await restoreWorkspaceFromCloud(user);
+          const restored = await restoreWorkspaceFromCloud(user, { mode: 'merge' });
           localStorage.setItem('SmartERP_ImageRestoreCheck_v2', 'done');
           setIsRestoringCloud(false);
           setCloudSyncMeta(getLastCloudSyncMeta());
@@ -376,14 +378,16 @@ export default function App() {
           // Existing local data + existing cloud backup on another device: let user choose cleanly
           setPendingCloudRecovery(cloudSummary);
           setShowCloudModal(true);
-        } else if (hasPendingCloudSync()) {
+        } else if (hasPendingCloudSync() || getDirtyCloudModules().length > 0) {
           await runCloudSync(user, true);
-        } else if (hasRemoteNewerSnapshot || needsOneTimeImageRefresh) {
+        } else if (hasRemoteNewerSnapshot) {
           localStorage.setItem('SmartERP_ImageRestoreCheck_v2', 'done');
           setIsRestoringCloud(true);
-          await restoreWorkspaceFromCloud(user);
+          await restoreWorkspaceFromCloud(user, { mode: 'merge' });
           setIsRestoringCloud(false);
           setCloudSyncMeta(getLastCloudSyncMeta());
+        } else {
+          localStorage.setItem('SmartERP_ImageRestoreCheck_v2', 'done');
         }
       } else {
         // First time this email connects: immediately create initial cloud backup
@@ -504,15 +508,27 @@ export default function App() {
     };
   }, [cloudUser, cloudEmailVerified, joinedShop?.shopId]);
 
-  // Debounced auto-backup + immediate flush on tab hide/exit + beforeunload safety guard
+  // Continuous online & offline auto-backup (debounced on edits + periodic heartbeat + exit flush)
   useEffect(() => {
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let cloudDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let offlineDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const flushCloudImmediately = () => {
-      if (debounceTimer) {
-        clearTimeout(debounceTimer);
-        debounceTimer = null;
+    // Initial silent offline snapshot on boot once workspace loads
+    const bootSnapTimer = setTimeout(() => {
+      void captureOfflineRecoverySnapshot('auto');
+    }, 3500);
+
+    const flushOfflineAndCloudImmediately = () => {
+      if (offlineDebounceTimer) {
+        clearTimeout(offlineDebounceTimer);
+        offlineDebounceTimer = null;
       }
+      if (cloudDebounceTimer) {
+        clearTimeout(cloudDebounceTimer);
+        cloudDebounceTimer = null;
+      }
+      void syncLocalToVaultNow();
+      void captureOfflineRecoverySnapshot('auto');
       if (
         cloudUser &&
         cloudEmailVerified &&
@@ -524,31 +540,52 @@ export default function App() {
     };
 
     const scheduleAutoBackup = (ev: Event) => {
-      if (isCurrentlyApplyingRemoteShopSync()) {
-        return;
-      }
       const changedStorageKey =
         ev.type === 'license-updated'
           ? 'SmartERP_ActiveLicense_v1'
           : (ev as CustomEvent<{ key?: string }>).detail?.key;
+
+      // Always mirror local changes into the IndexedDB offline safety vault + schedule offline snapshot
+      void syncLocalToVaultNow();
+      if (offlineDebounceTimer) clearTimeout(offlineDebounceTimer);
+      offlineDebounceTimer = setTimeout(() => {
+        void captureOfflineRecoverySnapshot('auto');
+      }, 4000);
+
+      if (isCurrentlyApplyingRemoteShopSync()) {
+        return;
+      }
       markDirtyCloudModuleByStorageKey(changedStorageKey);
       setCloudSyncMeta(getLastCloudSyncMeta());
-      if (debounceTimer) clearTimeout(debounceTimer);
+      if (cloudDebounceTimer) clearTimeout(cloudDebounceTimer);
       if (cloudUser && cloudEmailVerified && navigator.onLine) {
-        debounceTimer = setTimeout(() => {
+        cloudDebounceTimer = setTimeout(() => {
           void runCloudSync(cloudUser, true);
         }, 1800);
       }
     };
 
+    // Periodic heartbeat every 60 seconds: offline snapshot + flush pending online cloud changes
+    const periodicAutoBackupTimer = setInterval(() => {
+      void captureOfflineRecoverySnapshot('auto');
+      if (
+        cloudUser &&
+        cloudEmailVerified &&
+        navigator.onLine &&
+        (hasPendingCloudSync() || getDirtyCloudModules().length > 0)
+      ) {
+        void runCloudSync(cloudUser, true);
+      }
+    }, 60_000);
+
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        flushCloudImmediately();
+        flushOfflineAndCloudImmediately();
       }
     };
 
     const handlePageHide = () => {
-      flushCloudImmediately();
+      flushOfflineAndCloudImmediately();
     };
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -557,7 +594,7 @@ export default function App() {
         isSyncing ||
         ((!cloudUser || !cloudEmailVerified) && hasLocalWorkspaceData());
       if (unsavedPending) {
-        flushCloudImmediately();
+        flushOfflineAndCloudImmediately();
         e.preventDefault();
         e.returnValue = '';
       }
@@ -574,7 +611,10 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      if (debounceTimer) clearTimeout(debounceTimer);
+      clearTimeout(bootSnapTimer);
+      clearInterval(periodicAutoBackupTimer);
+      if (cloudDebounceTimer) clearTimeout(cloudDebounceTimer);
+      if (offlineDebounceTimer) clearTimeout(offlineDebounceTimer);
     };
   }, [cloudUser, cloudEmailVerified, joinedShop?.shopId, isSyncing]);
 
@@ -1086,6 +1126,7 @@ export default function App() {
       setInvoices(db.getInvoices());
       setTransactions(db.getTransactions());
       setBranches(db.getBranches());
+      setActiveLicense(getActiveLicense());
     };
     window.addEventListener('db-update', handleDbUpdate);
 

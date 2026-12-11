@@ -38,7 +38,15 @@ import {
 import { User } from 'firebase/auth';
 import { db } from '../db';
 import { printElement } from '../utils/print';
-import { vaultPut } from '../utils/indexedDbVault';
+import {
+  vaultPut,
+  captureOfflineRecoverySnapshot,
+  listOfflineRecoverySnapshots,
+  restoreOfflineRecoverySnapshot,
+  deepScanAndRecoverLocalDevice,
+  getLastOfflineBackupAt,
+  OfflineSnapshotMeta
+} from '../utils/indexedDbVault';
 import {
   subscribeToCloudAuth,
   signOutCloudEmail,
@@ -126,6 +134,10 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
   const [shopSyncBusy, setShopSyncBusy] = useState(false);
   const [staffInviteEmail, setStaffInviteEmail] = useState('');
   const [staffInviteRole, setStaffInviteRole] = useState<Exclude<ShopRole, 'Owner'>>('Cashier');
+  const [offlineSnapshots, setOfflineSnapshots] = useState<OfflineSnapshotMeta[]>([]);
+  const [lastOfflineBackupAt, setLastOfflineBackupAt] = useState<string | null>(() => getLastOfflineBackupAt());
+  const [offlineBusy, setOfflineBusy] = useState(false);
+  const [restoringSnapId, setRestoringSnapId] = useState<string | null>(null);
   const backupPoCols: TableColumnDef[] = [
     { id: 'poRef', label: 'PO Ref', pinned: true },
     { id: 'supplier', label: 'Supplier Title', defaultVisibleMobile: false },
@@ -133,6 +145,12 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
     { id: 'status', label: 'Delivery Status', defaultVisibleMobile: true }
   ];
   const backupPoColCtrl = useColumnVisibility('backup_recent_pos', backupPoCols);
+
+  const refreshOfflineRecoveryList = async () => {
+    const list = await listOfflineRecoverySnapshots();
+    setOfflineSnapshots(list);
+    setLastOfflineBackupAt(getLastOfflineBackupAt());
+  };
 
   const loadTeamDirectory = async (targetUser: User | null, shopMeta: SharedShopMeta | null) => {
     if (!targetUser || !targetUser.emailVerified || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
@@ -169,14 +187,20 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       setCloudEmailVerified(Boolean(refreshed?.emailVerified));
       void loadTeamDirectory(refreshed, getJoinedShopMeta());
     };
+    const onOfflineBackup = () => {
+      void refreshOfflineRecoveryList();
+    };
     window.addEventListener('cloud-sync-status', onMeta);
     window.addEventListener('shop-sync-meta', onShopMeta);
     window.addEventListener('cloud-auth-verified', onVerified);
+    window.addEventListener('offline-backup-updated', onOfflineBackup);
+    void refreshOfflineRecoveryList();
     return () => {
       unsub();
       window.removeEventListener('cloud-sync-status', onMeta);
       window.removeEventListener('shop-sync-meta', onShopMeta);
       window.removeEventListener('cloud-auth-verified', onVerified);
+      window.removeEventListener('offline-backup-updated', onOfflineBackup);
     };
   }, []);
 
@@ -376,7 +400,8 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
         notifications: db.getNotifications(),
         audit: db.getAuditLog(),
         qrLogs: db.getQRLogs ? db.getQRLogs() : [],
-        printLogs: db.getPrintLogs ? db.getPrintLogs() : []
+        printLogs: db.getPrintLogs ? db.getPrintLogs() : [],
+        unlistedSales: db.getUnlistedSales ? db.getUnlistedSales() : []
       }
     };
 
@@ -557,11 +582,18 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
   };
 
   // Confirm and execute full database restoration
-  const handleConfirmRestore = () => {
+  const handleConfirmRestore = async () => {
     if (!pendingRestoreSnapshot) return;
     const d = pendingRestoreSnapshot.rawPayload;
 
     try {
+      // Capture offline safety snapshot before applying uploaded JSON backup
+      await captureOfflineRecoverySnapshot(
+        'pre-restore',
+        `Kabla ya Faili: ${pendingRestoreSnapshot.fileName}`,
+        true
+      );
+
       const saveRestored = (k: string, val: unknown) => {
         const json = JSON.stringify(val);
         try {
@@ -586,6 +618,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       if (Array.isArray(d.audit)) saveRestored('SmartERP_Audit', d.audit);
       if (Array.isArray(d.qrLogs)) saveRestored('SmartERP_QRLogs', d.qrLogs);
       if (Array.isArray(d.printLogs)) saveRestored('SmartERP_PrintLogs', d.printLogs);
+      if (Array.isArray(d.unlistedSales)) saveRestored('SmartERP_UnlistedSaleAlerts', d.unlistedSales);
 
       db.logAudit(
         'UPDATE',
@@ -594,6 +627,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
         userEmail
       );
       window.dispatchEvent(new CustomEvent('db-update', { detail: { key: 'ALL' } }));
+      await refreshOfflineRecoveryList();
 
       // Recompute local summary metrics
       const restoredProds = db.getProducts();
@@ -671,6 +705,261 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             <RefreshCw className="h-4 w-4 text-slate-500" />
           </button>
         </div>
+      </div>
+
+      {/* Global Backup / Restore Feedback Banner */}
+      {backupToast && (
+        <div
+          className={`p-3.5 rounded-xl border flex items-center justify-between gap-2 text-xs font-bold shadow-xs ${
+            backupToast.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {backupToast.type === 'success' ? (
+              <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+            )}
+            <span>{backupToast.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBackupToast(null)}
+            className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* OFFLINE & ONLINE AUTO-BACKUP STATUS + DEVICE DATA RECOVERY CENTER */}
+      <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-emerald-200 dark:border-slate-800 space-y-4 shadow-2xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 shrink-0">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-black uppercase tracking-tight text-slate-900 dark:text-white">
+                  {isSwahili
+                    ? 'Auto-Backup ya Online + Offline & Urejesho wa Data Zilizopotea'
+                    : 'Continuous Online + Offline Auto-Backup & Lost Data Recovery'}
+                </h3>
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                  {isSwahili ? 'Ulinzi wa Leseni & Mtandao' : 'License-Safe Protection'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {isSwahili
+                  ? 'Kila badiliko, mauzo, na kabla ya kuweka leseni mpya huhifadhiwa kiotomatiki kwenye kifaa (Offline Vault) na Cloud (Online). Data hazitapotea wala kufutwa.'
+                  : 'Every edit, sale, and pre-license change is automatically saved offline in your device Safety Vault and synced online to Cloud without overwriting newer records.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={offlineBusy}
+              onClick={async () => {
+                setOfflineBusy(true);
+                try {
+                  const snap = await captureOfflineRecoverySnapshot('manual', isSwahili ? 'Hifadhi ya Mkono Offline' : 'Manual Offline Point', true);
+                  await refreshOfflineRecoveryList();
+                  setBackupToast({
+                    text: snap
+                      ? isSwahili
+                        ? `Hifadhi ya Offline imehifadhiwa (${snap.counts.products} bidhaa, ${snap.counts.invoices} ankara).`
+                        : `Offline recovery snapshot saved (${snap.counts.products} SKUs, ${snap.counts.invoices} invoices).`
+                      : isSwahili
+                        ? 'Hifadhi ya Offline imesasishwa.'
+                        : 'Offline vault refreshed.',
+                    type: 'success'
+                  });
+                } finally {
+                  setOfflineBusy(false);
+                }
+              }}
+              className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <HardDrive className="h-3.5 w-3.5 text-emerald-400" />
+              <span>{isSwahili ? 'Hifadhi Offline Sasa' : 'Save Offline Point'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={offlineBusy}
+              onClick={async () => {
+                setOfflineBusy(true);
+                try {
+                  const res = await deepScanAndRecoverLocalDevice();
+                  await refreshOfflineRecoveryList();
+                  setStockSummary(prev => ({ ...prev, totalItems: res.counts.products }));
+                  setBackupToast({
+                    text:
+                      res.restoredModules > 0
+                        ? isSwahili
+                          ? `Uchunguzi wa kifaa umefanikiwa! Sehemu ${res.restoredModules} zimerejeshwa (Bidhaa ${res.counts.products}, Ankara ${res.counts.invoices}, Wateja ${res.counts.customers}).`
+                          : `Deep device scan recovered ${res.restoredModules} module(s) (${res.counts.products} SKUs, ${res.counts.invoices} invoices, ${res.counts.customers} customers)!`
+                        : isSwahili
+                          ? `Data zako za sasa kwenye kifaa zipo kamili (${res.counts.products} bidhaa, ${res.counts.invoices} ankara). Kama zilipotea kabla ya leseni, chagua toleo hapo chini au bofya Rejesha kwa Email.`
+                          : `Local workspace is intact (${res.counts.products} SKUs, ${res.counts.invoices} invoices). Pick a recovery point below or use Cloud Email Recovery if needed.`,
+                    type: 'success'
+                  });
+                } finally {
+                  setOfflineBusy(false);
+                }
+              }}
+              className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RotateCcw className={`h-3.5 w-3.5 ${offlineBusy ? 'animate-spin' : ''}`} />
+              <span>{isSwahili ? 'Chunguza & Rejesha Data Kwenye Kifaa' : 'Scan & Recover Lost Local Data'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Live Dual Auto-Backup Indicators */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-slate-900/60 border border-emerald-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-400 block">
+                {isSwahili ? 'AUTO-BACKUP YA OFFLINE (KWENYE KIFAA)' : 'OFFLINE AUTO-BACKUP (DEVICE VAULT)'}
+              </span>
+              <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 block mt-0.5">
+                {lastOfflineBackupAt
+                  ? `${isSwahili ? 'Mwisho:' : 'Last:'} ${new Date(lastOfflineBackupAt).toLocaleString()}`
+                  : isSwahili
+                  ? 'Inahifadhi kiotomatiki kila badiliko & kila dakika'
+                  : 'Saving automatically on every edit & every 60s'}
+              </span>
+            </div>
+            <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-emerald-200 text-emerald-700 font-black text-[10px] shrink-0">
+              {offlineSnapshots.length} {isSwahili ? 'Matoleo' : 'Points'}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-slate-900/60 border border-blue-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-black uppercase text-blue-700 dark:text-blue-400 block">
+                {isSwahili ? 'AUTO-BACKUP YA ONLINE (CLOUD)' : 'ONLINE AUTO-BACKUP (CLOUD SYNC)'}
+              </span>
+              <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 block mt-0.5">
+                {cloudUser && cloudEmailVerified
+                  ? cloudMeta.lastSyncedAt
+                    ? `${isSwahili ? 'Mwisho:' : 'Last:'} ${new Date(cloudMeta.lastSyncedAt).toLocaleString()}`
+                    : isSwahili
+                    ? 'Tayari kusawazisha kiotomatiki'
+                    : 'Ready to auto-sync'
+                  : isSwahili
+                  ? 'Ingia na Email hapo chini kuwasha Online Auto-Backup'
+                  : 'Sign in with Email below to enable Online Auto-Backup'}
+              </span>
+            </div>
+            <span
+              className={`px-2 py-1 rounded-lg border font-black text-[10px] shrink-0 ${
+                cloudUser && cloudEmailVerified
+                  ? 'bg-white dark:bg-slate-950 border-blue-200 text-blue-700'
+                  : 'bg-amber-50 border-amber-200 text-amber-700'
+              }`}
+            >
+              {cloudUser && cloudEmailVerified
+                ? isSwahili
+                  ? 'IPO HAI'
+                  : 'ACTIVE'
+                : isSwahili
+                ? 'SUBIRI EMAIL'
+                : 'NEED EMAIL'}
+            </span>
+          </div>
+        </div>
+
+        {/* Saved Offline Recovery Points Timeline */}
+        {offlineSnapshots.length > 0 && (
+          <div className="space-y-2 pt-1">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
+              {isSwahili
+                ? `MATOLEO YA OFFLINE YALIYOHIFADHIWA (${offlineSnapshots.length}) — BOFYA KUREJESHA DATA`
+                : `SAVED OFFLINE RECOVERY POINTS (${offlineSnapshots.length}) — CLICK TO RESTORE`}
+            </span>
+            <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+              {offlineSnapshots.slice(0, 10).map(snap => (
+                <div
+                  key={snap.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                          snap.reason === 'pre-license'
+                            ? 'bg-amber-100 text-amber-800'
+                            : snap.reason === 'pre-restore'
+                            ? 'bg-purple-100 text-purple-800'
+                            : snap.reason === 'manual'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-blue-100 text-blue-800'
+                        }`}
+                      >
+                        {snap.label}
+                      </span>
+                      <span className="font-bold text-[11px] text-slate-900 dark:text-white truncate">
+                        {snap.shopName}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500">
+                        {new Date(snap.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-600 dark:text-slate-400">
+                      {isSwahili
+                        ? `Bidhaa: ${snap.counts.products} • Ankara: ${snap.counts.invoices} • Wateja: ${snap.counts.customers} • Miamala: ${snap.counts.transactions} • Leseni: ${snap.licenseTier}`
+                        : `Products: ${snap.counts.products} • Invoices: ${snap.counts.invoices} • Customers: ${snap.counts.customers} • Transactions: ${snap.counts.transactions} • Tier: ${snap.licenseTier}`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={restoringSnapId === snap.id}
+                    onClick={async () => {
+                      setRestoringSnapId(snap.id);
+                      try {
+                        const res = await restoreOfflineRecoverySnapshot(snap.id, {
+                          mode: 'merge',
+                          includeLicense: false
+                        });
+                        await refreshOfflineRecoveryList();
+                        if (res.restored) {
+                          setStockSummary(prev => ({ ...prev, totalItems: res.counts.products }));
+                          setBackupToast({
+                            text: isSwahili
+                              ? `Data zimerejeshwa salama kutoka toleo la ${new Date(snap.createdAt).toLocaleString()} (Bidhaa ${res.counts.products}, Ankara ${res.counts.invoices}, Wateja ${res.counts.customers})!`
+                              : `Safely restored from ${new Date(snap.createdAt).toLocaleString()} (${res.counts.products} SKUs, ${res.counts.invoices} invoices, ${res.counts.customers} customers)!`,
+                            type: 'success'
+                          });
+                        }
+                      } finally {
+                        setRestoringSnapId(null);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    <RotateCcw className={`h-3 w-3 ${restoringSnapId === snap.id ? 'animate-spin' : ''}`} />
+                    <span>
+                      {restoringSnapId === snap.id
+                        ? isSwahili
+                          ? 'Inarejesha...'
+                          : 'Restoring...'
+                        : isSwahili
+                        ? 'Rejesha (Salama)'
+                        : 'Restore (Safe Merge)'}
+                    </span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* CLOUD EMAIL AUTO-BACKUP & LOST-DEVICE RECOVERY */}
@@ -1180,33 +1469,6 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             </label>
           </div>
         </div>
-
-        {/* Backup / Restore Feedback Banner */}
-        {backupToast && (
-          <div
-            className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs font-bold ${
-              backupToast.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {backupToast.type === 'success' ? (
-                <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
-              ) : (
-                <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-              )}
-              <span>{backupToast.text}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setBackupToast(null)}
-              className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
-            >
-              ✕
-            </button>
-          </div>
-        )}
 
         {/* Snapshot Restore Preview & Confirmation Card */}
         {pendingRestoreSnapshot && (

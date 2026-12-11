@@ -199,6 +199,8 @@ export interface POSOrder {
     quantity: number;
     discount: number; // percentage or amount
     variantIndex?: number;
+    isUnlisted?: boolean;
+    unlistedDetails?: string;
   }[];
   discountTotal: number;
   taxTotal: number;
@@ -321,4 +323,18 @@ export interface Quotation {
   branchId: string;
 }
 
-
+export interface UnlistedSaleAlert {
+  id: string;
+  productName: string;
+  details: string;
+  soldPrice: number;
+  quantitySold: number;
+  branchId: string;
+  orderId: string;
+  invoiceNumber: string;
+  soldBy: string;
+  soldAt: string;
+  status: 'Pending' | 'Registered' | 'Dismissed';
+  registeredProductId?: string;
+  resolvedAt?: string;
+}

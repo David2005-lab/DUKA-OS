@@ -22,7 +22,8 @@ import {
   LanguageCode,
   QRLog,
   Quotation,
-  PrintLog
+  PrintLog,
+  UnlistedSaleAlert
 } from './types';
 import { vaultPut, vaultClear } from './utils/indexedDbVault';
 
@@ -47,7 +48,8 @@ const KEYS = {
   SESSION_USER_ROLE: 'SmartERP_SessionUserRole',
   SESSION_BRANCH: 'SmartERP_SessionBranch',
   LANGUAGE: 'SmartERP_Language',
-  THEME_MODE: 'SmartERP_ThemeMode'
+  THEME_MODE: 'SmartERP_ThemeMode',
+  UNLISTED_SALES: 'SmartERP_UnlistedSaleAlerts'
 };
 
 // Simple helper to load / save
@@ -704,6 +706,58 @@ export const db = {
     const list = db.getQuotations();
     list.unshift(q);
     save(KEYS.QUOTATIONS, list);
+  },
+
+  // UNLISTED POS SALE ALERTS (Items sold via POS not yet registered in Stock)
+  getUnlistedSales: (): UnlistedSaleAlert[] => load<UnlistedSaleAlert[]>(KEYS.UNLISTED_SALES, []),
+  addUnlistedSale: (
+    alertData: Omit<UnlistedSaleAlert, 'id' | 'soldAt' | 'status'>
+  ): UnlistedSaleAlert => {
+    const list = db.getUnlistedSales();
+    const newAlert: UnlistedSaleAlert = {
+      ...alertData,
+      id: `unlisted-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+      soldAt: new Date().toISOString(),
+      status: 'Pending'
+    };
+    list.unshift(newAlert);
+    save(KEYS.UNLISTED_SALES, list);
+    db.logAudit(
+      'CREATE',
+      'UnlistedSaleAlert',
+      `Sold unlisted POS item "${alertData.productName}" (x${alertData.quantitySold} @ TZS ${alertData.soldPrice.toLocaleString()}) — pending Stock registration`,
+      alertData.soldBy || 'POS Cashier'
+    );
+    return newAlert;
+  },
+  resolveUnlistedSale: (id: string, registeredProductId: string, userEmail: string) => {
+    const list = db.getUnlistedSales();
+    const updated = list.map((item) =>
+      item.id === id
+        ? {
+            ...item,
+            status: 'Registered' as const,
+            registeredProductId,
+            resolvedAt: new Date().toISOString()
+          }
+        : item
+    );
+    save(KEYS.UNLISTED_SALES, updated);
+    db.logAudit('UPDATE', 'UnlistedSaleAlert', `Registered unlisted item alert ${id} into product ${registeredProductId}`, userEmail);
+  },
+  dismissUnlistedSale: (id: string, userEmail: string) => {
+    const list = db.getUnlistedSales();
+    const updated = list.map((item) =>
+      item.id === id
+        ? {
+            ...item,
+            status: 'Dismissed' as const,
+            resolvedAt: new Date().toISOString()
+          }
+        : item
+    );
+    save(KEYS.UNLISTED_SALES, updated);
+    db.logAudit('UPDATE', 'UnlistedSaleAlert', `Dismissed unlisted item alert ${id}`, userEmail);
   },
 
   // THEME & LANGUAGE CONFIGS

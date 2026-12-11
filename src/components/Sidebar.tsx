@@ -116,6 +116,7 @@ export default function Sidebar({
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [unlistedPendingCount, setUnlistedPendingCount] = useState(0);
   const [showNotifications, setShowNotifications] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -182,14 +183,17 @@ export default function Sidebar({
   useEffect(() => {
     const loadNotif = () => {
       setNotifications(db.getNotifications());
+      setUnlistedPendingCount(db.getUnlistedSales().filter((a) => a.status === 'Pending').length);
     };
     loadNotif();
 
     window.addEventListener('db-update', loadNotif);
+    window.addEventListener('storage', loadNotif);
     const interval = setInterval(loadNotif, 15000);
 
     return () => {
       window.removeEventListener('db-update', loadNotif);
+      window.removeEventListener('storage', loadNotif);
       clearInterval(interval);
     };
   }, []);
@@ -750,6 +754,13 @@ export default function Sidebar({
                                 <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold uppercase shrink-0 ml-auto">
                                   {reqTier === 'Professional' ? 'PRO' : 'ENT'}
                                 </span>
+                              ) : item.id === 'inventory' && unlistedPendingCount > 0 ? (
+                                <span
+                                  className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9.5px] font-black shrink-0 ml-auto"
+                                  title={sw ? `${unlistedPendingCount} bidhaa zilizouzwa POS zinahitaji usajili wa Stoki` : `${unlistedPendingCount} unlisted POS item(s) waiting for Stock registration`}
+                                >
+                                  {unlistedPendingCount}
+                                </span>
                               ) : null}
                             </button>
                           );
@@ -1256,6 +1267,17 @@ export default function Sidebar({
                               </span>
                             ) : (
                               <Lock className="h-2.5 w-2.5 text-amber-600 shrink-0 absolute bottom-1 right-1" />
+                            )
+                          ) : item.id === 'inventory' && unlistedPendingCount > 0 ? (
+                            !isCollapsed ? (
+                              <span
+                                className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9.5px] font-black shrink-0 ml-auto"
+                                title={sw ? `${unlistedPendingCount} bidhaa zilizouzwa POS zinahitaji usajili wa Stoki` : `${unlistedPendingCount} unlisted POS item(s) waiting for Stock registration`}
+                              >
+                                {unlistedPendingCount}
+                              </span>
+                            ) : (
+                              <span className="h-2.5 w-2.5 rounded-full bg-amber-500 border border-white absolute top-1.5 right-1.5" />
                             )
                           ) : null}
                         </button>
