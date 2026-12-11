@@ -191,6 +191,8 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
       id: uniqueId,
       invoiceNumber: invoiceNumber,
       invoiceDate: new Date().toISOString().split('T')[0],
+      invoiceTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+      createdAt: new Date().toISOString(),
       dueDate: dueDate,
       poNumber: poNumber || 'N/A',
       refNumber: uniqueVerificationHash,
@@ -685,9 +687,30 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                         </div>
 
                         <p className="text-[10px] text-slate-500 line-clamp-1 mt-1 font-medium">{inv.customerDetails.fullName}</p>
+                        {inv.items && inv.items.length > 0 && (
+                          <p className="text-[10px] text-slate-600 dark:text-slate-300 line-clamp-1 mt-0.5">
+                            {inv.items.slice(0, 2).map(it => `${it.productName} x${it.quantity}`).join(', ')}
+                            {inv.items.length > 2 ? ` (+${inv.items.length - 2})` : ''}
+                          </p>
+                        )}
 
                         <div className="flex justify-between items-center w-full mt-2 border-t pt-1.5 border-dashed gap-2">
-                          <span className="text-[10px] text-slate-400 font-mono">Date: {inv.invoiceDate}</span>
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            {inv.invoiceDate}
+                            {(() => {
+                              if (inv.invoiceTime) return ` • ${inv.invoiceTime}`;
+                              if (inv.createdAt) {
+                                const d = new Date(inv.createdAt);
+                                if (!isNaN(d.getTime())) return ` • ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+                              }
+                              const idMatch = inv.id.match(/(?:pos|inv)-(\d{12,13})/);
+                              if (idMatch) {
+                                const d = new Date(Number(idMatch[1]));
+                                if (!isNaN(d.getTime())) return ` • ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+                              }
+                              return '';
+                            })()}
+                          </span>
                           <div className="flex items-center gap-1.5">
                             {unpaid && (
                               <a

@@ -700,6 +700,96 @@
         }
       },
       "required": ["uid", "email", "grantedAt"]
+    },
+    "PublicStorefront": {
+      "title": "PublicStorefront",
+      "description": "Published customer-facing storefront catalog and shop contact profile readable via QR code scan without exposing private cost prices or accounting records.",
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "shopCategory": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "shopDescription": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "shopAddress": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "shopRegion": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "contactPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "tinNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "branchName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded array (<=500) of sanitized public product items (name, sellingPrice, wholesalePrice, category, unit, stockQty)."
+        },
+        "updatedAtClient": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "storeId",
+        "ownerUid",
+        "shopName",
+        "shopCategory",
+        "shopDescription",
+        "shopAddress",
+        "shopRegion",
+        "contactPhone",
+        "whatsappNumber",
+        "tinNumber",
+        "branchName",
+        "published",
+        "items",
+        "updatedAtClient",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -746,6 +836,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminRole" },
       "description": "Trusted administrator directory."
+    },
+    "/publicStores/{storeId}": {
+      "schema": { "$ref": "#/entities/PublicStorefront" },
+      "description": "Published public storefront catalog accessed by customers scanning the shop QR code."
     }
   }
 }

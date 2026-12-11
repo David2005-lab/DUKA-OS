@@ -162,18 +162,56 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
     }
   }, [selectedInvoice, selectedQuotation, whatsappTemplateStyle]);
 
+  const getInvoiceTimeLabel = (inv: Invoice): string => {
+    if (inv.invoiceTime) return inv.invoiceTime;
+    if (inv.createdAt) {
+      const d = new Date(inv.createdAt);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+      }
+    }
+    const idMatch = inv.id?.match(/(?:pos|inv)-(\d{12,13})/);
+    if (idMatch) {
+      const d = new Date(Number(idMatch[1]));
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+      }
+    }
+    return '';
+  };
+
+  const getInvoiceItemsSummary = (inv: Invoice): string => {
+    if (!inv.items || inv.items.length === 0) return '';
+    const preview = inv.items
+      .slice(0, 3)
+      .map(it => `${it.productName} x${it.quantity}`)
+      .join(', ');
+    if (inv.items.length > 3) {
+      const rest = inv.items.length - 3;
+      return `${preview} (+${rest} ${language === 'SW' ? 'nyingine' : 'more'})`;
+    }
+    return preview;
+  };
+
   // Filtering Logic
   const filteredInvoices = invoices.filter(inv => {
     const isPOS = inv.salesperson.includes('Shift') || inv.customerId === 'walk-in';
     const matchesTab = activeSubTab === 'receipts' ? isPOS : !isPOS;
-    
-    const matchesSearch = 
-      inv.invoiceNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inv.customerDetails.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (inv.customerDetails.companyName && inv.customerDetails.companyName.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      inv.salesperson.toLowerCase().includes(searchQuery.toLowerCase());
+    const q = searchQuery.toLowerCase();
 
-    const matchesDate = 
+    const matchesSearch =
+      inv.invoiceNumber.toLowerCase().includes(q) ||
+      inv.customerDetails.fullName.toLowerCase().includes(q) ||
+      (inv.customerDetails.companyName && inv.customerDetails.companyName.toLowerCase().includes(q)) ||
+      inv.salesperson.toLowerCase().includes(q) ||
+      (inv.items &&
+        inv.items.some(
+          it =>
+            it.productName.toLowerCase().includes(q) ||
+            (it.sku && it.sku.toLowerCase().includes(q))
+        ));
+
+    const matchesDate =
       (!startDate || inv.invoiceDate >= startDate) &&
       (!endDate || inv.invoiceDate <= endDate);
 
@@ -1299,12 +1337,28 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                         <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 text-indigo-650 dark:text-indigo-400 flex items-center justify-center shrink-0">
                           <FileText className="h-4.5 w-4.5" />
                         </div>
-                        <div>
-                          <div className="flex items-center gap-1.5">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <strong className="font-bold text-slate-855 dark:text-slate-200">{inv.invoiceNumber}</strong>
-                            <span className="text-[10px] text-slate-400 font-mono">({inv.invoiceDate})</span>
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                              ({inv.invoiceDate}
+                              {getInvoiceTimeLabel(inv) ? ` · ${getInvoiceTimeLabel(inv)}` : ''})
+                            </span>
                           </div>
-                          <span className="text-[10px] text-slate-405 block font-medium">To: <strong className="text-slate-650 dark:text-slate-300">{inv.customerDetails.fullName}</strong> | Signed: <strong className="text-indigo-600 dark:text-indigo-400">{inv.salesperson}</strong></span>
+                          <span className="text-[10px] text-slate-405 block font-medium">
+                            To: <strong className="text-slate-650 dark:text-slate-300">{inv.customerDetails.fullName}</strong> | Signed: <strong className="text-indigo-600 dark:text-indigo-400">{inv.salesperson}</strong>
+                          </span>
+                          {getInvoiceItemsSummary(inv) && (
+                            <span
+                              className="text-[11px] text-slate-700 dark:text-slate-300 block font-medium mt-0.5 truncate max-w-xl"
+                              title={inv.items.map(it => `${it.productName} x${it.quantity}`).join(', ')}
+                            >
+                              {language === 'SW' ? 'Bidhaa:' : 'Items:'}{' '}
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                {getInvoiceItemsSummary(inv)}
+                              </span>
+                            </span>
+                          )}
                         </div>
                       </div>
 

@@ -527,6 +527,8 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       id: orderId,
       invoiceNumber: invoiceNumber,
       invoiceDate: new Date().toISOString().split('T')[0],
+      invoiceTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+      createdAt: new Date().toISOString(),
       dueDate: new Date().toISOString().split('T')[0],
       poNumber: 'N/A',
       refNumber: uniqueVerificationHash,

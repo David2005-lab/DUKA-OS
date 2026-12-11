@@ -13,6 +13,7 @@ import CRM from './components/CRM';
 import SupplierStaff from './components/SupplierStaff';
 import Accounting from './components/Accounting';
 import EcommerceStore from './components/EcommerceStore';
+import PublicStorefront from './components/PublicStorefront';
 import AIAssistant from './components/AIAssistant';
 import SettingsAudit from './components/SettingsAudit';
 import PriceCatalog from './components/PriceCatalog';
@@ -100,7 +101,10 @@ import {
   Trash2,
   Copy,
   Send,
-  Receipt
+  Receipt,
+  Sparkles,
+  Power,
+  HardDrive
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
@@ -146,6 +150,12 @@ import {
   captureOfflineRecoverySnapshot,
   syncLocalToVaultNow
 } from './utils/indexedDbVault';
+import {
+  startUpdateMonitor,
+  checkForAppUpdateManually,
+  applyAppUpdateNow,
+  AppUpdateInfo
+} from './utils/appUpdater';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -236,6 +246,19 @@ export default function App() {
       return null;
     }
   });
+  const [availableUpdateInfo, setAvailableUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
+  const [showCloseBackupModal, setShowCloseBackupModal] = useState(false);
+  const [closeBackupReminderEnabled, setCloseBackupReminderEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('DukaOS_CloseBackupReminder') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const allowCleanExitUntilRef = React.useRef<number>(0);
 
   const showTimedSyncToast = (msg: string) => {
     setSyncErrorToast(null);
@@ -589,14 +612,22 @@ export default function App() {
     };
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      const cleanExitAllowed = Date.now() < allowCleanExitUntilRef.current;
+      if (cleanExitAllowed) {
+        return;
+      }
+      const shouldRemindBeforeClose = closeBackupReminderEnabled && hasLocalWorkspaceData();
       const unsavedPending =
         hasPendingCloudSync() ||
         isSyncing ||
         ((!cloudUser || !cloudEmailVerified) && hasLocalWorkspaceData());
-      if (unsavedPending) {
+      if (unsavedPending || shouldRemindBeforeClose) {
         flushOfflineAndCloudImmediately();
         e.preventDefault();
         e.returnValue = '';
+        window.setTimeout(() => {
+          setShowCloseBackupModal(true);
+        }, 120);
       }
     };
 
@@ -616,7 +647,7 @@ export default function App() {
       if (cloudDebounceTimer) clearTimeout(cloudDebounceTimer);
       if (offlineDebounceTimer) clearTimeout(offlineDebounceTimer);
     };
-  }, [cloudUser, cloudEmailVerified, joinedShop?.shopId, isSyncing]);
+  }, [cloudUser, cloudEmailVerified, joinedShop?.shopId, isSyncing, closeBackupReminderEnabled]);
 
   // Detect Incognito/Private browsing risk, local storage quota warnings, and JSON backup events
   useEffect(() => {
@@ -643,6 +674,30 @@ export default function App() {
       window.removeEventListener('storage-quota-warning', onQuotaWarn);
       window.removeEventListener('json-backup-updated', onJsonBackupUpdated);
     };
+  }, []);
+
+  // Monitor live server & PWA updates automatically for online clients
+  useEffect(() => {
+    try {
+      const justUpdated = sessionStorage.getItem('DukaOS_JustUpdatedAt');
+      if (justUpdated) {
+        sessionStorage.removeItem('DukaOS_JustUpdatedAt');
+        showTimedSyncToast(
+          db.getLanguage() === 'SW'
+            ? 'Mfumo umesasishwa kwenda toleo jipya kikamilifu!'
+            : 'App updated cleanly to the latest version!'
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    return startUpdateMonitor(info => {
+      if (info.hasUpdate) {
+        setAvailableUpdateInfo(info);
+        setUpdateBannerDismissed(false);
+      }
+    });
   }, []);
 
   const handleQuickDownloadSafetyJson = () => {
@@ -706,6 +761,76 @@ export default function App() {
   const handleOpenCloudAuth = () => {
     setSyncErrorToast(null);
     setShowCloudModal(true);
+  };
+
+  const handleManualCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    try {
+      const res = await checkForAppUpdateManually();
+      if (res.offline) {
+        setSyncErrorToast(
+          sw
+            ? 'Kifaa hakina intaneti. Unganisha mtandao kukagua update mpya.'
+            : 'Device is offline. Connect to the internet to check for updates.'
+        );
+        setTimeout(() => setSyncErrorToast(null), 5000);
+      } else if (res.hasUpdate) {
+        setAvailableUpdateInfo(res);
+        setUpdateBannerDismissed(false);
+        showTimedSyncToast(
+          sw
+            ? 'Update mpya imepatikana! Bonyeza "Pakua Update Sasa" hapo juu.'
+            : 'A new system update is ready! Click "Update Now" above.'
+        );
+      } else {
+        showTimedSyncToast(
+          sw
+            ? 'Mfumo wako uko sawa! Unatumia toleo la hivi karibuni kabisa.'
+            : 'You are up to date! Running the latest version.'
+        );
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleApplyUpdateNow = async () => {
+    setApplyingUpdate(true);
+    allowCleanExitUntilRef.current = Date.now() + 60_000;
+    try {
+      syncLocalToVaultNow();
+      await captureOfflineRecoverySnapshot('auto');
+      if (cloudUser && cloudEmailVerified && navigator.onLine && (hasPendingCloudSync() || getDirtyCloudModules().length > 0)) {
+        await runCloudSync(cloudUser, true);
+      }
+    } catch {
+      // ignore non-fatal pre-update sync error
+    }
+    await applyAppUpdateNow();
+  };
+
+  const handleConfirmSafeClose = async () => {
+    allowCleanExitUntilRef.current = Date.now() + 120_000;
+    try {
+      syncLocalToVaultNow();
+      await captureOfflineRecoverySnapshot('manual');
+      if (cloudUser && cloudEmailVerified && navigator.onLine) {
+        await runCloudSync(cloudUser, true);
+      }
+    } catch {
+      // non-fatal
+    }
+    setShowCloseBackupModal(false);
+    showTimedSyncToast(
+      sw
+        ? 'Backup imehifadhiwa salama! Sasa unaweza kufunga dirisha/tab ya app bila kupoteza taarifa.'
+        : 'Backup saved safely! You can now close the app tab or window safely.'
+    );
+    try {
+      window.close();
+    } catch {
+      // browsers block script close on normal tabs
+    }
   };
 
   const handleCloudRestoreNow = async () => {
@@ -1041,6 +1166,13 @@ export default function App() {
 
   // Verification QR data states
   const [verifyType, setVerifyType] = useState<string | null>(null);
+  const [publicStoreId, setPublicStoreId] = useState<string>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('store')?.trim() || '';
+    } catch {
+      return '';
+    }
+  });
   const [verifyId, setVerifyId] = useState<string>('');
   const [verifyRef, setVerifyRef] = useState<string>('');
   const [verifyAmount, setVerifyAmount] = useState<string>('');
@@ -1323,7 +1455,13 @@ export default function App() {
       case 'accounting':
         return <Accounting language={language} currentBranch={currentBranch} />;
       case 'ecommerce':
-        return <EcommerceStore language={language} currentBranch={currentBranch} />;
+        return (
+          <EcommerceStore
+            language={language}
+            currentBranch={currentBranch}
+            onRequestCloudAuth={() => setShowCloudModal(true)}
+          />
+        );
       case 'aiAssistant':
         return <AIAssistant language={language} />;
       case 'settings':
@@ -2569,6 +2707,23 @@ export default function App() {
 
   const currentBreadcrumb = getBreadcrumbInfo(activeTab);
 
+  if (publicStoreId) {
+    return (
+      <PublicStorefront
+        storeId={publicStoreId}
+        language={language}
+        onExitPublicStore={() => {
+          try {
+            window.history.replaceState({}, '', window.location.pathname || '/');
+          } catch {
+            // ignore history errors
+          }
+          setPublicStoreId('');
+        }}
+      />
+    );
+  }
+
   return verifyType ? (
     <div className="min-h-screen bg-slate-900 border-t-4 border-blue-600 flex flex-col items-center justify-center p-4 font-sans text-xs">
       <div className="max-w-md w-full bg-slate-950 rounded-2xl border border-slate-800 p-6 space-y-5 shadow-2xl relative text-slate-200">
@@ -3193,10 +3348,103 @@ export default function App() {
                 <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
                 <span>{sw ? 'Mwongozo' : 'Tour'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => void handleManualCheckUpdate()}
+                disabled={checkingUpdate}
+                className={`relative px-2.5 py-1 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  availableUpdateInfo?.hasUpdate
+                    ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white'
+                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+                title={
+                  sw
+                    ? 'Angalia kama kuna update mpya ya mfumo mtandaoni'
+                    : 'Check online if a new app update is available'
+                }
+              >
+                <Sparkles className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                <span>
+                  {checkingUpdate
+                    ? sw
+                      ? 'Inakagua...'
+                      : 'Checking...'
+                    : availableUpdateInfo?.hasUpdate
+                    ? sw
+                      ? 'Update Mpya!'
+                      : 'Update Ready!'
+                    : sw
+                    ? 'Angalia Update'
+                    : 'Check Updates'}
+                </span>
+                {availableUpdateInfo?.hasUpdate && (
+                  <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowCloseBackupModal(true)}
+                className="px-2.5 py-1 rounded-md bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-slate-700 hover:text-rose-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                title={
+                  sw
+                    ? 'Funga app kwa usalama (hukukumbusha kufanya backup kwanza)'
+                    : 'Safely exit app (shows Backup Reminder first)'
+                }
+              >
+                <Power className="h-3.5 w-3.5" />
+                <span>{sw ? 'Funga App' : 'Exit App'}</span>
+              </button>
             </div>
           </header>
 
           <PWAInstallBanner language={language} />
+
+          {availableUpdateInfo?.hasUpdate && !updateBannerDismissed && (
+            <div className="bg-gradient-to-r from-blue-600 to-emerald-600 text-white px-4 py-3 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in shadow-sm">
+              <div className="flex items-start sm:items-center gap-2.5">
+                <Sparkles className="h-4 w-4 text-amber-200 shrink-0 mt-0.5 sm:mt-0" />
+                <div>
+                  <strong className="font-bold">
+                    {sw ? 'Update Mpya ya Mfumo Inapatikana! ' : 'New System Update Available! '}
+                  </strong>
+                  <span className="text-white/95">
+                    {sw
+                      ? 'Toleo jipya lenye maboresho lipo mtandaoni. Pakua sasa ili ulingane na watumiaji wengine (data zako zote zitabaki salama).'
+                      : 'A newer version is live online. Update now to receive the latest improvements (all your business data remains safe).'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleApplyUpdateNow()}
+                  disabled={applyingUpdate}
+                  className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-900 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${applyingUpdate ? 'animate-spin' : ''}`} />
+                  <span>
+                    {applyingUpdate
+                      ? sw
+                        ? 'Inapakua Update...'
+                        : 'Updating...'
+                      : sw
+                      ? 'Pakua Update Sasa'
+                      : 'Update Now'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUpdateBannerDismissed(true)}
+                  className="px-2 py-1 text-white/80 hover:text-white font-bold cursor-pointer"
+                  aria-label="Dismiss update banner"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
 
           {isPrivateModeRisk && !privateWarningDismissed && (
             <div className="bg-rose-50 border border-rose-300 text-rose-950 px-4 py-3 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in shadow-2xs">
@@ -4261,6 +4509,183 @@ export default function App() {
                   }}
                 />
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pre-Close Backup Reminder Modal (SMS / Alert before exiting app) */}
+      {showCloseBackupModal && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[10005] flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center">
+                  <ShieldCheck className="h-5 w-5 text-amber-400" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm">
+                    {sw ? 'Kumbusho la Backup Kabla ya Kufunga App' : 'Backup Reminder Before Closing'}
+                  </h3>
+                  <p className="text-[11px] text-slate-300">
+                    {sw
+                      ? 'Ujumbe wa usalama wa taarifa za biashara yako'
+                      : 'Protect your sales, stock, and customer records'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCloseBackupModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                aria-label="Close reminder"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 leading-relaxed">
+                <strong className="block font-bold mb-0.5">
+                  {sw ? 'Je, umefanya backup leo?' : 'Have you backed up your latest data today?'}
+                </strong>
+                <span>
+                  {sw
+                    ? 'Kabla hujafunga mfumo au kivinjari, hakikisha mauzo ya leo na bidhaa mpya zimehifadhiwa mtandaoni au kwenye faili la kifaa (.JSON).'
+                    : 'Before closing the app or browser, verify today’s sales and inventory updates are backed up online or saved as a device file (.JSON).'}
+                </span>
+              </div>
+
+              {/* Cloud Backup Status Row */}
+              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {cloudUser && cloudEmailVerified ? (
+                      <Cloud className="h-4 w-4 text-blue-600 shrink-0" />
+                    ) : (
+                      <CloudOff className="h-4 w-4 text-rose-500 shrink-0" />
+                    )}
+                    <div>
+                      <div className="font-bold text-slate-900">
+                        {sw ? 'Backup ya Mtandaoni (Cloud)' : 'Online Cloud Backup'}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {cloudUser && cloudEmailVerified
+                          ? cloudSyncMeta.hasPending
+                            ? sw
+                              ? 'Kuna mabadiliko mapya hayajatumwa mtandaoni'
+                              : 'Pending local changes not synced yet'
+                            : sw
+                            ? `Imesawazishwa (${cloudUser.email})`
+                            : `Synced (${cloudUser.email})`
+                          : sw
+                          ? 'Bado hujaunganisha akaunti ya Cloud Backup'
+                          : 'Cloud Backup email not connected yet'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {cloudUser && cloudEmailVerified ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleManualSync()}
+                    disabled={!isOnline || isSyncing}
+                    className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                    <span>
+                      {isSyncing
+                        ? sw
+                          ? 'Inatuma Mtandaoni...'
+                          : 'Syncing to Cloud...'
+                        : sw
+                        ? 'Tuma Cloud Backup Sasa'
+                        : 'Backup to Cloud Now'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCloseBackupModal(false);
+                      handleOpenCloudAuth();
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Cloud className="h-3.5 w-3.5" />
+                    <span>{sw ? 'Unganisha Cloud Backup Sasa' : 'Connect Cloud Backup Now'}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Offline File Backup Row */}
+              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <HardDrive className="h-4 w-4 text-emerald-600 shrink-0" />
+                  <div>
+                    <div className="font-bold text-slate-900">
+                      {sw ? 'Nakala ya Faili Kwenye Simu / PC' : 'Device Safety File Backup'}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {lastJsonBackupAt
+                        ? sw
+                          ? `Faili la mwisho: ${new Date(lastJsonBackupAt).toLocaleString()}`
+                          : `Last file backup: ${new Date(lastJsonBackupAt).toLocaleString()}`
+                        : sw
+                        ? 'Hujapakua faili la akiba (.JSON) bado'
+                        : 'No .JSON file downloaded yet'}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleQuickDownloadSafetyJson}
+                  className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>{sw ? 'Pakua Backup (.JSON) Sasa' : 'Download Backup (.JSON) Now'}</span>
+                </button>
+              </div>
+
+              <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={closeBackupReminderEnabled}
+                  onChange={e => {
+                    const checked = e.target.checked;
+                    setCloseBackupReminderEnabled(checked);
+                    try {
+                      localStorage.setItem('DukaOS_CloseBackupReminder', checked ? '1' : '0');
+                    } catch {
+                      // ignore storage errors
+                    }
+                  }}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>
+                  {sw
+                    ? 'Nikumbushe kufanya backup kila ninapotaka kufunga app'
+                    : 'Remind me to backup whenever closing the app'}
+                </span>
+              </label>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowCloseBackupModal(false)}
+                  className="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer"
+                >
+                  {sw ? 'Endelea na Kazi' : 'Stay in App'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmSafeClose()}
+                  className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                >
+                  {sw ? 'Hifadhi & Funga Salama' : 'Save & Close Safely'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

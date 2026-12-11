@@ -93,6 +93,7 @@ export interface Product {
   costPrice: number;
   sellingPrice: number;
   wholesalePrice: number;
+  minWholesaleQty?: number;
   taxRate: number; // e.g. 18 for VAT
   quantity: number; // global or original stock
   reorderLevel: number;
@@ -160,6 +161,8 @@ export interface Invoice {
   id: string; // Unique Invoice ID
   invoiceNumber: string; // Styled format, e.g. INV-2026-0001
   invoiceDate: string;
+  invoiceTime?: string;
+  createdAt?: string;
   dueDate: string;
   poNumber: string;
   refNumber: string;

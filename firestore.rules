@@ -333,6 +333,39 @@ service cloud.firestore {
       data.grantedAt is timestamp;
     }
 
+    function isValidPublicStore(data, expectedStoreId) {
+      return data.keys().hasAll([
+        'storeId', 'ownerUid', 'shopName', 'shopCategory', 'shopDescription',
+        'shopAddress', 'shopRegion', 'contactPhone', 'whatsappNumber',
+        'tinNumber', 'branchName', 'published', 'items',
+        'updatedAtClient', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'storeId', 'ownerUid', 'shopName', 'shopCategory', 'shopDescription',
+        'shopAddress', 'shopRegion', 'contactPhone', 'whatsappNumber',
+        'tinNumber', 'branchName', 'published', 'items',
+        'updatedAtClient', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.storeId) &&
+      data.storeId == expectedStoreId &&
+      isValidId(data.ownerUid) &&
+      data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120 &&
+      data.shopCategory is string && data.shopCategory.size() <= 80 &&
+      data.shopDescription is string && data.shopDescription.size() <= 300 &&
+      data.shopAddress is string && data.shopAddress.size() <= 200 &&
+      data.shopRegion is string && data.shopRegion.size() <= 80 &&
+      data.contactPhone is string && data.contactPhone.size() <= 40 &&
+      data.whatsappNumber is string && data.whatsappNumber.size() <= 40 &&
+      data.tinNumber is string && data.tinNumber.size() <= 40 &&
+      data.branchName is string && data.branchName.size() <= 120 &&
+      data.published is bool &&
+      data.items is list && data.items.size() <= 500 &&
+      (data.items.size() == 0 || data.items[0] is map) &&
+      data.updatedAtClient is string && data.updatedAtClient.size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     // =========================================================================
     // COLLECTION MATCH BLOCKS
     // =========================================================================
@@ -669,6 +702,41 @@ service cloud.firestore {
 
         allow delete: if isValidId(shopId) && isValidId(moduleId) && (isShopOwner(shopId) || isAdmin());
       }
+    }
+
+    // Public Customer QR Storefront Catalog (direct get by storeId; no anonymous listing)
+    match /publicStores/{storeId} {
+      allow get: if isValidId(storeId) && (
+        (resource != null && existing().published == true)
+        || isOwner(storeId)
+        || isAdmin()
+      );
+      allow list: if isAdmin();
+
+      allow create: if isValidId(storeId)
+        && isOwner(storeId)
+        && isValidPublicStore(incoming(), storeId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(storeId)
+        && isValidPublicStore(incoming(), storeId)
+        && incoming().storeId == existing().storeId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(storeId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'shopName', 'shopCategory', 'shopDescription', 'shopAddress',
+              'shopRegion', 'contactPhone', 'whatsappNumber', 'tinNumber',
+              'branchName', 'published', 'items', 'updatedAtClient', 'updatedAt'
+            ]))
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(storeId) && (isOwner(storeId) || isAdmin());
     }
   }
 }

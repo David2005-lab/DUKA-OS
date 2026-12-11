@@ -1,14 +1,33 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const buildId = process.env.RENDER_GIT_COMMIT
+    ? `${process.env.RENDER_GIT_COMMIT.slice(0, 8)}-${new Date().toISOString()}`
+    : new Date().toISOString();
+
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(buildId)
+    },
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'emit-version-manifest',
+        writeBundle(options) {
+          const outDir = options.dir || path.resolve(__dirname, 'dist');
+          fs.mkdirSync(outDir, { recursive: true });
+          fs.writeFileSync(
+            path.join(outDir, 'version.json'),
+            JSON.stringify({ version: buildId, builtAt: new Date().toISOString() }, null, 2)
+          );
+        }
+      },
       VitePWA({
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.json',
@@ -72,10 +91,18 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/version.json', '**/api/**'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//, /^\/version\.json$/],
+          skipWaiting: true,
+          clientsClaim: true,
           cleanupOutdatedCaches: true,
           runtimeCaching: [
+            {
+              urlPattern: /\/(?:api\/version|version\.json)(?:\?.*)?$/i,
+              handler: 'NetworkOnly'
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

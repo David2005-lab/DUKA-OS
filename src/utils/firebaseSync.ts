@@ -40,6 +40,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { db } from '../db';
+import { Product } from '../types';
 import { vaultPut, captureOfflineRecoverySnapshot } from './indexedDbVault';
 import {
   getActiveLicense,
@@ -2602,4 +2603,215 @@ export function subscribeToShopLiveSync(
     unsubMembers();
   };
 }
+
+// =========================================================================
+// PUBLIC QR CUSTOMER STOREFRONT CATALOG (/publicStores/{storeId})
+// =========================================================================
+
+export interface PublicStoreItem {
+  id: string;
+  name: string;
+  sku: string;
+  category: string;
+  unit: string;
+  sellingPrice: number;
+  wholesalePrice: number;
+  minWholesaleQty: number;
+  stockQty: number;
+  description: string;
+  imageUrl?: string;
+}
+
+export interface PublicStoreCatalog {
+  storeId: string;
+  ownerUid: string;
+  shopName: string;
+  shopCategory: string;
+  shopDescription: string;
+  shopAddress: string;
+  shopRegion: string;
+  contactPhone: string;
+  whatsappNumber: string;
+  tinNumber: string;
+  branchName: string;
+  published: boolean;
+  items: PublicStoreItem[];
+  updatedAtClient: string;
+}
+
+const PUBLIC_STORE_ID_KEY = 'SmartERP_PublicStoreId';
+
+export function getSavedPublicStoreId(): string {
+  return firebaseAuth.currentUser?.uid || localStorage.getItem(PUBLIC_STORE_ID_KEY) || '';
+}
+
+function getRawProductPrimaryImage(prod: Product): string {
+  if (Array.isArray(prod.images)) {
+    const valid = prod.images.find(img => typeof img === 'string' && img.trim().length > 0);
+    if (valid) return valid.trim();
+  }
+  const extra = prod as Product & { imageUrl?: string; photoUrl?: string; image?: string };
+  for (const candidate of [extra.imageUrl, extra.photoUrl, extra.image]) {
+    if (typeof candidate === 'string' && candidate.trim().length > 0) {
+      return candidate.trim();
+    }
+  }
+  return '';
+}
+
+export async function publishPublicStoreCatalog(
+  currentBranch: string,
+  published = true
+): Promise<PublicStoreCatalog> {
+  const user = firebaseAuth.currentUser;
+  if (!user || !user.uid) {
+    throw new Error('SIGN_IN_REQUIRED');
+  }
+  if (!user.emailVerified) {
+    throw new Error('EMAIL_VERIFICATION_REQUIRED');
+  }
+
+  const storeId = user.uid;
+  const path = `publicStores/${storeId}`;
+  const docRef = doc(firestoreDb, 'publicStores', storeId);
+  const profile = db.getProfile();
+  const branches = db.getBranches();
+  const branchObj = branches.find(b => b.id === currentBranch) || branches[0];
+
+  const allProducts = db
+    .getProducts()
+    .filter(p => (p.branchStock[currentBranch] ?? p.quantity ?? 0) > 0)
+    .slice(0, 500);
+
+  const dataImageCount = allProducts.filter(p => {
+    const raw = getRawProductPrimaryImage(p);
+    return raw.startsWith('data:image/') && !raw.startsWith('data:image/svg');
+  }).length;
+
+  // Keep total published catalog payload comfortably below Firestore's 1 MiB document limit
+  const perImageBudget = Math.max(
+    4500,
+    Math.min(26000, Math.floor(620000 / Math.max(1, dataImageCount)))
+  );
+  const targetMaxDim = perImageBudget >= 14000 ? 280 : 180;
+
+  let items: PublicStoreItem[] = await Promise.all(
+    allProducts.map(async p => {
+      const rawImg = getRawProductPrimaryImage(p);
+      let finalImg = '';
+      if (rawImg) {
+        if (rawImg.startsWith('data:image/') && !rawImg.startsWith('data:image/svg')) {
+          finalImg =
+            rawImg.length > perImageBudget
+              ? await compressImageDataUrl(rawImg, targetMaxDim, perImageBudget)
+              : rawImg;
+        } else if (rawImg.length <= 2000) {
+          finalImg = rawImg;
+        }
+      }
+
+      return {
+        id: String(p.id || '').slice(0, 64),
+        name: String(p.name || 'Product').trim().slice(0, 120),
+        sku: String(p.sku || '').trim().slice(0, 48),
+        category: String(p.category || 'General').trim().slice(0, 60),
+        unit: String(p.unit || 'pcs').trim().slice(0, 24),
+        sellingPrice: Math.max(0, Math.round(Number(p.sellingPrice) || 0)),
+        wholesalePrice: Math.max(0, Math.round(Number(p.wholesalePrice || p.sellingPrice) || 0)),
+        minWholesaleQty: Math.max(1, Math.round(Number(p.minWholesaleQty) || 5)),
+        stockQty: Math.max(0, Math.round(Number(p.branchStock[currentBranch] ?? p.quantity ?? 0))),
+        description: String(p.description || '').trim().slice(0, 160),
+        ...(finalImg ? { imageUrl: finalImg } : {})
+      };
+    })
+  );
+
+  // Final safety byte-size check before writing to Firestore
+  const approxJsonBytes = (arr: PublicStoreItem[]) => {
+    try {
+      return JSON.stringify(arr).length;
+    } catch {
+      return 0;
+    }
+  };
+  if (approxJsonBytes(items) > 820000) {
+    items = await Promise.all(
+      items.map(async it => {
+        if (!it.imageUrl || !it.imageUrl.startsWith('data:image/')) return it;
+        const extraCompact = await compressImageDataUrl(it.imageUrl, 140, 3500);
+        return { ...it, imageUrl: extraCompact };
+      })
+    );
+  }
+
+  const mutableFields = {
+    shopName: (profile.name || 'Duka OS Shop').trim().slice(0, 120) || 'Duka OS Shop',
+    shopCategory: (profile.category || 'Retail').trim().slice(0, 80),
+    shopDescription: (profile.description || '').trim().slice(0, 300),
+    shopAddress: (profile.address || '').trim().slice(0, 200),
+    shopRegion: (profile.region || '').trim().slice(0, 80),
+    contactPhone: (profile.phone || '').trim().slice(0, 40),
+    whatsappNumber: (profile.whatsapp || profile.phone || '').trim().slice(0, 40),
+    tinNumber: (profile.tinNumber || '').trim().slice(0, 40),
+    branchName: (branchObj?.name || 'Main Branch').trim().slice(0, 120),
+    published: Boolean(published),
+    items,
+    updatedAtClient: new Date().toISOString().slice(0, 40)
+  };
+
+  let existingSnap;
+  try {
+    existingSnap = await getDoc(docRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+
+  if (existingSnap && existingSnap.exists()) {
+    try {
+      await updateDoc(docRef, {
+        ...mutableFields,
+        updatedAt: serverTimestamp()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  } else {
+    try {
+      await setDoc(docRef, {
+        storeId,
+        ownerUid: storeId,
+        ...mutableFields,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+
+  localStorage.setItem(PUBLIC_STORE_ID_KEY, storeId);
+  return {
+    storeId,
+    ownerUid: storeId,
+    ...mutableFields
+  };
+}
+
+export async function fetchPublicStoreCatalog(storeId: string): Promise<PublicStoreCatalog | null> {
+  const cleanId = (storeId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanId)) {
+    return null;
+  }
+  const path = `publicStores/${cleanId}`;
+  try {
+    const snap = await getDoc(doc(firestoreDb, 'publicStores', cleanId));
+    if (!snap.exists()) return null;
+    const data = snap.data() as PublicStoreCatalog;
+    if (!data.published) return null;
+    return data;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
 

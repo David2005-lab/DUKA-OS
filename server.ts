@@ -69,9 +69,36 @@ async function startServer() {
     console.warn('GEMINI_API_KEY is not set in environment or secrets.');
   }
 
+  const serverStartedAt = new Date().toISOString();
+
   // API Endpoint: Health Check
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', time: new Date().toISOString() });
+  });
+
+  // API Endpoint: Live App Build Version (uncached so online clients see new deploys immediately)
+  app.get('/api/version', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+
+    const distVersionPath = path.join(process.cwd(), 'dist', 'version.json');
+    try {
+      if (fs.existsSync(distVersionPath)) {
+        const parsed = JSON.parse(fs.readFileSync(distVersionPath, 'utf8'));
+        return res.json({
+          version: String(parsed.version || serverStartedAt),
+          builtAt: String(parsed.builtAt || serverStartedAt)
+        });
+      }
+    } catch {
+      // fallback to boot version
+    }
+
+    return res.json({
+      version: process.env.RENDER_GIT_COMMIT || serverStartedAt,
+      builtAt: serverStartedAt
+    });
   });
 
   // API Endpoint: Email Gateway Configuration Check
@@ -321,8 +348,29 @@ ${JSON.stringify((invoices || []).map((iv: any) => ({
     app.use(vite.middlewares);
     console.log('Dev: Mounted Vite middleware.');
   } else {
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (
+            base === 'index.html' ||
+            base === 'sw.js' ||
+            base === 'registerSW.js' ||
+            base === 'manifest.json' ||
+            base === 'version.json' ||
+            base.startsWith('workbox-')
+          ) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+          }
+        }
+      })
+    );
     app.get('*', (req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
       res.sendFile(path.join(distPath, 'index.html'));
     });
     console.log('Production: Serving built client files from dist/.');
