@@ -155,6 +155,10 @@ export default function Sidebar({
     shift: string;
     pin: string;
   } | null>(null);
+  const [editingCashierIdx, setEditingCashierIdx] = useState<number | null>(null);
+  const [editCashierPinInput, setEditCashierPinInput] = useState('');
+  const [editCashierFeedback, setEditCashierFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [pendingCashierPinResetIdx, setPendingCashierPinResetIdx] = useState<number | null>(null);
 
   const handleConfirmShift = (name: string, shift: string) => {
     const cleanShift = normalizeShiftName(shift);
@@ -178,6 +182,58 @@ export default function Sidebar({
       return;
     }
     handleConfirmShift(cashierOption.name, cashierOption.shift);
+  };
+
+  const handleRequestEditCashierPin = (index: number) => {
+    setEditCashierFeedback(null);
+    if (!isPrivilegedRole(currentUser.role)) {
+      setPendingCashierPinResetIdx(index);
+      setPendingCashierSwitch(null);
+      setPendingRole(null);
+      setPinModalOpen(true);
+      return;
+    }
+    setEditingCashierIdx(index);
+    setEditCashierPinInput('');
+  };
+
+  const handleSaveCashierPin = (index: number, newPin?: string) => {
+    const target = cashierRoster[index];
+    if (!target) return;
+
+    if (newPin !== undefined && !/^\d{4}$/.test(newPin)) {
+      setEditCashierFeedback({
+        type: 'err',
+        text: sw ? 'PIN lazima iwe tarakimu 4 za namba pekee.' : 'PIN must be exactly 4 numeric digits.'
+      });
+      return;
+    }
+
+    const updated = cashierRoster.map((item, idx) =>
+      idx === index ? { ...item, pin: newPin } : item
+    );
+    setCashierRoster(updated);
+    localStorage.setItem('SmartERP_CashierRoster', JSON.stringify(updated));
+    db.logAudit(
+      'UPDATE',
+      'CashierPIN',
+      newPin
+        ? `Reset 4-digit PIN for cashier ${target.name}`
+        : `Removed 4-digit PIN lock for cashier ${target.name}`,
+      currentUser.email
+    );
+    setEditingCashierIdx(null);
+    setEditCashierPinInput('');
+    setEditCashierFeedback({
+      type: 'ok',
+      text: newPin
+        ? sw
+          ? `PIN mpya ya ${target.name} imehifadhiwa.`
+          : `New 4-digit PIN saved for ${target.name}.`
+        : sw
+        ? `Kufuli ya PIN imeondolewa kwa ${target.name}.`
+        : `PIN lock removed for ${target.name}.`
+    });
   };
 
   useEffect(() => {
@@ -1625,6 +1681,18 @@ export default function Sidebar({
                   {sw ? 'Wahudumu Waliosajiliwa' : 'Registered Cashiers'}
                 </label>
 
+                {editCashierFeedback && (
+                  <div
+                    className={`p-2 rounded-lg text-[11px] font-semibold border ${
+                      editCashierFeedback.type === 'ok'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-rose-50 border-rose-200 text-rose-700'
+                    }`}
+                  >
+                    {editCashierFeedback.text}
+                  </div>
+                )}
+
                 {cashierRoster.length === 0 ? (
                   <div className="text-center py-4 bg-slate-50 text-slate-500 rounded-lg border border-dashed border-slate-200">
                     <p className="text-xs font-medium">
@@ -1634,47 +1702,110 @@ export default function Sidebar({
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-1.5 max-h-40 overflow-y-auto pr-1">
+                  <div className="grid grid-cols-1 gap-1.5 max-h-52 overflow-y-auto pr-1">
                     {cashierRoster.map((cashierOption, index) => (
-                      <div
-                        key={cashierOption.name + '-' + index}
-                        className={`flex items-center justify-between p-2 rounded-lg border text-xs font-semibold transition-colors ${
-                          activeOperator === cashierOption.name
-                            ? 'bg-blue-50 border-blue-300 text-blue-800'
-                            : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleSelectCashierOption(cashierOption)}
-                          className="flex-1 text-left flex items-center gap-2 py-0.5 cursor-pointer"
+                      <div key={cashierOption.name + '-' + index} className="space-y-1.5">
+                        <div
+                          className={`flex items-center justify-between p-2 rounded-lg border text-xs font-semibold transition-colors ${
+                            activeOperator === cashierOption.name
+                              ? 'bg-blue-50 border-blue-300 text-blue-800'
+                              : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                          }`}
                         >
-                          <span className="font-bold">{cashierOption.name}</span>
-                          <span className="text-[10px] text-slate-500 font-medium">
-                            ({translateShiftDisplay(cashierOption.shift, sw)})
-                          </span>
-                          {cashierOption.pin && (
-                            <Lock className="h-3 w-3 text-amber-600 shrink-0" title="PIN Protected" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            const updated = cashierRoster.filter((_, idx) => idx !== index);
-                            setCashierRoster(updated);
-                            localStorage.setItem('SmartERP_CashierRoster', JSON.stringify(updated));
-                            if (activeOperator === cashierOption.name) {
-                              localStorage.removeItem('SmartERP_ActiveOperator');
-                              setActiveOperator('');
-                              window.dispatchEvent(new Event('storage'));
-                            }
-                          }}
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-slate-200/60 cursor-pointer"
-                          title={sw ? 'Ondoa Cashier' : 'Remove Cashier'}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectCashierOption(cashierOption)}
+                            className="flex-1 text-left flex items-center gap-2 py-0.5 cursor-pointer min-w-0"
+                          >
+                            <span className="font-bold truncate">{cashierOption.name}</span>
+                            <span className="text-[10px] text-slate-500 font-medium shrink-0">
+                              ({translateShiftDisplay(cashierOption.shift, sw)})
+                            </span>
+                            {cashierOption.pin && (
+                              <Lock className="h-3 w-3 text-amber-600 shrink-0" title="PIN Protected" />
+                            )}
+                          </button>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                handleRequestEditCashierPin(index);
+                              }}
+                              className="p-1 text-slate-500 hover:text-blue-700 rounded hover:bg-slate-200/70 cursor-pointer"
+                              title={sw ? 'Badili / Rejesha PIN ya Cashier' : 'Change / Reset Cashier PIN'}
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                const updated = cashierRoster.filter((_, idx) => idx !== index);
+                                setCashierRoster(updated);
+                                localStorage.setItem('SmartERP_CashierRoster', JSON.stringify(updated));
+                                if (editingCashierIdx === index) setEditingCashierIdx(null);
+                                if (activeOperator === cashierOption.name) {
+                                  localStorage.removeItem('SmartERP_ActiveOperator');
+                                  setActiveOperator('');
+                                  window.dispatchEvent(new Event('storage'));
+                                }
+                              }}
+                              className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-slate-200/60 cursor-pointer"
+                              title={sw ? 'Ondoa Cashier' : 'Remove Cashier'}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {editingCashierIdx === index && (
+                          <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
+                            <div className="flex items-center justify-between text-[11px] font-bold text-slate-800">
+                              <span>
+                                {sw
+                                  ? `Weka PIN Mpya: ${cashierOption.name}`
+                                  : `Set New PIN: ${cashierOption.name}`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCashierIdx(null);
+                                  setEditCashierPinInput('');
+                                }}
+                                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                              >
+                                {sw ? 'Ghairi' : 'Cancel'}
+                              </button>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="password"
+                                maxLength={4}
+                                value={editCashierPinInput}
+                                onChange={e => setEditCashierPinInput(e.target.value.replace(/\D/g, ''))}
+                                placeholder="PIN (4)"
+                                className="w-24 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-xs text-center text-slate-900"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSaveCashierPin(index, editCashierPinInput.trim())}
+                                className="flex-1 py-1.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-[11px] cursor-pointer"
+                              >
+                                {sw ? 'Hifadhi PIN' : 'Save PIN'}
+                              </button>
+                              {cashierOption.pin && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveCashierPin(index, undefined)}
+                                  className="py-1.5 px-2.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-300 text-rose-700 font-semibold text-[11px] cursor-pointer"
+                                >
+                                  {sw ? 'Ondoa PIN' : 'Clear PIN'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1754,9 +1885,14 @@ export default function Sidebar({
           setPinModalOpen(false);
           setPendingRole(null);
           setPendingCashierSwitch(null);
+          setPendingCashierPinResetIdx(null);
         }}
         onSuccess={() => {
-          if (pendingCashierSwitch) {
+          if (pendingCashierPinResetIdx !== null) {
+            setEditingCashierIdx(pendingCashierPinResetIdx);
+            setEditCashierPinInput('');
+            setEditCashierFeedback(null);
+          } else if (pendingCashierSwitch) {
             handleConfirmShift(pendingCashierSwitch.name, pendingCashierSwitch.shift);
           } else if (pendingRole) {
             applyRoleChange(pendingRole);
@@ -1764,11 +1900,16 @@ export default function Sidebar({
           setPinModalOpen(false);
           setPendingRole(null);
           setPendingCashierSwitch(null);
+          setPendingCashierPinResetIdx(null);
         }}
         language={language}
         expectedPin={pendingCashierSwitch?.pin}
         actionTitle={
-          pendingCashierSwitch
+          pendingCashierPinResetIdx !== null
+            ? sw
+              ? 'Idhinisha Kubadili PIN ya Cashier'
+              : 'Authorize Cashier PIN Reset'
+            : pendingCashierSwitch
             ? sw
               ? `Fungua Zamu ya ${pendingCashierSwitch.name}`
               : `Unlock Shift: ${pendingCashierSwitch.name}`

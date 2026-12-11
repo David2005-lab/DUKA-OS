@@ -38,7 +38,9 @@ import {
   Users,
   Cloud,
   LogIn,
-  Pencil
+  Pencil,
+  Download,
+  Smartphone
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -211,6 +213,133 @@ export default function SubscriptionModal({
 
   const expired = isLicenseExpired(activeLicense);
   const currentEffectiveStatus = getLicenseEffectiveStatus(activeLicense);
+
+  // Self-Service Payment & Renewal Request states
+  const [reqTier, setReqTier] = useState<LicenseTier>(requiredTier || activeLicense.tier || 'Professional');
+  const [reqMonths, setReqMonths] = useState<'1' | '3' | '6' | '12' | 'LIFETIME'>('1');
+  const [reqTxnCode, setReqTxnCode] = useState('');
+  const [reqPayerPhone, setReqPayerPhone] = useState(() => db.getProfile()?.whatsapp || db.getProfile()?.phone || '');
+  const [reqSubmittedMsg, setReqSubmittedMsg] = useState('');
+
+  const getPackageTotalTzs = (tier: LicenseTier, period: '1' | '3' | '6' | '12' | 'LIFETIME'): number => {
+    const monthly = tier === 'Starter' ? 45000 : tier === 'Professional' ? 95000 : 180000;
+    if (period === 'LIFETIME') return monthly * 18;
+    if (period === '12') return monthly * 10; // 2 months free on annual plan
+    return monthly * Number(period);
+  };
+
+  const handleEmergencyJsonExport = () => {
+    try {
+      const prof = db.getProfile();
+      const nowIso = new Date().toISOString();
+      const dateStamp = nowIso.split('T')[0];
+      const snapshot = {
+        format: 'DUKA_OS_ENTERPRISE_BACKUP_V2',
+        poweredBy: 'DEV TEK INNOVATION',
+        exportedAt: nowIso,
+        exportedBy: prof?.email || activeLicense.clientName || 'Emergency Export',
+        shopName: prof?.name || 'DUKA OS ENTERPRISE',
+        data: {
+          profile: prof,
+          branches: db.getBranches(),
+          employees: db.getEmployees(),
+          products: db.getProducts(),
+          customers: db.getCustomers(),
+          suppliers: db.getSuppliers(),
+          invoices: db.getInvoices(),
+          quotations: db.getQuotations ? db.getQuotations() : [],
+          transactions: db.getTransactions(),
+          purchases: db.getPurchases(),
+          transfers: db.getTransfers(),
+          notifications: db.getNotifications(),
+          audit: db.getAuditLog(),
+          qrLogs: db.getQRLogs ? db.getQRLogs() : [],
+          printLogs: db.getPrintLogs ? db.getPrintLogs() : [],
+          unlistedSales: db.getUnlistedSales ? db.getUnlistedSales() : []
+        }
+      };
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const cleanShop = (prof?.name || 'DUKA_OS').replace(/[^a-zA-Z0-9_-]/g, '_');
+      a.href = url;
+      a.download = `${cleanShop}_SAFETY_BACKUP_${dateStamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setActivationSuccess(
+        isSw
+          ? `Hifadhi ya data zako (.JSON) imepakuliwa salama (${snapshot.data.products.length} bidhaa, ${snapshot.data.invoices.length} ankara).`
+          : `Safety backup (.JSON) downloaded (${snapshot.data.products.length} SKUs, ${snapshot.data.invoices.length} invoices).`
+      );
+    } catch {
+      setActivationError(isSw ? 'Imeshindikana kupakua nakala ya data.' : 'Could not export backup file.');
+    }
+  };
+
+  const handleSubmitSelfServicePayment = (channel: 'whatsapp' | 'email') => {
+    const prof = db.getProfile();
+    const shopName = prof?.name || activeLicense.clientName || 'Duka OS Shop';
+    const amountTzs = getPackageTotalTzs(reqTier, reqMonths);
+    const periodLabel =
+      reqMonths === 'LIFETIME'
+        ? isSw
+          ? 'Maisha (Lifetime)'
+          : 'Lifetime Access'
+        : reqMonths === '12'
+        ? isSw
+          ? 'Mwaka 1 (Miezi 12)'
+          : '1 Year (12 Months)'
+        : isSw
+        ? `Miezi ${reqMonths}`
+        : `${reqMonths} Month(s)`;
+    const txnClean = reqTxnCode.trim().toUpperCase();
+    const phoneClean = reqPayerPhone.trim();
+
+    const msg =
+      `*OMBI LA LESENI & UTHIBITISHO WA MALIPO — DUKA OS*\n` +
+      `----------------------------------------\n` +
+      `• *Biashara / Duka:* ${shopName}\n` +
+      `• *Kifurushi Kilichochaguliwa:* ${TIER_CONFIGS[reqTier].name}\n` +
+      `• *Muda:* ${periodLabel}\n` +
+      `• *Kiasi (TZS):* TZS ${amountTzs.toLocaleString()}\n` +
+      `• *Namba Iliyolipia:* ${phoneClean || 'Haijawekwa'}\n` +
+      `• *Kumbukumbu ya Muamala (M-Pesa/Lipa):* ${txnClean || 'Ninaomba Maelezo ya Malipo'}\n` +
+      `----------------------------------------\n` +
+      `Naomba nipewe kifunguo changu (DUKAOS-XXXX-XXXX-XXXX).`;
+
+    db.logAudit(
+      'CREATE',
+      'RenewalPaymentRequest',
+      `Requested ${reqTier} (${periodLabel}, TZS ${amountTzs.toLocaleString()}) via ${channel}${txnClean ? ` [Ref: ${txnClean}]` : ''}`,
+      shopName
+    );
+
+    if (channel === 'whatsapp') {
+      const url = `https://api.whatsapp.com/send?phone=255620617098&text=${encodeURIComponent(msg)}`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } else {
+      const subject = `DUKA OS Payment & Key Request — ${shopName} (${reqTier})`;
+      const a = document.createElement('a');
+      a.href = `mailto:davidmdikula@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(msg.replace(/\*/g, ''))}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    setReqSubmittedMsg(
+      isSw
+        ? `Ombi la kifurushi cha ${TIER_CONFIGS[reqTier].name} (${periodLabel}) limeandaliwa na kutumwa! Ukipokea kifunguo chako, kiweke hapa chini.`
+        : `Renewal request for ${TIER_CONFIGS[reqTier].name} (${periodLabel}) prepared! Enter your activation key below once received.`
+    );
+  };
 
   const refreshCloudDirectory = async () => {
     const user = firebaseAuth.currentUser;
@@ -1050,10 +1179,18 @@ export default function SubscriptionModal({
                       ? `Kifurushi chako kiliisha tarehe ${activeLicense.expiresAt}.`
                       : `Your package expired on ${activeLicense.expiresAt}.`)}{' '}
                 {isSw
-                  ? 'Data zako zote za biashara, stoki na mahesabu zipo salama kwenye kifaa hiki. Weka kifunguo halali kuendelea.'
-                  : 'All your business records, inventory, and accounting data are safely stored on this device. Enter a valid customer activation code to resume operations.'}
+                  ? 'Data zako zote za biashara, stoki na mahesabu zipo salama kwenye kifaa hiki. Weka kifunguo halali kuendelea au pakua hifadhi yako muda wowote.'
+                  : 'All your business records, inventory, and accounting data are safely stored on this device. Enter a valid activation code or download a backup anytime.'}
               </span>
             </div>
+            <button
+              type="button"
+              onClick={handleEmergencyJsonExport}
+              className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-100 border border-rose-300 text-rose-900 font-bold text-[11px] flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5 text-rose-700" />
+              <span>{isSw ? 'Pakua Backup (.JSON)' : 'Download Backup (.JSON)'}</span>
+            </button>
           </div>
         )}
 
@@ -1183,7 +1320,10 @@ export default function SubscriptionModal({
                       <div className="pt-4 mt-4 border-t border-slate-100 flex flex-col gap-2">
                         <button
                           type="button"
-                          onClick={() => setActiveView('activate')}
+                          onClick={() => {
+                            setReqTier(cfg.id);
+                            setActiveView('activate');
+                          }}
                           className={`w-full py-2 px-3 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
                             isPaidCurrent
                               ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -1301,46 +1441,129 @@ export default function SubscriptionModal({
                 </form>
               </div>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
-                <div className="font-bold text-slate-800 text-xs">
-                  {isSw ? 'Unahitaji Kifunguo au Kupandisha Kifurushi?' : 'Need a Customer Activation Key or Package Upgrade?'}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 shrink-0">
+                      <Smartphone className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-xs">
+                        {isSw
+                          ? 'Lipia & Omba Kifunguo Moja kwa Moja (M-Pesa / Lipa Namba)'
+                          : 'Self-Service Payment & Renewal Request (Mobile Money / WhatsApp)'}
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        {isSw
+                          ? 'Chagua kifurushi na muda, lipia kwenda +255 620 617 098 (DEV TEK INNOVATION), kisha tuma kumbukumbu ya muamala.'
+                          : 'Select your plan and duration, pay to +255 620 617 098 (DEV TEK INNOVATION), and send your transaction code for instant activation.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="text-[10px] font-semibold text-slate-500 block">
+                      {isSw ? 'Jumla ya Malipo:' : 'Estimated Total:'}
+                    </span>
+                    <strong className="font-mono text-sm font-black text-emerald-700 tabular-nums">
+                      TZS {getPackageTotalTzs(reqTier, reqMonths).toLocaleString()}
+                    </strong>
+                  </div>
                 </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  {isSw
-                    ? <>Wasiliana na <strong>DEV TEK INNOVATION</strong> ukiwa na jina la biashara yako na kifurushi unachohitaji (<em>Starter</em>, <em>Professional</em>, au <em>Enterprise</em>) kupokea kifunguo chako. Kinafanya kazi mtandaoni na offline.</>
-                    : <>Contact <strong>DEV TEK INNOVATION</strong> with your business name and preferred subscription tier (<em>Starter</em>, <em>Professional</em>, or <em>Enterprise</em>) to receive your unique activation key. Your activation key works both online and offline.</>}
-                </p>
-                <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center gap-2.5 text-[11px]">
-                  <a
-                    href={buildDevTekRenewalWhatsAppUrl(
-                      activeLicense,
-                      db.getProfile()?.name,
-                      requiredTier || activeLicense.tier
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors shadow-2xs"
+
+                {reqSubmittedMsg && (
+                  <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span>{reqSubmittedMsg}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                      {isSw ? 'Kifurushi' : 'Package Tier'}
+                    </label>
+                    <select
+                      value={reqTier}
+                      onChange={e => setReqTier(e.target.value as LicenseTier)}
+                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-900"
+                    >
+                      <option value="Starter">Starter (TZS 45,000/mo)</option>
+                      <option value="Professional">Professional (TZS 95,000/mo)</option>
+                      <option value="Enterprise">Enterprise (TZS 180,000/mo)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                      {isSw ? 'Muda wa Leseni' : 'Duration'}
+                    </label>
+                    <select
+                      value={reqMonths}
+                      onChange={e => setReqMonths(e.target.value as '1' | '3' | '6' | '12' | 'LIFETIME')}
+                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-900"
+                    >
+                      <option value="1">{isSw ? 'Mwezi 1' : '1 Month'}</option>
+                      <option value="3">{isSw ? 'Miezi 3' : '3 Months'}</option>
+                      <option value="6">{isSw ? 'Miezi 6' : '6 Months'}</option>
+                      <option value="12">{isSw ? 'Mwaka 1 (Miezi 2 Bure)' : '1 Year (2 Months Free)'}</option>
+                      <option value="LIFETIME">{isSw ? 'Maisha (Lifetime)' : 'Lifetime Access'}</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                      {isSw ? 'Namba Iliyolipia (Simu)' : 'Payer Phone Number'}
+                    </label>
+                    <input
+                      type="text"
+                      value={reqPayerPhone}
+                      onChange={e => setReqPayerPhone(e.target.value)}
+                      placeholder="+255 7XX XXX XXX"
+                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-mono text-slate-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                      {isSw ? 'Kumbukumbu ya Muamala (Hiari)' : 'Transaction Ref (Optional)'}
+                    </label>
+                    <input
+                      type="text"
+                      value={reqTxnCode}
+                      onChange={e => setReqTxnCode(e.target.value.toUpperCase())}
+                      placeholder={isSw ? 'Mf. BHJ8392KL' : 'e.g. BHJ8392KL'}
+                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-mono uppercase text-slate-900"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-1 flex flex-wrap items-center gap-2.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => handleSubmitSelfServicePayment('whatsapp')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors shadow-2xs cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    <span>{isSw ? 'Omba kwa WhatsApp (+255620617098)' : '1-Click WhatsApp Request (+255620617098)'}</span>
-                  </a>
+                    <span>
+                      {isSw
+                        ? 'Tuma Uthibitisho WhatsApp (+255620617098)'
+                        : 'Send Payment Request via WhatsApp (+255620617098)'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSubmitSelfServicePayment('email')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-semibold transition-colors cursor-pointer"
+                  >
+                    <Mail className="h-3.5 w-3.5 text-blue-600" />
+                    <span>{isSw ? 'Tuma kwa Email' : 'Send via Email'}</span>
+                  </button>
                   <a
                     href="tel:+255620617098"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800 hover:border-blue-400 hover:text-blue-700 font-semibold transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-800 hover:border-blue-400 hover:text-blue-700 font-semibold transition-colors"
                   >
                     <Phone className="h-3.5 w-3.5 text-emerald-600" />
                     <span>+255620617098</span>
-                  </a>
-                  <a
-                    href={buildDevTekRenewalMailtoUrl(
-                      activeLicense,
-                      db.getProfile()?.name,
-                      requiredTier || activeLicense.tier
-                    )}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800 hover:border-blue-400 hover:text-blue-700 font-semibold transition-colors"
-                  >
-                    <Mail className="h-3.5 w-3.5 text-blue-600" />
-                    <span>davidmdikula@gmail.com</span>
                   </a>
                 </div>
               </div>

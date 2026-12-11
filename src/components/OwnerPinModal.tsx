@@ -7,9 +7,11 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Lock, KeyRound, X, CheckCircle2, AlertTriangle, Delete } from 'lucide-react';
+import { Lock, KeyRound, X, CheckCircle2, AlertTriangle, Delete, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { db } from '../db';
 import { LanguageCode } from '../types';
+import { getActiveLicense, maskActivationKey } from '../utils/licenseManager';
+import { firebaseAuth, getJoinedShopMeta } from '../utils/firebaseSync';
 
 const OWNER_PIN_STORAGE_KEY = 'SmartERP_OwnerSecurityPin_v1';
 
@@ -23,6 +25,22 @@ export function setStoredOwnerPin(newPin: string): void {
 
 export function isPrivilegedRole(role: string): boolean {
   return role === 'Super Admin' || role === 'Owner' || role === 'Manager' || role === 'Accountant';
+}
+
+const DEFAULT_SHOP_EMAILS = new Set(['info@devtek.co.tz', 'info@smarterp.co.tz']);
+const DEFAULT_SHOP_PHONES = new Set(['255754000111', '255784222333']);
+
+function cleanPhoneLast9(raw?: string): string {
+  const digits = (raw || '').replace(/\D/g, '');
+  if (digits.length < 9) return '';
+  return digits.slice(-9);
+}
+
+function maskEmailHint(email: string): string {
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return email;
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***@${domain}`;
 }
 
 interface OwnerPinModalProps {
@@ -51,13 +69,18 @@ export default function OwnerPinModal({
   const sw = language === 'SW';
   const [pinInput, setPinInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-  const [mode, setMode] = useState<'verify' | 'change'>('verify');
+  const [mode, setMode] = useState<'verify' | 'change' | 'recover'>('verify');
 
   // Change PIN states
   const [currentPinForChange, setCurrentPinForChange] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmNewPin, setConfirmNewPin] = useState('');
   const [changeSuccess, setChangeSuccess] = useState('');
+
+  // Recover Owner PIN states
+  const [recoveryProof, setRecoveryProof] = useState('');
+  const [recoverNewPin, setRecoverNewPin] = useState('');
+  const [recoverConfirmPin, setRecoverConfirmPin] = useState('');
 
   useEffect(() => {
     if (isOpen) {
@@ -68,6 +91,9 @@ export default function OwnerPinModal({
       setNewPin('');
       setConfirmNewPin('');
       setChangeSuccess('');
+      setRecoveryProof('');
+      setRecoverNewPin('');
+      setRecoverConfirmPin('');
     }
   }, [isOpen]);
 
@@ -92,6 +118,60 @@ export default function OwnerPinModal({
       : sw
       ? 'Ingiza namba ya siri ya tarakimu 4 ya Mmiliki au Meneja ili kuruhusu hatua hii.'
       : 'Enter the 4-digit Owner/Manager Security PIN to authorize this protected action.');
+
+  const getRecoveryFactors = () => {
+    const profile = db.getProfile();
+    const activeLicense = getActiveLicense();
+    const joinedShop = getJoinedShopMeta();
+    const cloudEmail =
+      !joinedShop || joinedShop.role === 'Owner'
+        ? (firebaseAuth.currentUser?.email || '').trim().toLowerCase()
+        : '';
+    const rawProfileEmail = (profile.email || '').trim().toLowerCase();
+    const customProfileEmail =
+      rawProfileEmail && !DEFAULT_SHOP_EMAILS.has(rawProfileEmail) ? rawProfileEmail : '';
+
+    const acceptedEmails = Array.from(
+      new Set([cloudEmail, customProfileEmail].filter(Boolean))
+    );
+
+    const rawPhones = [profile.phone, profile.whatsapp];
+    const acceptedPhonesLast9 = Array.from(
+      new Set(
+        rawPhones
+          .filter(Boolean)
+          .filter(p => {
+            const fullDigits = (p || '').replace(/\D/g, '');
+            return fullDigits && !DEFAULT_SHOP_PHONES.has(fullDigits);
+          })
+          .map(p => cleanPhoneLast9(p))
+          .filter(Boolean)
+      )
+    );
+
+    const licenseKey = (activeLicense.key || '').trim().toUpperCase();
+    const hasCustomProofs =
+      acceptedEmails.length > 0 || acceptedPhonesLast9.length > 0 || Boolean(licenseKey);
+
+    const hints: string[] = [];
+    if (cloudEmail) hints.push(`Cloud: ${maskEmailHint(cloudEmail)}`);
+    else if (customProfileEmail) hints.push(`Email: ${maskEmailHint(customProfileEmail)}`);
+    if (acceptedPhonesLast9.length > 0) {
+      const p = acceptedPhonesLast9[0];
+      hints.push(`${sw ? 'Simu' : 'Phone'}: ***${p.slice(-4)}`);
+    }
+    if (licenseKey && !activeLicense.isTrial) {
+      hints.push(`Key: ${maskActivationKey(licenseKey)}`);
+    }
+
+    return {
+      acceptedEmails,
+      acceptedPhonesLast9,
+      licenseKey,
+      hasCustomProofs,
+      hints
+    };
+  };
 
   const verifyEnteredPin = (candidate: string) => {
     const ownerPin = getStoredOwnerPin();
@@ -168,8 +248,78 @@ export default function OwnerPinModal({
     setConfirmNewPin('');
   };
 
+  const handleRecoverPinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setChangeSuccess('');
+
+    const candidate = recoveryProof.trim();
+    if (!candidate) {
+      setErrorMsg(
+        sw
+          ? 'Weka Email ya Cloud/Duka, Namba ya Simu ya Duka, au Kifunguo cha Leseni ili kuthibitisha.'
+          : 'Enter your Cloud/Shop Email, Shop Phone, or Activation Key to verify ownership.'
+      );
+      return;
+    }
+
+    const factors = getRecoveryFactors();
+    const lowerCand = candidate.toLowerCase();
+    const upperCand = candidate.toUpperCase();
+    const phoneCand = cleanPhoneLast9(candidate);
+
+    const matchedEmail = factors.acceptedEmails.includes(lowerCand);
+    const matchedPhone = Boolean(phoneCand) && factors.acceptedPhonesLast9.includes(phoneCand);
+    const matchedKey = Boolean(factors.licenseKey) && upperCand === factors.licenseKey;
+
+    if (!matchedEmail && !matchedPhone && !matchedKey) {
+      setErrorMsg(
+        sw
+          ? 'Uthibitisho haujalingana na Email ya Mmiliki, Simu ya Duka, au Kifunguo cha Leseni.'
+          : 'Verification failed. Input did not match your Owner Email, Shop Phone, or Activation Key.'
+      );
+      return;
+    }
+
+    if (!/^\d{4}$/.test(recoverNewPin.trim())) {
+      setErrorMsg(
+        sw
+          ? 'PIN mpya lazima iwe tarakimu 4 za namba pekee (mfano 2580).'
+          : 'New PIN must be exactly 4 numeric digits (e.g. 2580).'
+      );
+      return;
+    }
+    if (recoverNewPin.trim() !== recoverConfirmPin.trim()) {
+      setErrorMsg(sw ? 'PIN mpya hazifanani.' : 'New PIN and confirmation do not match.');
+      return;
+    }
+
+    setStoredOwnerPin(recoverNewPin.trim());
+    db.logAudit(
+      'UPDATE',
+      'SecurityPIN',
+      `Owner reset forgotten 4-digit PIN via ${matchedKey ? 'License Key' : matchedEmail ? 'Email' : 'Shop Phone'} verification`,
+      userEmail
+    );
+    setChangeSuccess(
+      sw
+        ? 'PIN mpya ya Mmiliki imehifadhiwa kikamilifu! Sasa unaweza kuitumia.'
+        : 'Owner 4-Digit PIN has been reset! Switching back to unlock.'
+    );
+    setRecoveryProof('');
+    setRecoverNewPin('');
+    setRecoverConfirmPin('');
+
+    setTimeout(() => {
+      onSuccess();
+      onClose();
+    }, 900);
+  };
+
+  const recoveryFactors = mode === 'recover' ? getRecoveryFactors() : null;
+
   return (
-    <div className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in select-none">
+    <div className="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in select-none">
       <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden text-slate-900">
         {/* Header */}
         <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
@@ -194,13 +344,14 @@ export default function OwnerPinModal({
         </div>
 
         {/* Mode Switcher */}
-        {allowChangePin && !expectedPin && (
+        {allowChangePin && !expectedPin && mode !== 'recover' && (
           <div className="grid grid-cols-2 bg-slate-100 p-1 m-4 mb-0 rounded-xl border border-slate-200 text-xs font-bold">
             <button
               type="button"
               onClick={() => {
                 setMode('verify');
                 setErrorMsg('');
+                setChangeSuccess('');
               }}
               className={`py-1.5 rounded-lg cursor-pointer transition-all ${
                 mode === 'verify' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
@@ -213,6 +364,7 @@ export default function OwnerPinModal({
               onClick={() => {
                 setMode('change');
                 setErrorMsg('');
+                setChangeSuccess('');
               }}
               className={`py-1.5 rounded-lg cursor-pointer transition-all ${
                 mode === 'change' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
@@ -292,19 +444,50 @@ export default function OwnerPinModal({
               </button>
             </div>
 
-            {!expectedPin && (
-              <div className="text-[10px] text-slate-400 font-mono pt-1">
-                {sw ? 'PIN ya mwanzo ya Mmiliki:' : 'Default Owner PIN:'} <strong>1234</strong>{' '}
-                {sw ? '(Inaweza kubadilishwa juu)' : '(Changeable in tab above)'}
+            {expectedPin ? (
+              <div className="pt-1 text-[11px] text-slate-500 leading-relaxed border-t border-slate-100">
+                {sw
+                  ? 'Cashier akisahau PIN: Mmiliki aweke PIN Kuu ya Mmiliki hapa kufungua zamu, au abadili PIN kwenye Usimamizi wa Cashier.'
+                  : 'Forgot Cashier PIN? Enter the Master Owner PIN here to unlock the shift, or reset it in Cashier Management.'}
+              </div>
+            ) : (
+              <div className="space-y-2 pt-1">
+                <div className="text-[10px] text-slate-400 font-mono">
+                  {sw ? 'PIN ya mwanzo ya Mmiliki:' : 'Default Owner PIN:'} <strong>1234</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg('');
+                    setChangeSuccess('');
+                    setMode('recover');
+                  }}
+                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 underline underline-offset-2 cursor-pointer"
+                >
+                  {sw ? 'Umesahau PIN ya Mmiliki? Rejesha Hapa' : 'Forgot Owner PIN? Reset Here'}
+                </button>
               </div>
             )}
           </div>
-        ) : (
+        ) : mode === 'change' ? (
           <form onSubmit={handleChangePinSubmit} className="p-5 space-y-3 text-xs">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">
-                {sw ? 'PIN ya Sasa (Tarakimu 4)' : 'Current 4-Digit PIN'}
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="font-bold text-slate-700">
+                  {sw ? 'PIN ya Sasa (Tarakimu 4)' : 'Current 4-Digit PIN'}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg('');
+                    setChangeSuccess('');
+                    setMode('recover');
+                  }}
+                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
+                >
+                  {sw ? 'Nimesahau PIN' : 'Forgot PIN?'}
+                </button>
+              </div>
               <input
                 type="password"
                 maxLength={4}
@@ -366,6 +549,106 @@ export default function OwnerPinModal({
             >
               <KeyRound className="h-3.5 w-3.5" />
               <span>{sw ? 'Hifadhi PIN Mpya ya Mmiliki' : 'Save New Owner PIN'}</span>
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleRecoverPinSubmit} className="p-5 space-y-3.5 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div className="flex items-center gap-2 font-bold text-slate-900">
+                <ShieldCheck className="h-4 w-4 text-blue-600" />
+                <span>{sw ? 'Rejesha PIN ya Mmiliki' : 'Recover Owner PIN'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('verify');
+                  setErrorMsg('');
+                  setChangeSuccess('');
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                <span>{sw ? 'Rudi' : 'Back'}</span>
+              </button>
+            </div>
+
+            <p className="text-[11px] text-slate-600 leading-relaxed">
+              {sw
+                ? 'Thibitisha umiliki kwa kuingiza Email ya Cloud Backup, Email/Simu ya duka, au Kifunguo cha Leseni (Activation Key).'
+                : 'Verify ownership by entering your Cloud Backup Email, registered Shop Email/Phone, or License Activation Key.'}
+            </p>
+
+            {recoveryFactors && recoveryFactors.hints.length > 0 && (
+              <div className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 font-mono">
+                {recoveryFactors.hints.join(' · ')}
+              </div>
+            )}
+
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">
+                {sw ? 'Email, Simu ya Duka, au Activation Key *' : 'Owner Email, Shop Phone, or Activation Key *'}
+              </label>
+              <input
+                type="text"
+                value={recoveryProof}
+                onChange={e => setRecoveryProof(e.target.value)}
+                placeholder={sw ? 'mf. mmiliki@gmail.com au DUKAOS-...' : 'e.g. owner@gmail.com or DUKAOS-...'}
+                className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {sw ? 'PIN Mpya (4)' : 'New 4-Digit PIN'}
+                </label>
+                <input
+                  type="password"
+                  maxLength={4}
+                  value={recoverNewPin}
+                  onChange={e => setRecoverNewPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="••••"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-mono text-sm tracking-widest text-center"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {sw ? 'Rudia PIN Mpya' : 'Confirm PIN'}
+                </label>
+                <input
+                  type="password"
+                  maxLength={4}
+                  value={recoverConfirmPin}
+                  onChange={e => setRecoverConfirmPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="••••"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-mono text-sm tracking-widest text-center"
+                  required
+                />
+              </div>
+            </div>
+
+            {errorMsg && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {changeSuccess && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <span>{changeSuccess}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>{sw ? 'Thibitisha & Weka PIN Mpya' : 'Verify & Reset Owner PIN'}</span>
             </button>
           </form>
         )}

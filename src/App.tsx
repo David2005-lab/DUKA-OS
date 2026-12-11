@@ -1337,9 +1337,26 @@ export default function App() {
               <OnboardingChecklistCard
                 language={language}
                 hasBusinessProfile={hasCustomBusinessProfile}
+                initialShopName={profile?.name || ''}
+                initialPhone={profile?.whatsapp || profile?.phone || ''}
+                initialTin={profile?.tinNumber || ''}
                 productsCount={products.length}
                 hasCloudBackup={Boolean(cloudUser && cloudEmailVerified)}
                 isAppInstalled={isPwaInstalled}
+                onSaveQuickProfile={(shopName, phone, tin) => {
+                  const currentProf = db.getProfile();
+                  db.saveProfile(
+                    {
+                      ...currentProf,
+                      name: shopName,
+                      phone: phone || currentProf.phone,
+                      whatsapp: phone || currentProf.whatsapp,
+                      tinNumber: tin || currentProf.tinNumber
+                    },
+                    currentUser.email
+                  );
+                  markDirtyCloudModuleByStorageKey('SmartERP_Profile');
+                }}
                 onGoToSettings={() => handleSelectTab('settings')}
                 onGoToInventory={() => handleSelectTab('inventory')}
                 onOpenCloudBackup={handleOpenCloudAuth}
@@ -3427,11 +3444,14 @@ export default function App() {
               activeLicense.expiresAt !== 'LIFETIME' &&
               (timeLeft.expired || daysLeft <= 7 || Boolean(activeLicense.isTrial));
             if (!shouldWarn) return null;
-            const isUrgent = timeLeft.expired || daysLeft <= 5;
+            const isUrgent = timeLeft.expired || daysLeft <= 3;
+            const isCritical3Days = !timeLeft.expired && daysLeft >= 0 && daysLeft <= 3;
             return (
               <div
                 className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-fade-in ${
-                  isUrgent
+                  timeLeft.expired || isCritical3Days
+                    ? 'bg-rose-50 border-rose-300 text-rose-950'
+                    : daysLeft <= 7
                     ? 'bg-amber-50 border-amber-300 text-amber-950'
                     : 'bg-blue-50/80 border-blue-200 text-slate-800'
                 }`}
@@ -3439,7 +3459,7 @@ export default function App() {
                 <div className="flex items-start sm:items-center gap-2.5">
                   <AlertTriangle
                     className={`h-4 w-4 shrink-0 mt-0.5 sm:mt-0 ${
-                      isUrgent ? 'text-amber-600' : 'text-blue-600'
+                      isUrgent ? 'text-rose-600' : 'text-blue-600'
                     }`}
                   />
                   <div>
@@ -3452,6 +3472,10 @@ export default function App() {
                         ? sw
                           ? `Kifurushi Kimeisha Muda (${activeLicense.expiresAt}): `
                           : `Subscription Expired (${activeLicense.expiresAt}): `
+                        : isCritical3Days
+                        ? sw
+                          ? `Tahadhari — Zimebaki Siku ${daysLeft} (`
+                          : `Urgent — ${daysLeft} Day(s) Left (`
                         : activeLicense.isTrial
                         ? sw
                           ? 'Majaribio ya Bure ('
@@ -3470,14 +3494,12 @@ export default function App() {
                       {sw ? (
                         <>
                           Kifurushi chako cha <strong>{activeLicense.tier}</strong> kinaisha tarehe{' '}
-                          <strong>{activeLicense.expiresAt}</strong>. Omba kifunguo cha kuongeza muda kutoka{' '}
-                          <strong>DEV TEK INNOVATION</strong> ili biashara iendelee bila kukwama.
+                          <strong>{activeLicense.expiresAt}</strong>. Data zako zote zipo salama—unaweza kuhifadhi backup au kulipia kuongeza muda mapema.
                         </>
                       ) : (
                         <>
                           Your <strong>{activeLicense.tier} Plan</strong> expires on{' '}
-                          <strong>{activeLicense.expiresAt}</strong>. Request your renewal or upgrade activation key from{' '}
-                          <strong>DEV TEK INNOVATION</strong> to ensure uninterrupted operations.
+                          <strong>{activeLicense.expiresAt}</strong>. Your records remain protected—download a backup anytime or renew early to stay uninterrupted.
                         </>
                       )}
                     </span>
@@ -3485,6 +3507,13 @@ export default function App() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('backup')}
+                    className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-semibold text-[11px] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {sw ? 'Backup Data' : 'Backup Data'}
+                  </button>
                   <a
                     href={buildDevTekRenewalWhatsAppUrl(activeLicense, profile?.name, activeLicense.tier)}
                     target="_blank"
@@ -3492,14 +3521,8 @@ export default function App() {
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap"
                   >
                     <span>
-                      {sw ? 'Lipia / Ongeza Muda WhatsApp (+255620617098)' : 'Renew on WhatsApp (+255620617098)'}
+                      {sw ? 'Lipia / Ongeza Muda WhatsApp' : 'Renew on WhatsApp'}
                     </span>
-                  </a>
-                  <a
-                    href={buildDevTekRenewalMailtoUrl(activeLicense, profile?.name, activeLicense.tier)}
-                    className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold text-[11px] transition-colors whitespace-nowrap"
-                  >
-                    {sw ? 'Omba kwa Email' : 'Email Request'}
                   </a>
                   <button
                     type="button"
@@ -3509,7 +3532,7 @@ export default function App() {
                     }}
                     className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer transition-colors whitespace-nowrap"
                   >
-                    {sw ? 'Weka Kifunguo' : 'Enter Key'}
+                    {sw ? 'Lipia / Weka Kifunguo' : 'Pay / Enter Key'}
                   </button>
                   {!timeLeft.expired && (
                     <button

@@ -46,6 +46,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [invoiceListFilter, setInvoiceListFilter] = useState<'all' | 'unpaid'>('all');
   const invBuilderCols: TableColumnDef[] = [
     { id: 'item', label: 'Item', pinned: true },
     { id: 'qty', label: 'Quantity', defaultVisibleMobile: true },
@@ -583,76 +584,136 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
         
         {/* Left column Invoice Lists - Col 4 */}
         <div className="lg:col-span-4 bg-white dark:bg-slate-950 p-4 border rounded-xl overflow-y-auto max-h-[80vh] space-y-3">
-          <div className="flex items-center justify-between pb-1">
-            <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-wider block">Invoiced Receivables list</span>
-            <button
-              type="button"
-              onClick={() => openQRGenerator({ type: 'invoice' })}
-              className="text-[10px] text-blue-600 dark:text-blue-400 hover:text-blue-700 font-extrabold flex items-center gap-1 cursor-pointer bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded border border-blue-200/50"
-              title={language === 'SW' ? 'Tengeneza QR Code kwa Ankara' : 'Generate QR Code for Invoices'}
-            >
-              <QrCode className="h-3 w-3" />
-              <span>QR Studio</span>
-            </button>
-          </div>
-          {invoices.length === 0 ? (
-            <p className="text-center text-xs text-slate-400 py-6">No bills created. Build one above or complete a register transaction.</p>
-          ) : (
-            invoices.map((inv) => {
-              const unpaid = isUnpaidInvoice(inv);
-              const balanceDue = Math.max(0, (inv.grandTotal || 0) - (inv.amountPaid || 0));
-              return (
-                <div
-                  key={inv.id}
-                  onClick={() => setSelectedInvoice(inv)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedInvoice(inv);
-                    }
-                  }}
-                  className={`w-full text-left p-3 rounded-lg border flex flex-col justify-between transition-all hover:bg-slate-50/50 cursor-pointer ${
-                    selectedInvoice?.id === inv.id
-                      ? 'border-indigo-600 bg-indigo-50/15'
-                      : 'border-slate-100 dark:border-slate-850'
-                  }`}
-                >
-                  <div className="flex justify-between w-full">
-                    <span className="font-bold text-xs text-slate-900 dark:text-white">{inv.invoiceNumber}</span>
-                    <span className={`text-[9px] px-2 py-0.5 rounded font-black ${
-                      inv.status === 'Paid' ? 'bg-green-100 text-green-900' : inv.status === 'Pending' ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-900'
-                    }`}>
-                      {inv.status}
+          {(() => {
+            const unpaidList = invoices.filter(isUnpaidInvoice);
+            const unpaidTotal = unpaidList.reduce(
+              (sum, inv) => sum + Math.max(0, (inv.grandTotal || 0) - (inv.amountPaid || 0)),
+              0
+            );
+            const displayedInvoices = invoiceListFilter === 'unpaid' ? unpaidList : invoices;
+            return (
+              <>
+                <div className="flex items-center justify-between pb-1">
+                  <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-wider block">
+                    {language === 'SW' ? 'Orodha ya Ankara & Madeni' : 'Invoiced Receivables'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openQRGenerator({ type: 'invoice' })}
+                    className="text-[10px] text-blue-600 dark:text-blue-400 hover:text-blue-700 font-extrabold flex items-center gap-1 cursor-pointer bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded border border-blue-200/50"
+                    title={language === 'SW' ? 'Tengeneza QR Code kwa Ankara' : 'Generate QR Code for Invoices'}
+                  >
+                    <QrCode className="h-3 w-3" />
+                    <span>QR Studio</span>
+                  </button>
+                </div>
+
+                {/* Quick Filter: All vs Unpaid Debt Reminders */}
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => setInvoiceListFilter('all')}
+                    className={`flex-1 py-1.5 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      invoiceListFilter === 'all'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {language === 'SW' ? `Zote (${invoices.length})` : `All (${invoices.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInvoiceListFilter('unpaid')}
+                    className={`flex-1 py-1.5 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      invoiceListFilter === 'unpaid'
+                        ? 'bg-white text-rose-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {language === 'SW' ? `Zenye Deni (${unpaidList.length})` : `Debtors (${unpaidList.length})`}
+                  </button>
+                </div>
+
+                {unpaidList.length > 0 && (
+                  <div className="px-2.5 py-2 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-amber-900">
+                      {language === 'SW' ? 'Jumla ya Madeni:' : 'Total Unpaid:'}
+                    </span>
+                    <span className="font-mono font-bold text-rose-700 tabular-nums">
+                      TZS {unpaidTotal.toLocaleString()}
                     </span>
                   </div>
+                )}
 
-                  <p className="text-[10px] text-slate-500 line-clamp-1 mt-1 font-medium">{inv.customerDetails.fullName}</p>
+                {displayedInvoices.length === 0 ? (
+                  <p className="text-center text-xs text-slate-400 py-6">
+                    {invoiceListFilter === 'unpaid'
+                      ? language === 'SW'
+                        ? 'Hakuna ankara yenye deni linalodaiwa sasa.'
+                        : 'No unpaid invoices pending right now.'
+                      : 'No bills created. Build one above or complete a register transaction.'}
+                  </p>
+                ) : (
+                  displayedInvoices.map((inv) => {
+                    const unpaid = isUnpaidInvoice(inv);
+                    const balanceDue = Math.max(0, (inv.grandTotal || 0) - (inv.amountPaid || 0));
+                    return (
+                      <div
+                        key={inv.id}
+                        onClick={() => setSelectedInvoice(inv)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedInvoice(inv);
+                          }
+                        }}
+                        className={`w-full text-left p-3 rounded-lg border flex flex-col justify-between transition-all hover:bg-slate-50/50 cursor-pointer ${
+                          selectedInvoice?.id === inv.id
+                            ? 'border-indigo-600 bg-indigo-50/15'
+                            : 'border-slate-100 dark:border-slate-850'
+                        }`}
+                      >
+                        <div className="flex justify-between w-full">
+                          <span className="font-bold text-xs text-slate-900 dark:text-white">{inv.invoiceNumber}</span>
+                          <span className={`text-[9px] px-2 py-0.5 rounded font-black ${
+                            inv.status === 'Paid' ? 'bg-green-100 text-green-900' : inv.status === 'Pending' ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-900'
+                          }`}>
+                            {inv.status}
+                          </span>
+                        </div>
 
-                  <div className="flex justify-between items-center w-full mt-2 border-t pt-1.5 border-dashed gap-2">
-                    <span className="text-[10px] text-slate-400 font-mono">Date: {inv.invoiceDate}</span>
-                    <div className="flex items-center gap-1.5">
-                      {unpaid && (
-                        <a
-                          href={buildDebtReminderUrl(inv)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title={language === 'SW' ? `Kumbusha deni la TZS ${balanceDue.toLocaleString()} kwa WhatsApp` : `Remind TZS ${balanceDue.toLocaleString()} balance on WhatsApp`}
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold"
-                        >
-                          <Send className="h-2.5 w-2.5" />
-                          <span>{language === 'SW' ? 'Deni' : 'Remind'}</span>
-                        </a>
-                      )}
-                      <span className="text-[11px] font-mono font-black text-indigo-750 dark:text-indigo-400">TZS {inv.grandTotal.toLocaleString()}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          )}
+                        <p className="text-[10px] text-slate-500 line-clamp-1 mt-1 font-medium">{inv.customerDetails.fullName}</p>
+
+                        <div className="flex justify-between items-center w-full mt-2 border-t pt-1.5 border-dashed gap-2">
+                          <span className="text-[10px] text-slate-400 font-mono">Date: {inv.invoiceDate}</span>
+                          <div className="flex items-center gap-1.5">
+                            {unpaid && (
+                              <a
+                                href={buildDebtReminderUrl(inv)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title={language === 'SW' ? `Kumbusha deni la TZS ${balanceDue.toLocaleString()} kwa WhatsApp` : `Remind TZS ${balanceDue.toLocaleString()} balance on WhatsApp`}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold"
+                              >
+                                <Send className="h-2.5 w-2.5" />
+                                <span>{language === 'SW' ? 'Kumbusha Deni' : 'Remind'}</span>
+                              </a>
+                            )}
+                            <span className="text-[11px] font-mono font-black text-indigo-750 dark:text-indigo-400">
+                              TZS {(unpaid ? balanceDue : inv.grandTotal).toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </>
+            );
+          })()}
         </div>
 
         {/* Right column template preview room - Col 8 */}
