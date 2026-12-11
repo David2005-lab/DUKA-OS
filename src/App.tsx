@@ -590,7 +590,7 @@ export default function App() {
         }, 1800);
 
         if (
-          getSavedPublicStoreId() === cloudUser.uid &&
+          getSavedPublicStoreId(currentBranch) &&
           (!changedStorageKey ||
             changedStorageKey === 'SmartERP_Products' ||
             changedStorageKey === 'SmartERP_Profile' ||

@@ -703,7 +703,7 @@
     },
     "PublicStorefront": {
       "title": "PublicStorefront",
-      "description": "Published customer-facing storefront catalog and shop contact profile readable via QR code scan without exposing private cost prices or accounting records.",
+      "description": "Published customer-facing storefront catalog and shop/branch contact profile readable via QR code scan without exposing private cost prices or accounting records.",
       "type": "object",
       "properties": {
         "storeId": {
@@ -736,6 +736,18 @@
           "type": "string",
           "maxLength": 80
         },
+        "shopEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "shopWebsite": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "shopLogoUrl": {
+          "type": "string",
+          "maxLength": 60000
+        },
         "contactPhone": {
           "type": "string",
           "maxLength": 40
@@ -748,7 +760,19 @@
           "type": "string",
           "maxLength": 40
         },
+        "branchId": {
+          "type": "string",
+          "maxLength": 128
+        },
         "branchName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "branchPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "branchManager": {
           "type": "string",
           "maxLength": 120
         },
@@ -757,7 +781,7 @@
         },
         "items": {
           "type": "array",
-          "description": "Bounded array (<=500) of sanitized public product items (name, sellingPrice, wholesalePrice, category, unit, stockQty)."
+          "description": "Bounded array (<=500) of sanitized public product items (name, sellingPrice, wholesalePrice, category, unit, stockQty, imageUrl)."
         },
         "updatedAtClient": {
           "type": "string",
@@ -780,13 +804,120 @@
         "shopDescription",
         "shopAddress",
         "shopRegion",
+        "shopEmail",
+        "shopWebsite",
+        "shopLogoUrl",
         "contactPhone",
         "whatsappNumber",
         "tinNumber",
+        "branchId",
         "branchName",
+        "branchPhone",
+        "branchManager",
         "published",
         "items",
         "updatedAtClient",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicStoreOrder": {
+      "title": "PublicStoreOrder",
+      "description": "Customer order submitted from a shop's QR public storefront, stamped with a unique Order Number.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "storeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "branchId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "branchName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "customerName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "fulfillmentMode": {
+          "type": "string",
+          "enum": ["pickup", "delivery"]
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded array (<=100) of ordered product line items."
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Confirmed", "Completed", "Cancelled"]
+        },
+        "createdAtClient": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "orderNumber",
+        "storeId",
+        "ownerUid",
+        "shopName",
+        "branchId",
+        "branchName",
+        "customerName",
+        "customerPhone",
+        "fulfillmentMode",
+        "deliveryAddress",
+        "note",
+        "items",
+        "totalAmount",
+        "status",
+        "createdAtClient",
         "createdAt",
         "updatedAt"
       ]
@@ -839,7 +970,11 @@
     },
     "/publicStores/{storeId}": {
       "schema": { "$ref": "#/entities/PublicStorefront" },
-      "description": "Published public storefront catalog accessed by customers scanning the shop QR code."
+      "description": "Published public storefront catalog per shop/branch accessed by customers scanning the shop QR code."
+    },
+    "/publicStores/{storeId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/PublicStoreOrder" },
+      "description": "Customer orders placed on a shop's public storefront, each tracked with its unique Order Number."
     }
   }
 }

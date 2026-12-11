@@ -68,6 +68,12 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid));
     }
 
+    function isPublicStoreOwner(storeId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/publicStores/$(storeId)) &&
+        get(/databases/$(database)/documents/publicStores/$(storeId)).data.ownerUid == request.auth.uid;
+    }
+
     // =========================================================================
     // ENTITY VALIDATION BLUEPRINTS
     // =========================================================================
@@ -336,14 +342,16 @@ service cloud.firestore {
     function isValidPublicStore(data, expectedStoreId) {
       return data.keys().hasAll([
         'storeId', 'ownerUid', 'shopName', 'shopCategory', 'shopDescription',
-        'shopAddress', 'shopRegion', 'contactPhone', 'whatsappNumber',
-        'tinNumber', 'branchName', 'published', 'items',
+        'shopAddress', 'shopRegion', 'shopEmail', 'shopWebsite', 'shopLogoUrl',
+        'contactPhone', 'whatsappNumber', 'tinNumber', 'branchId', 'branchName',
+        'branchPhone', 'branchManager', 'published', 'items',
         'updatedAtClient', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
         'storeId', 'ownerUid', 'shopName', 'shopCategory', 'shopDescription',
-        'shopAddress', 'shopRegion', 'contactPhone', 'whatsappNumber',
-        'tinNumber', 'branchName', 'published', 'items',
+        'shopAddress', 'shopRegion', 'shopEmail', 'shopWebsite', 'shopLogoUrl',
+        'contactPhone', 'whatsappNumber', 'tinNumber', 'branchId', 'branchName',
+        'branchPhone', 'branchManager', 'published', 'items',
         'updatedAtClient', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.storeId) &&
@@ -354,14 +362,57 @@ service cloud.firestore {
       data.shopDescription is string && data.shopDescription.size() <= 300 &&
       data.shopAddress is string && data.shopAddress.size() <= 200 &&
       data.shopRegion is string && data.shopRegion.size() <= 80 &&
+      data.shopEmail is string && data.shopEmail.size() <= 254 &&
+      data.shopWebsite is string && data.shopWebsite.size() <= 200 &&
+      data.shopLogoUrl is string && data.shopLogoUrl.size() <= 60000 &&
       data.contactPhone is string && data.contactPhone.size() <= 40 &&
       data.whatsappNumber is string && data.whatsappNumber.size() <= 40 &&
       data.tinNumber is string && data.tinNumber.size() <= 40 &&
+      data.branchId is string && data.branchId.size() <= 128 &&
       data.branchName is string && data.branchName.size() <= 120 &&
+      data.branchPhone is string && data.branchPhone.size() <= 40 &&
+      data.branchManager is string && data.branchManager.size() <= 120 &&
       data.published is bool &&
       data.items is list && data.items.size() <= 500 &&
       (data.items.size() == 0 || data.items[0] is map) &&
       data.updatedAtClient is string && data.updatedAtClient.size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPublicStoreOrder(data, expectedStoreId, expectedOrderId) {
+      return data.keys().hasAll([
+        'id', 'orderNumber', 'storeId', 'ownerUid', 'shopName',
+        'branchId', 'branchName', 'customerName', 'customerPhone',
+        'fulfillmentMode', 'deliveryAddress', 'note', 'items',
+        'totalAmount', 'status', 'createdAtClient', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'orderNumber', 'storeId', 'ownerUid', 'shopName',
+        'branchId', 'branchName', 'customerName', 'customerPhone',
+        'fulfillmentMode', 'deliveryAddress', 'note', 'items',
+        'totalAmount', 'status', 'createdAtClient', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == expectedOrderId &&
+      data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 48 &&
+      isValidId(data.storeId) &&
+      data.storeId == expectedStoreId &&
+      isValidId(data.ownerUid) &&
+      data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120 &&
+      data.branchId is string && data.branchId.size() <= 128 &&
+      data.branchName is string && data.branchName.size() <= 120 &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+      data.customerPhone is string && data.customerPhone.size() >= 3 && data.customerPhone.size() <= 40 &&
+      data.fulfillmentMode in ['pickup', 'delivery'] &&
+      data.deliveryAddress is string && data.deliveryAddress.size() <= 240 &&
+      data.note is string && data.note.size() <= 300 &&
+      data.items is list && data.items.size() >= 1 && data.items.size() <= 100 &&
+      (data.items[0] is map) &&
+      (data.totalAmount is int || data.totalAmount is float) &&
+      data.totalAmount >= 0 &&
+      data.status in ['Pending', 'Confirmed', 'Completed', 'Cancelled'] &&
+      data.createdAtClient is string && data.createdAtClient.size() <= 40 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -704,17 +755,18 @@ service cloud.firestore {
       }
     }
 
-    // Public Customer QR Storefront Catalog (direct get by storeId; no anonymous listing)
+    // Public Customer QR Storefront Catalog per Shop/Branch & Incoming Orders
     match /publicStores/{storeId} {
       allow get: if isValidId(storeId) && (
         (resource != null && existing().published == true)
+        || (resource != null && isVerifiedUser() && existing().ownerUid == request.auth.uid)
         || isOwner(storeId)
         || isAdmin()
       );
-      allow list: if isAdmin();
+      allow list: if (isVerifiedUser() && existing().ownerUid == request.auth.uid) || isAdmin();
 
       allow create: if isValidId(storeId)
-        && isOwner(storeId)
+        && isVerifiedUser()
         && isValidPublicStore(incoming(), storeId)
         && incoming().ownerUid == request.auth.uid
         && incoming().createdAt == request.time
@@ -727,16 +779,54 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isOwner(storeId)
+          (isVerifiedUser()
+            && existing().ownerUid == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'shopName', 'shopCategory', 'shopDescription', 'shopAddress',
-              'shopRegion', 'contactPhone', 'whatsappNumber', 'tinNumber',
-              'branchName', 'published', 'items', 'updatedAtClient', 'updatedAt'
+              'shopRegion', 'shopEmail', 'shopWebsite', 'shopLogoUrl',
+              'contactPhone', 'whatsappNumber', 'tinNumber', 'branchId',
+              'branchName', 'branchPhone', 'branchManager', 'published',
+              'items', 'updatedAtClient', 'updatedAt'
             ]))
           || isAdmin()
         );
 
-      allow delete: if isValidId(storeId) && (isOwner(storeId) || isAdmin());
+      allow delete: if isValidId(storeId) && (
+        (resource != null && isVerifiedUser() && existing().ownerUid == request.auth.uid)
+        || isAdmin()
+      );
+
+      match /orders/{orderId} {
+        allow get: if isValidId(storeId) && isValidId(orderId) && (isPublicStoreOwner(storeId) || isAdmin());
+        allow list: if isPublicStoreOwner(storeId) || isAdmin();
+
+        allow create: if isValidId(storeId)
+          && isValidId(orderId)
+          && isValidPublicStoreOrder(incoming(), storeId, orderId)
+          && exists(/databases/$(database)/documents/publicStores/$(storeId))
+          && get(/databases/$(database)/documents/publicStores/$(storeId)).data.published == true
+          && incoming().ownerUid == get(/databases/$(database)/documents/publicStores/$(storeId)).data.ownerUid
+          && incoming().status == 'Pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(storeId)
+          && isValidId(orderId)
+          && isValidPublicStoreOrder(incoming(), storeId, orderId)
+          && incoming().id == existing().id
+          && incoming().orderNumber == existing().orderNumber
+          && incoming().storeId == existing().storeId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isPublicStoreOwner(storeId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            || isAdmin()
+          );
+
+        allow delete: if isValidId(storeId) && isValidId(orderId) && (isPublicStoreOwner(storeId) || isAdmin());
+      }
     }
   }
 }

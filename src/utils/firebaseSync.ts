@@ -2630,19 +2630,98 @@ export interface PublicStoreCatalog {
   shopDescription: string;
   shopAddress: string;
   shopRegion: string;
+  shopEmail: string;
+  shopWebsite: string;
+  shopLogoUrl: string;
   contactPhone: string;
   whatsappNumber: string;
   tinNumber: string;
+  branchId: string;
   branchName: string;
+  branchPhone: string;
+  branchManager: string;
   published: boolean;
   items: PublicStoreItem[];
   updatedAtClient: string;
 }
 
-const PUBLIC_STORE_ID_KEY = 'SmartERP_PublicStoreId';
+export interface PublicStoreOrderItem {
+  id: string;
+  name: string;
+  sku: string;
+  unit: string;
+  quantity: number;
+  sellingPrice: number;
+  imageUrl?: string;
+}
 
-export function getSavedPublicStoreId(): string {
-  return firebaseAuth.currentUser?.uid || localStorage.getItem(PUBLIC_STORE_ID_KEY) || '';
+export interface PublicStoreOrder {
+  id: string;
+  orderNumber: string;
+  storeId: string;
+  ownerUid: string;
+  shopName: string;
+  branchId: string;
+  branchName: string;
+  customerName: string;
+  customerPhone: string;
+  fulfillmentMode: 'pickup' | 'delivery';
+  deliveryAddress: string;
+  note: string;
+  items: PublicStoreOrderItem[];
+  totalAmount: number;
+  status: 'Pending' | 'Confirmed' | 'Completed' | 'Cancelled';
+  createdAtClient: string;
+}
+
+const PUBLIC_STORE_ID_KEY = 'SmartERP_PublicStoreId';
+const PUBLIC_STORE_BRANCH_MAP_KEY = 'SmartERP_PublicStoreIdsByBranch';
+
+export function computePublicStoreId(ownerUid: string, branchId: string = 'branch-main'): string {
+  const cleanUid = (ownerUid || '').trim();
+  if (!cleanUid) return '';
+  const cleanBranch = (branchId || 'branch-main').trim();
+  if (!cleanBranch || cleanBranch === 'branch-main') {
+    return cleanUid;
+  }
+  const safeBranch = cleanBranch.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `${cleanUid}__${safeBranch}`.slice(0, 128);
+}
+
+export function getSavedPublicStoreId(branchId: string = 'branch-main'): string {
+  const uid = firebaseAuth.currentUser?.uid;
+  if (uid) {
+    return computePublicStoreId(uid, branchId);
+  }
+  try {
+    const rawMap = localStorage.getItem(PUBLIC_STORE_BRANCH_MAP_KEY);
+    if (rawMap) {
+      const parsed = JSON.parse(rawMap) as Record<string, string>;
+      if (parsed && parsed[branchId]) {
+        return parsed[branchId];
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  if (!branchId || branchId === 'branch-main') {
+    return localStorage.getItem(PUBLIC_STORE_ID_KEY) || '';
+  }
+  return '';
+}
+
+function savePublicStoreIdMapping(branchId: string, storeId: string) {
+  try {
+    if (!branchId || branchId === 'branch-main') {
+      localStorage.setItem(PUBLIC_STORE_ID_KEY, storeId);
+    }
+    const rawMap = localStorage.getItem(PUBLIC_STORE_BRANCH_MAP_KEY);
+    const parsed: Record<string, string> = rawMap ? JSON.parse(rawMap) : {};
+    parsed[branchId || 'branch-main'] = storeId;
+    localStorage.setItem(PUBLIC_STORE_BRANCH_MAP_KEY, JSON.stringify(parsed));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function getRawProductPrimaryImage(prod: Product): string {
@@ -2671,16 +2750,18 @@ export async function publishPublicStoreCatalog(
     throw new Error('EMAIL_VERIFICATION_REQUIRED');
   }
 
-  const storeId = user.uid;
+  const branchKey = currentBranch || 'branch-main';
+  const ownerUid = user.uid;
+  const storeId = computePublicStoreId(ownerUid, branchKey);
   const path = `publicStores/${storeId}`;
   const docRef = doc(firestoreDb, 'publicStores', storeId);
   const profile = db.getProfile();
   const branches = db.getBranches();
-  const branchObj = branches.find(b => b.id === currentBranch) || branches[0];
+  const branchObj = branches.find(b => b.id === branchKey) || branches[0];
 
   const allProducts = db
     .getProducts()
-    .filter(p => (p.branchStock[currentBranch] ?? p.quantity ?? 0) > 0)
+    .filter(p => (p.branchStock[branchKey] ?? p.quantity ?? 0) > 0)
     .slice(0, 500);
 
   const dataImageCount = allProducts.filter(p => {
@@ -2690,8 +2771,8 @@ export async function publishPublicStoreCatalog(
 
   // Keep total published catalog payload comfortably below Firestore's 1 MiB document limit
   const perImageBudget = Math.max(
-    4500,
-    Math.min(26000, Math.floor(620000 / Math.max(1, dataImageCount)))
+    4200,
+    Math.min(24000, Math.floor(580000 / Math.max(1, dataImageCount)))
   );
   const targetMaxDim = perImageBudget >= 14000 ? 280 : 180;
 
@@ -2719,12 +2800,27 @@ export async function publishPublicStoreCatalog(
         sellingPrice: Math.max(0, Math.round(Number(p.sellingPrice) || 0)),
         wholesalePrice: Math.max(0, Math.round(Number(p.wholesalePrice || p.sellingPrice) || 0)),
         minWholesaleQty: Math.max(1, Math.round(Number(p.minWholesaleQty) || 5)),
-        stockQty: Math.max(0, Math.round(Number(p.branchStock[currentBranch] ?? p.quantity ?? 0))),
+        stockQty: Math.max(0, Math.round(Number(p.branchStock[branchKey] ?? p.quantity ?? 0))),
         description: String(p.description || '').trim().slice(0, 160),
         ...(finalImg ? { imageUrl: finalImg } : {})
       };
     })
   );
+
+  // Compress shop logo cleanly within rule max (<= 55,000 chars)
+  let shopLogoUrl = '';
+  if (typeof profile.logoUrl === 'string' && profile.logoUrl.trim()) {
+    const rawLogo = profile.logoUrl.trim();
+    if (rawLogo.startsWith('data:image/') && !rawLogo.startsWith('data:image/svg')) {
+      shopLogoUrl =
+        rawLogo.length > 36000 ? await compressImageDataUrl(rawLogo, 220, 36000) : rawLogo;
+    } else if (rawLogo.length <= 2000) {
+      shopLogoUrl = rawLogo;
+    }
+    if (shopLogoUrl.length > 58000) {
+      shopLogoUrl = '';
+    }
+  }
 
   // Final safety byte-size check before writing to Firestore
   const approxJsonBytes = (arr: PublicStoreItem[]) => {
@@ -2734,7 +2830,7 @@ export async function publishPublicStoreCatalog(
       return 0;
     }
   };
-  if (approxJsonBytes(items) > 820000) {
+  if (approxJsonBytes(items) > 800000) {
     items = await Promise.all(
       items.map(async it => {
         if (!it.imageUrl || !it.imageUrl.startsWith('data:image/')) return it;
@@ -2744,16 +2840,27 @@ export async function publishPublicStoreCatalog(
     );
   }
 
+  const branchSpecificAddress =
+    branchObj?.location?.trim() || profile.address?.trim() || '';
+  const branchSpecificPhone =
+    branchObj?.phone?.trim() || profile.phone?.trim() || '';
+
   const mutableFields = {
     shopName: (profile.name || 'Duka OS Shop').trim().slice(0, 120) || 'Duka OS Shop',
     shopCategory: (profile.category || 'Retail').trim().slice(0, 80),
     shopDescription: (profile.description || '').trim().slice(0, 300),
-    shopAddress: (profile.address || '').trim().slice(0, 200),
+    shopAddress: branchSpecificAddress.slice(0, 200),
     shopRegion: (profile.region || '').trim().slice(0, 80),
-    contactPhone: (profile.phone || '').trim().slice(0, 40),
-    whatsappNumber: (profile.whatsapp || profile.phone || '').trim().slice(0, 40),
+    shopEmail: (profile.email || '').trim().slice(0, 254),
+    shopWebsite: (profile.website || '').trim().slice(0, 200),
+    shopLogoUrl,
+    contactPhone: branchSpecificPhone.slice(0, 40),
+    whatsappNumber: (profile.whatsapp || branchSpecificPhone || '').trim().slice(0, 40),
     tinNumber: (profile.tinNumber || '').trim().slice(0, 40),
+    branchId: branchKey.slice(0, 128),
     branchName: (branchObj?.name || 'Main Branch').trim().slice(0, 120),
+    branchPhone: (branchObj?.phone || branchSpecificPhone).trim().slice(0, 40),
+    branchManager: (branchObj?.manager || '').trim().slice(0, 120),
     published: Boolean(published),
     items,
     updatedAtClient: new Date().toISOString().slice(0, 40)
@@ -2779,7 +2886,7 @@ export async function publishPublicStoreCatalog(
     try {
       await setDoc(docRef, {
         storeId,
-        ownerUid: storeId,
+        ownerUid,
         ...mutableFields,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
@@ -2789,10 +2896,10 @@ export async function publishPublicStoreCatalog(
     }
   }
 
-  localStorage.setItem(PUBLIC_STORE_ID_KEY, storeId);
+  savePublicStoreIdMapping(branchKey, storeId);
   return {
     storeId,
-    ownerUid: storeId,
+    ownerUid,
     ...mutableFields
   };
 }
@@ -2813,5 +2920,116 @@ export async function fetchPublicStoreCatalog(storeId: string): Promise<PublicSt
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
+
+export function generatePublicOrderNumber(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const rand = String(Math.floor(1000 + Math.random() * 9000));
+  return `ORD-${y}${m}${d}-${rand}`;
+}
+
+export async function submitPublicStoreOrder(
+  catalog: PublicStoreCatalog,
+  input: {
+    customerName: string;
+    customerPhone: string;
+    fulfillmentMode: 'pickup' | 'delivery';
+    deliveryAddress: string;
+    note?: string;
+    items: PublicStoreOrderItem[];
+    totalAmount: number;
+  }
+): Promise<PublicStoreOrder> {
+  const orderId = `ord-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const orderNumber = generatePublicOrderNumber();
+  const createdAtClient = new Date().toISOString().slice(0, 40);
+
+  const sanitizedItems: PublicStoreOrderItem[] = input.items.slice(0, 100).map(it => ({
+    id: String(it.id || '').slice(0, 64),
+    name: String(it.name || 'Item').slice(0, 120),
+    sku: String(it.sku || '').slice(0, 48),
+    unit: String(it.unit || 'pcs').slice(0, 24),
+    quantity: Math.max(1, Math.round(Number(it.quantity) || 1)),
+    sellingPrice: Math.max(0, Math.round(Number(it.sellingPrice) || 0)),
+    ...(it.imageUrl && it.imageUrl.length <= 28000 ? { imageUrl: it.imageUrl } : {})
+  }));
+
+  const payload = {
+    id: orderId,
+    orderNumber,
+    storeId: catalog.storeId,
+    ownerUid: catalog.ownerUid,
+    shopName: (catalog.shopName || 'Duka OS Shop').slice(0, 120),
+    branchId: (catalog.branchId || 'branch-main').slice(0, 128),
+    branchName: (catalog.branchName || 'Main Branch').slice(0, 120),
+    customerName: (input.customerName || 'Customer').trim().slice(0, 120),
+    customerPhone: (input.customerPhone || '-').trim().slice(0, 40),
+    fulfillmentMode: input.fulfillmentMode,
+    deliveryAddress: (input.deliveryAddress || '').trim().slice(0, 240),
+    note: (input.note || '').trim().slice(0, 300),
+    items: sanitizedItems,
+    totalAmount: Math.max(0, Math.round(Number(input.totalAmount) || 0)),
+    status: 'Pending' as const,
+    createdAtClient
+  };
+
+  const path = `publicStores/${catalog.storeId}/orders/${orderId}`;
+  try {
+    await setDoc(doc(firestoreDb, 'publicStores', catalog.storeId, 'orders', orderId), {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+
+  return payload;
+}
+
+export async function fetchPublicStoreOrders(storeId: string): Promise<PublicStoreOrder[]> {
+  const cleanId = (storeId || '').trim();
+  const user = firebaseAuth.currentUser;
+  if (!cleanId || !user || !user.emailVerified) {
+    return [];
+  }
+  const path = `publicStores/${cleanId}/orders`;
+  try {
+    const snap = await getDocs(
+      query(collection(firestoreDb, 'publicStores', cleanId, 'orders'), limit(100))
+    );
+    const list: PublicStoreOrder[] = [];
+    snap.forEach(d => {
+      list.push(d.data() as PublicStoreOrder);
+    });
+    list.sort((a, b) => (b.createdAtClient || '').localeCompare(a.createdAtClient || ''));
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updatePublicStoreOrderStatus(
+  storeId: string,
+  orderId: string,
+  status: 'Confirmed' | 'Completed' | 'Cancelled'
+): Promise<void> {
+  const user = firebaseAuth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('EMAIL_VERIFICATION_REQUIRED');
+  }
+  const path = `publicStores/${storeId}/orders/${orderId}`;
+  try {
+    await updateDoc(doc(firestoreDb, 'publicStores', storeId, 'orders', orderId), {
+      status,
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 
 
