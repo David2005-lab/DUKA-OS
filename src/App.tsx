@@ -19,6 +19,7 @@ import SettingsAudit from './components/SettingsAudit';
 import PriceCatalog from './components/PriceCatalog';
 import DocumentCenter from './components/DocumentCenter';
 import BackupHub from './components/BackupHub';
+import PromoPosterStudio from './components/PromoPosterStudio';
 import PrintPreviewModal from './components/PrintPreviewModal';
 import GuidedTour from './components/GuidedTour';
 import ReorderToast from './components/ReorderToast';
@@ -1198,6 +1199,14 @@ export default function App() {
       return '';
     }
   });
+  const [showPromoPosters, setShowPromoPosters] = useState<boolean>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      return p.get('posters') === '1' || p.get('promo') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [verifyId, setVerifyId] = useState<string>('');
   const [verifyRef, setVerifyRef] = useState<string>('');
   const [verifyAmount, setVerifyAmount] = useState<string>('');
@@ -1380,6 +1389,12 @@ export default function App() {
     window.addEventListener('keydown', handleGlobalKeys);
     return () => window.removeEventListener('keydown', handleGlobalKeys);
   }, [activeLicense]);
+
+  useEffect(() => {
+    const handleOpenPromo = () => setShowPromoPosters(true);
+    window.addEventListener('open-promo-posters', handleOpenPromo);
+    return () => window.removeEventListener('open-promo-posters', handleOpenPromo);
+  }, []);
 
   // Low stock toast notification when viewing dashboard with existing low-stock products
   useEffect(() => {
@@ -2745,6 +2760,25 @@ export default function App() {
             // ignore history errors
           }
           setPublicStoreId('');
+        }}
+      />
+    );
+  }
+
+  if (showPromoPosters) {
+    return (
+      <PromoPosterStudio
+        language={language}
+        onExit={() => {
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('posters');
+            url.searchParams.delete('promo');
+            window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+          } catch {
+            // ignore history errors
+          }
+          setShowPromoPosters(false);
         }}
       />
     );

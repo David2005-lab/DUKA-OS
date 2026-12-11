@@ -1651,16 +1651,29 @@ export default function SubscriptionModal({
                   <div className="bg-slate-900 text-white rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
                       <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                      <span className="font-bold text-xs">Pro Master Key Generator — Administrator Session Active</span>
+                      <span className="font-bold text-xs">Pro Master Key Generator | Administrator Session Active</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleLockGenerator}
-                      className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border border-slate-700"
-                    >
-                      <Lock className="h-3 w-3" />
-                      <span>Lock Generator</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          window.dispatchEvent(new CustomEvent('open-promo-posters'));
+                        }}
+                        className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        <span>{isSw ? 'Studio ya Poster za Matangazo' : 'Open Promo Poster Kit'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLockGenerator}
+                        className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border border-slate-700"
+                      >
+                        <Lock className="h-3 w-3" />
+                        <span>Lock Generator</span>
+                      </button>
+                    </div>
                   </div>
 
                   {genValidationError && (
