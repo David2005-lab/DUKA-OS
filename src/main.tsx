@@ -78,6 +78,13 @@ function RootRouter() {
 }
 
 async function bootstrapApp() {
+  if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then(regs => Promise.all(regs.map(r => r.unregister())))
+      .catch(() => {});
+  }
+
   const isPublicStoreQr = Boolean(getInitialStoreId());
 
   if (!isPublicStoreQr) {

@@ -350,9 +350,10 @@ service cloud.firestore {
       data.keys().hasOnly([
         'storeId', 'ownerUid', 'shopName', 'shopCategory', 'shopDescription',
         'shopAddress', 'shopRegion', 'shopEmail', 'shopWebsite', 'shopLogoUrl',
-        'contactPhone', 'whatsappNumber', 'tinNumber', 'branchId', 'branchName',
-        'branchPhone', 'branchManager', 'published', 'items',
-        'updatedAtClient', 'createdAt', 'updatedAt'
+        'contactPhone', 'whatsappNumber', 'tinNumber', 'lipaNamba', 'lipaNetwork',
+        'lipaAccountName', 'branchId', 'branchName', 'branchPhone',
+        'branchManager', 'published', 'items', 'updatedAtClient',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.storeId) &&
       data.storeId == expectedStoreId &&
@@ -368,6 +369,9 @@ service cloud.firestore {
       data.contactPhone is string && data.contactPhone.size() <= 40 &&
       data.whatsappNumber is string && data.whatsappNumber.size() <= 40 &&
       data.tinNumber is string && data.tinNumber.size() <= 40 &&
+      (!('lipaNamba' in data) || (data.lipaNamba is string && data.lipaNamba.size() <= 60)) &&
+      (!('lipaNetwork' in data) || (data.lipaNetwork is string && data.lipaNetwork.size() <= 60)) &&
+      (!('lipaAccountName' in data) || (data.lipaAccountName is string && data.lipaAccountName.size() <= 120)) &&
       data.branchId is string && data.branchId.size() <= 128 &&
       data.branchName is string && data.branchName.size() <= 120 &&
       data.branchPhone is string && data.branchPhone.size() <= 40 &&
@@ -391,9 +395,9 @@ service cloud.firestore {
       data.keys().hasOnly([
         'id', 'orderNumber', 'storeId', 'ownerUid', 'shopName',
         'branchId', 'branchName', 'customerName', 'customerPhone',
-        'fulfillmentMode', 'deliveryAddress', 'note', 'items',
-        'totalAmount', 'status', 'sellerComment', 'createdAtClient',
-        'createdAt', 'updatedAt'
+        'fulfillmentMode', 'deliveryAddress', 'paymentNetwork',
+        'paymentReference', 'note', 'items', 'totalAmount', 'status',
+        'sellerComment', 'createdAtClient', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.id) &&
       data.id == expectedOrderId &&
@@ -408,6 +412,8 @@ service cloud.firestore {
       data.customerPhone is string && data.customerPhone.size() >= 3 && data.customerPhone.size() <= 40 &&
       data.fulfillmentMode in ['pickup', 'delivery'] &&
       data.deliveryAddress is string && data.deliveryAddress.size() <= 240 &&
+      (!('paymentNetwork' in data) || (data.paymentNetwork is string && data.paymentNetwork.size() <= 60)) &&
+      (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 80)) &&
       data.note is string && data.note.size() <= 300 &&
       data.items is list && data.items.size() >= 1 && data.items.size() <= 100 &&
       (data.items[0] is map) &&
@@ -428,8 +434,9 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'id', 'orderNumber', 'storeId', 'ownerUid', 'shopName', 'branchName',
-        'status', 'sellerComment', 'itemsCount', 'totalAmount', 'items',
-        'createdAtClient', 'updatedAtClient', 'createdAt', 'updatedAt'
+        'status', 'sellerComment', 'paymentNetwork', 'paymentReference',
+        'itemsCount', 'totalAmount', 'items', 'createdAtClient',
+        'updatedAtClient', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.id) &&
       data.id == expectedOrderId &&
@@ -441,6 +448,8 @@ service cloud.firestore {
       data.branchName is string && data.branchName.size() <= 120 &&
       data.status in ['Pending', 'Received', 'Confirmed', 'Completed', 'Rejected', 'Cancelled'] &&
       data.sellerComment is string && data.sellerComment.size() <= 300 &&
+      (!('paymentNetwork' in data) || (data.paymentNetwork is string && data.paymentNetwork.size() <= 60)) &&
+      (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 80)) &&
       data.itemsCount is int && data.itemsCount >= 1 && data.itemsCount <= 100 &&
       (data.totalAmount is int || data.totalAmount is float) &&
       data.totalAmount >= 0 &&
@@ -818,7 +827,8 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'shopName', 'shopCategory', 'shopDescription', 'shopAddress',
               'shopRegion', 'shopEmail', 'shopWebsite', 'shopLogoUrl',
-              'contactPhone', 'whatsappNumber', 'tinNumber', 'branchId',
+              'contactPhone', 'whatsappNumber', 'tinNumber', 'lipaNamba',
+              'lipaNetwork', 'lipaAccountName', 'branchId',
               'branchName', 'branchPhone', 'branchManager', 'published',
               'items', 'updatedAtClient', 'updatedAt'
             ]))

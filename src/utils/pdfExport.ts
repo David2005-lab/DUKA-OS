@@ -46,7 +46,7 @@ export const buildSingleDocumentPDF = (
   const colPrimary = [15, 23, 42]; // Slate 900
   const colTextDark = [15, 23, 42]; // Slate 900
   const colTextMuted = [100, 116, 139]; // Slate 500
-  const colSuccess = [16, 185, 129]; // Emerald 600
+  const colSuccess = [15, 23, 42]; // Slate 900
 
   // --- HEADER SECTION ---
   doc.setTextColor(colPrimary[0], colPrimary[1], colPrimary[2]);
@@ -442,7 +442,7 @@ export const generatePriceListPdfBase64 = (params: {
   doc.text(companyName.toUpperCase(), leftMargin, y);
 
   doc.setFontSize(14);
-  doc.setTextColor(79, 70, 229);
+  doc.setTextColor(30, 41, 59);
   doc.text("OFFICIAL PRICE SHEET", rightMargin, y, { align: "right" });
 
   y += 6;
@@ -546,12 +546,12 @@ export const generatePriceListPdfBase64 = (params: {
       );
     }
     if (params.pricingType !== "retail") {
-      doc.setTextColor(79, 70, 229);
+      doc.setTextColor(30, 41, 59);
       doc.setFont("helvetica", "bold");
       doc.text(item.wholesalePrice.toLocaleString(), 168, y, { align: "right" });
     }
 
-    doc.setTextColor(item.stockQty > 0 ? 16 : 225, item.stockQty > 0 ? 185 : 29, item.stockQty > 0 ? 129 : 72);
+    doc.setTextColor(item.stockQty > 0 ? 15 : 71, item.stockQty > 0 ? 23 : 85, item.stockQty > 0 ? 42 : 105);
     doc.setFont("helvetica", "bold");
     doc.text(item.stockQty > 0 ? `${item.stockQty} pcs` : "Out", rightMargin - 2, y, { align: "right" });
 

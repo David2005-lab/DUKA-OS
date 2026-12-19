@@ -168,7 +168,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                 box-shadow: none !important;
                 text-shadow: none !important;
               }
-              .border-indigo-600, .border-emerald-600, .border-slate-350 {
+              .border-slate-600, .border-slate-400, .border-slate-350 {
                 border-color: #475569 !important;
                 border-style: solid !important;
               }
@@ -349,7 +349,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
 
       // Ink level audits
       const hasDarkBg = sourceElem.className.includes('dark:') || 
-                        !!sourceElem.querySelector('.bg-slate-900, .bg-slate-950, .bg-black, .bg-indigo-950');
+                        !!sourceElem.querySelector('.bg-slate-900, .bg-slate-950, .bg-black');
       setContainsHeavyBackgrounds(hasDarkBg);
 
       // Build the rendered template HTML
@@ -395,11 +395,11 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                 box-shadow: none !important;
                 text-shadow: none !important;
               }
-              .border-indigo-600, .border-emerald-600, .border-slate-350 {
+              .border-slate-600, .border-slate-400, .border-slate-350 {
                 border-color: #475569 !important;
                 border-style: solid !important;
               }
-              .bg-indigo-600, .bg-emerald-600, .bg-slate-100 {
+              .bg-slate-800, .bg-slate-700, .bg-slate-100 {
                 background-color: #f1f5f9 !important;
                 color: #000000 !important;
               }
@@ -623,7 +623,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-3 sm:px-4 py-3 bg-slate-50 dark:bg-slate-950 rounded-t-2xl">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 mr-2">
-            <div className="p-1 px-2 bg-indigo-500/10 rounded-lg text-indigo-600 dark:text-indigo-400 font-black tracking-wider uppercase text-[9px] sm:text-[10px] flex items-center gap-1 shrink-0">
+            <div className="p-1 px-2 bg-slate-200 dark:bg-slate-800 rounded-lg text-slate-900 dark:text-slate-100 font-black tracking-wider uppercase text-[9px] sm:text-[10px] flex items-center gap-1 shrink-0">
               <Printer className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               <span className="hidden sm:inline">PREVIEW CONSOLE</span>
             </div>
@@ -649,7 +649,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
             {/* Visual Header helper */}
             <div className="w-full max-w-md md:max-w-xl flex justify-between items-center mb-2 px-1 text-[10px] font-bold text-slate-500 uppercase tracking-widest no-print">
               <span>🖥️ WYSIWYG PREVIEW DRIVER</span>
-              <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400">
+              <span className="flex items-center gap-1 text-slate-700 dark:text-slate-300">
                 <Scale className="h-3 w-3" />
                 <span>SCALED RENDER (Acrobat/Thermal Mode)</span>
               </span>
@@ -687,7 +687,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
               </div>
             ) : (
               <div className="p-6 text-center max-w-sm text-slate-500 dark:text-slate-400 space-y-3">
-                <AlertTriangle className="h-10 w-10 text-amber-500 mx-auto animate-bounce" />
+                <AlertTriangle className="h-10 w-10 text-slate-700 dark:text-slate-300 mx-auto animate-bounce" />
                 <p className="font-extrabold text-xs">{t.noCanvas}</p>
                 <code className="text-[10px] block font-mono bg-slate-200 dark:bg-slate-850 p-1.5 rounded select-all">Canvas ID: {elementId}</code>
               </div>
@@ -699,7 +699,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
             
             {/* Sec 1: Sizing config fields */}
             <div className="space-y-3 border-b pb-3 border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-extrabold text-xs uppercase tracking-wide">
+              <div className="flex items-center gap-1.5 text-slate-800 dark:text-slate-200 font-extrabold text-xs uppercase tracking-wide">
                 <Sliders className="h-4 w-4" />
                 <span>{t.settingsHeader}</span>
               </div>
@@ -712,7 +712,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                     onClick={() => setSelectedFormat('A4')}
                     className={`py-2 px-3 rounded-xl font-bold flex flex-col items-center gap-1 justify-center border cursor-pointer transition-all ${
                       selectedFormat === 'A4'
-                        ? 'bg-indigo-600 border-indigo-700 text-white shadow-md'
+                        ? 'bg-slate-900 border-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-md'
                         : 'bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 border-slate-250 dark:border-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
@@ -724,7 +724,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                     onClick={() => setSelectedFormat('Thermal')}
                     className={`py-2 px-3 rounded-xl font-bold flex flex-col items-center gap-1 justify-center border cursor-pointer transition-all ${
                       selectedFormat === 'Thermal'
-                        ? 'bg-indigo-600 border-indigo-700 text-white shadow-md'
+                        ? 'bg-slate-900 border-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-md'
                         : 'bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 border-slate-250 dark:border-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
@@ -738,7 +738,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
               <div className="space-y-1">
                 <div className="flex justify-between items-center text-[10px] font-black uppercase text-slate-500">
                   <span>{t.margins}</span>
-                  <span className="text-indigo-600 dark:text-indigo-400 leading-none">{paddingMm}mm</span>
+                  <span className="text-slate-900 dark:text-slate-100 leading-none">{paddingMm}mm</span>
                 </div>
                 <input 
                   type="range" 
@@ -746,7 +746,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                   max="30" 
                   value={paddingMm}
                   onChange={(e) => setPaddingMm(parseInt(e.target.value))}
-                  className="w-full accent-indigo-600 h-1.5 cursor-pointer bg-slate-150 dark:bg-slate-800 rounded-lg"
+                  className="w-full accent-slate-900 h-1.5 cursor-pointer bg-slate-150 dark:bg-slate-800 rounded-lg"
                 />
               </div>
 
@@ -756,7 +756,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                   type="checkbox"
                   checked={inkSaver}
                   onChange={(e) => setInkSaver(e.target.checked)}
-                  className="accent-indigo-600 rounded h-3.5 w-3.5 mt-0.5"
+                  className="accent-slate-900 rounded h-3.5 w-3.5 mt-0.5"
                 />
                 <div className="text-[10px] leading-tight flex-1">
                   <span className="font-extrabold text-slate-850 dark:text-slate-100 block">{t.inkSaverTitle}</span>
@@ -771,7 +771,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                 <span className="font-extrabold text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                   {language === 'SW' ? 'JARIBIO LA MPANGILIO' : 'ALIGNMENT & WEIGHT CALIBRATION'}
                 </span>
-                <span className={`h-1.5 w-1.5 rounded-full ${isTestPageMode ? 'bg-indigo-500 animate-pulse' : 'bg-slate-300'}`}></span>
+                <span className={`h-1.5 w-1.5 rounded-full ${isTestPageMode ? 'bg-slate-900 dark:bg-slate-100 animate-pulse' : 'bg-slate-300'}`}></span>
               </div>
               <p className="text-[9.5px] text-slate-450 leading-tight">
                 {language === 'SW'
@@ -783,8 +783,8 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                 onClick={() => setIsTestPageMode(!isTestPageMode)}
                 className={`w-full py-1.5 px-3 rounded-lg text-[9.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   isTestPageMode
-                    ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-md'
-                    : 'bg-indigo-50 dark:bg-slate-900 border border-indigo-200/50 dark:border-indigo-950/50 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-400'
+                    ? 'bg-slate-900 hover:bg-slate-800 text-white shadow-md'
+                    : 'bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-200 text-slate-800 dark:text-slate-200'
                 }`}
               >
                 <CheckCircle className="h-3.5 w-3.5 shrink-0" />
@@ -801,13 +801,13 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
               <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
                 <div className="flex justify-between items-center">
                   <span className="font-extrabold text-[10px] text-slate-700 dark:text-slate-350 tracking-wide uppercase">{t.diagnosticsTitle}</span>
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-slate-900 dark:bg-slate-100 animate-ping"></span>
                 </div>
 
                 <div className="space-y-1.5 text-[11px] leading-relaxed">
                   <div className="flex justify-between py-0.5 border-b border-slate-200/40">
                     <span className="text-slate-400 font-medium">{t.diagnosticsCheckNode}</span>
-                    <span className={`font-bold ${elementFound ? 'text-emerald-600' : 'text-rose-500'}`}>
+                    <span className={`font-bold ${elementFound ? 'text-slate-900 dark:text-slate-100' : 'text-slate-500'}`}>
                       {elementFound ? t.checkOk : t.checkFail}
                     </span>
                   </div>
@@ -819,14 +819,14 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
 
                   <div className="flex justify-between py-0.5 border-b border-slate-200/40">
                     <span className="text-slate-400 font-medium">{t.diagnosticsQuality}</span>
-                    <span className={`font-bold ${containsHeavyBackgrounds ? 'text-amber-500' : 'text-emerald-500'}`}>
+                    <span className={`font-bold ${containsHeavyBackgrounds ? 'text-slate-700 dark:text-slate-300' : 'text-slate-900 dark:text-slate-100'}`}>
                       {containsHeavyBackgrounds ? t.checkWarning : t.checkNormal}
                     </span>
                   </div>
 
                   <div className="flex justify-between py-0.5 border-b border-slate-200/40">
                     <span className="text-slate-400 font-medium">{t.diagnosticsItems}</span>
-                    <span className="font-bold text-indigo-600 dark:text-indigo-400 font-mono text-[10px]">{itemCount} lines</span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100 font-mono text-[10px]">{itemCount} lines</span>
                   </div>
                 </div>
 
@@ -834,7 +834,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                   <span className="font-bold text-slate-600 dark:text-slate-300 block uppercase mb-1">{t.diagnosticsRecommend}</span>
                   <ul className="list-disc pl-3.5 space-y-0.5">
                     {containsHeavyBackgrounds && (
-                      <li className="text-amber-600 dark:text-amber-400 font-semibold">Toner Warning: Turn on Eco Ink-Saver to safeguard printer and budget!</li>
+                      <li className="text-slate-800 dark:text-slate-200 font-semibold">Toner Warning: Turn on Eco Ink-Saver to safeguard printer and budget!</li>
                     )}
                     {itemCount > 15 && selectedFormat === 'A4' && (
                       <li>Multi-page detected. Set margin to 5mm to tightly group the footer summary elements.</li>
@@ -846,9 +846,9 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
             )}
 
             {/* Fail-Safe Payment checkout notice box if printing fails */}
-            <div className="bg-rose-500/10 dark:bg-rose-950/20 border border-rose-500/30 rounded-xl p-3 space-y-2 text-[10.5px] leading-relaxed select-none">
-              <div className="flex items-center gap-1.5 font-extrabold text-rose-700 dark:text-rose-400 uppercase">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500 animate-pulse" />
+            <div className="bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-3 space-y-2 text-[10.5px] leading-relaxed select-none">
+              <div className="flex items-center gap-1.5 font-extrabold text-slate-900 dark:text-slate-100 uppercase">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-slate-800 dark:text-slate-200 animate-pulse" />
                 <span>{language === 'SW' ? 'UKISHINDWA KUPRINT RISITI:' : 'IF RECEIPT PRINTING FAILS:'}</span>
               </div>
               <p className="text-slate-600 dark:text-slate-350">
@@ -859,14 +859,14 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
               </p>
               <div className="space-y-1 text-[9.5px] font-bold text-slate-700 dark:text-slate-300">
                 <div>
-                  <span className="text-amber-600 dark:text-amber-500">● 1. </span>
+                  <span className="text-slate-900 dark:text-slate-100">● 1. </span>
                   {language === 'SW' 
                     ? 'Bofya "Chapa kwenye Dirisha Jipya (Fail-Safe)" ili kukwepa vizuizi vyote vya kivinjari.'
                     : 'Click "Print via New Window (Fail-Safe)" to bypass sandbox iframe locks.'
                   }
                 </div>
                 <div>
-                  <span className="text-amber-600 dark:text-amber-500">● 2. </span>
+                  <span className="text-slate-900 dark:text-slate-100">● 2. </span>
                   {language === 'SW' 
                     ? 'Bofya "Pakua Faili" na ulifungue kwenye kisaidizi au kompyuta yako ili uchape dharura.'
                     : 'Click "Save / Export Vector File" to export as document on desktop and print directly.'
@@ -883,7 +883,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                 type="button"
                 onClick={handleIframePrint}
                 disabled={!elementFound}
-                className={`w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold uppercase rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-lg shadow-indigo-500/10 text-[11px] tracking-wide`}
+                className={`w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-extrabold uppercase rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-lg text-[11px] tracking-wide`}
               >
                 <Printer className="h-4.5 w-4.5 animate-pulse" />
                 <span>{t.printPrimary}</span>
@@ -913,7 +913,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                           setBtPrinting(false);
                         }
                       }}
-                      className="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-extrabold uppercase rounded-xl flex items-center justify-center gap-1.5 cursor-pointer text-[10px]"
+                      className="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white font-extrabold uppercase rounded-xl flex items-center justify-center gap-1.5 cursor-pointer text-[10px]"
                     >
                       <Bluetooth className="h-4 w-4" />
                       <span>{btPrinting ? 'Sending to BT...' : `Bluetooth Print (${paperWidth})`}</span>
@@ -932,7 +932,7 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                     </button>
                   </div>
                   {btNotice && (
-                    <div className="text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5">
+                    <div className="text-[10px] font-semibold text-slate-800 bg-slate-100 border border-slate-300 rounded-lg px-2.5 py-1.5">
                       {btNotice}
                     </div>
                   )}
@@ -944,10 +944,10 @@ export default function PrintPreviewModal({ language, theme }: PrintPreviewModal
                 type="button"
                 onClick={handlePopupWindowPrint}
                 disabled={!elementFound}
-                className="w-full py-2 px-4 bg-amber-50 dark:bg-amber-950/20 hover:bg-amber-100 text-amber-800 dark:text-amber-300 font-extrabold uppercase rounded-xl flex items-center justify-center gap-2 border border-amber-200/50 dark:border-amber-900/30 cursor-pointer transition-all text-[10px] tracking-wide"
+                className="w-full py-2 px-4 bg-white dark:bg-slate-900 hover:bg-slate-100 text-slate-900 dark:text-slate-100 font-extrabold uppercase rounded-xl flex items-center justify-center gap-2 border border-slate-300 dark:border-slate-700 cursor-pointer transition-all text-[10px] tracking-wide"
                 title="Creates a standalone document pop-up window in standard sandboxed HTML format and instantly calls print(). Bridges all iframe print blockades."
               >
-                <ExternalLink className="h-4 w-4 text-amber-500" />
+                <ExternalLink className="h-4 w-4 text-slate-700 dark:text-slate-300" />
                 <span>{t.printFallback}</span>
               </button>
 

@@ -4,27 +4,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Remap legacy indigo & custom intermediate tokens to our calm enterprise slate & royal blue palette */
-  --color-indigo-50: #f1f5f9;
-  --color-indigo-100: #e2e8f0;
-  --color-indigo-150: #e2e8f0;
-  --color-indigo-200: #cbd5e1;
-  --color-indigo-300: #94a3b8;
-  --color-indigo-400: #3b82f6;
-  --color-indigo-500: #2563eb;
-  --color-indigo-505: #2563eb;
-  --color-indigo-600: #0f172a;
-  --color-indigo-605: #0f172a;
-  --color-indigo-650: #0f172a;
-  --color-indigo-700: #1e293b;
-  --color-indigo-705: #1e293b;
-  --color-indigo-750: #1e293b;
-  --color-indigo-800: #1e293b;
-  --color-indigo-850: #0f172a;
-  --color-indigo-900: #0f172a;
-  --color-indigo-950: #0f172a;
-
-  /* Register all custom intermediate slate tokens used across inner modules */
+  /* Register custom intermediate slate/gray tokens used across inner modules */
   --color-slate-55: #f8fafc;
   --color-slate-105: #f1f5f9;
   --color-slate-150: #e2e8f0;
@@ -44,29 +24,7 @@
   --color-slate-855: #0f172a;
   --color-slate-905: #0f172a;
 
-  /* Register custom intermediate accent tokens */
-  --color-emerald-250: #a7f3d0;
-  --color-emerald-450: #10b981;
-  --color-emerald-505: #10b981;
-  --color-emerald-850: #065f46;
-  --color-rose-450: #f43f5e;
-  --color-rose-455: #f43f5e;
-  --color-rose-505: #f43f5e;
-  --color-rose-650: #e11d48;
-  --color-red-650: #dc2626;
-  --color-red-705: #b91c1c;
-  --color-amber-201: #fde68a;
-  --color-amber-202: #fde68a;
-  --color-amber-305: #fcd34d;
-  --color-amber-505: #f59e0b;
-  --color-amber-550: #d97706;
-  --color-amber-801: #92400e;
-  --color-amber-805: #92400e;
-  --color-amber-808: #92400e;
-  --color-amber-850: #78350f;
-  --color-sky-505: #0ea5e9;
-  --color-blue-505: #3b82f6;
-  --color-blue-605: #2563eb;
+  --color-slate-tint-250: #cbd5e1;
   --color-gray-55: #f9fafb;
   --color-gray-150: #e5e7eb;
   --color-gray-250: #d1d5db;
@@ -93,25 +51,16 @@ body {
   line-height: 1.5;
 }
 
-/* Fix low contrast gray text globally */
-.text-slate-400 {
-  color: #64748b !important;
-}
-
-.text-slate-500 {
-  color: #475569 !important;
-}
-
-/* Improve input and select focus contrast across all inner forms */
+/* Improve input and select focus contrast across all forms */
 input, select, textarea {
   font-family: inherit;
-  border-color: #e2e8f0;
+  border-color: #cbd5e1;
 }
 
 input:focus, select:focus, textarea:focus {
   outline: none;
-  border-color: #2563eb !important;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #4f46e5 !important;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
 }
 
 input::placeholder, textarea::placeholder {
@@ -131,7 +80,6 @@ th {
    UNIFIED ENTERPRISE THEME ACROSS ALL INNER MODULES
    ========================================================= */
 
-/* Standardize card surfaces across all modules */
 main .rounded-2xl,
 main .rounded-xl {
   border-radius: 0.75rem;
@@ -140,14 +88,10 @@ main .rounded-xl {
 main .shadow-lg,
 main .shadow-md,
 main .shadow-sm {
-  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03) !important;
+  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.05) !important;
 }
 
-/* Refine overly aggressive font-black uppercase headings inside inner modules into clean enterprise typography */
-main h1,
-main h2,
-main h3,
-main h4 {
+main h2, main h3, main h4 {
   letter-spacing: -0.015em;
 }
 
@@ -160,22 +104,13 @@ main span.font-extrabold.uppercase {
   letter-spacing: -0.01em !important;
 }
 
-/* Upgrade tiny cramped 9px/10px text inside inner modules to readable enterprise sizing */
-main .text-\[9px\],
-main .text-\[9\.5px\],
-main .text-\[10px\],
-main .text-\[10\.5px\] {
-  font-size: 0.75rem !important;
-  line-height: 1.125rem !important;
-}
-
 /* Standardize table appearance across all inner modules */
 main table th {
   background-color: #f8fafc;
   color: #475569 !important;
   font-weight: 600 !important;
-  font-size: 0.75rem !important;
-  letter-spacing: 0.02em !important;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.03em !important;
   padding-top: 0.65rem !important;
   padding-bottom: 0.65rem !important;
   border-bottom: 1px solid #e2e8f0 !important;
@@ -185,11 +120,12 @@ main table td {
   padding-top: 0.75rem !important;
   padding-bottom: 0.75rem !important;
   font-size: 0.8125rem !important;
+  color: #334155;
   border-bottom: 1px solid #f1f5f9;
 }
 
 /* =========================================================
-   CALM ENTERPRISE SURFACE & WIDGET CARDS
+   CLEAN ENTERPRISE SURFACE & WIDGET CARDS
    ========================================================= */
 .widget-card {
   background-color: #ffffff;
@@ -201,7 +137,7 @@ main table td {
 
 .widget-card:hover {
   border-color: #cbd5e1;
-  box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 6px 14px -3px rgba(15, 23, 42, 0.06);
 }
 
 /* =========================================================
@@ -227,19 +163,19 @@ main table td {
 /* Subtle CSS scaling animation on hover (only applied when not dragging/drag-over) */
 @media (hover: hover) and (pointer: fine) {
   .kpi-card:not(.kpi-dragging):not(.kpi-drag-over):hover {
-    transform: translateY(-2px) scale(1.015);
+    transform: translateY(-2px);
     border-color: #cbd5e1;
-    box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
+    box-shadow: 0 10px 22px -6px rgba(15, 23, 42, 0.09), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
   }
 }
 
 /* Active Dragging state (Unified across Mobile Touch & Desktop Pointer) */
 .kpi-card.kpi-dragging {
   opacity: 0.65 !important;
-  transform: scale(0.97) translateY(0) !important;
-  border: 2px dashed #3b82f6 !important;
-  background-color: rgba(239, 246, 255, 0.85) !important;
-  box-shadow: inset 0 2px 4px 0 rgba(59, 130, 246, 0.08), 0 4px 10px -1px rgba(0, 0, 0, 0.08) !important;
+  transform: scale(0.98) translateY(0) !important;
+  border: 2px dashed #4f46e5 !important;
+  background-color: #eef2ff !important;
+  box-shadow: inset 0 2px 4px 0 rgba(79, 70, 229, 0.08), 0 4px 10px -1px rgba(15, 23, 42, 0.08) !important;
   cursor: grabbing !important;
   z-index: 10;
 }
@@ -247,9 +183,9 @@ main table td {
 /* Active Drop Target (Drag Over) state (Unified across Mobile Touch & Desktop Pointer) */
 .kpi-card.kpi-drag-over {
   transform: scale(1.02) translateY(-3px) !important;
-  border: 2px solid #2563eb !important;
-  background-color: rgba(239, 246, 255, 0.95) !important;
-  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.22), 0 16px 24px -5px rgba(37, 99, 235, 0.14) !important;
+  border: 2px solid #10b981 !important;
+  background-color: #ecfdf5 !important;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.16), 0 16px 24px -5px rgba(15, 23, 42, 0.12) !important;
   z-index: 30;
 }
 

@@ -618,7 +618,7 @@ export default function EcommerceStore({
                   {profile.name || 'Duka OS Store'}
                 </h2>
                 {isTabletKiosk && (
-                  <span className="text-[11px] font-semibold text-emerald-700">
+                  <span className="text-[11px] font-semibold text-slate-700">
                     · {sw ? 'Hali ya Tablet ya Mteja' : 'Customer Tablet Kiosk'}
                   </span>
                 )}
@@ -676,10 +676,14 @@ export default function EcommerceStore({
                       : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
                   }`}
                 >
-                  <ClipboardList className={`h-4 w-4 ${storeView === 'orders' ? 'text-emerald-400' : 'text-blue-600'}`} />
+                  <ClipboardList className={`h-4 w-4 ${storeView === 'orders' ? 'text-slate-300' : 'text-slate-900'}`} />
                   <span>{sw ? 'Oda za Wateja' : 'Customer Orders'}</span>
                   {pendingOrdersCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-mono text-[10px] leading-none">
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full font-mono text-[10px] leading-none font-bold ${
+                        storeView === 'orders' ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'
+                      }`}
+                    >
                       {pendingOrdersCount}
                     </span>
                   )}
@@ -694,7 +698,7 @@ export default function EcommerceStore({
                   }}
                   className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <QrCode className="h-4 w-4 text-blue-600" />
+                  <QrCode className="h-4 w-4 text-slate-900" />
                   <span>{sw ? 'QR Code ya Duka' : 'Shop QR Catalog'}</span>
                 </button>
 
@@ -706,7 +710,7 @@ export default function EcommerceStore({
                   }}
                   className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <MonitorSmartphone className="h-4 w-4 text-emerald-400" />
+                  <MonitorSmartphone className="h-4 w-4 text-slate-300" />
                   <span>{sw ? 'Weka Kwenye Tablet' : 'Open Tablet Kiosk'}</span>
                 </button>
               </>
@@ -718,7 +722,7 @@ export default function EcommerceStore({
                 setCheckedOutSuccess(false);
                 setShowCartDrawer(true);
               }}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl flex items-center gap-2 text-xs transition-colors cursor-pointer"
+              className="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 px-4 rounded-xl flex items-center gap-2 text-xs transition-colors cursor-pointer"
               id="digital-shop-cart-header"
             >
               <ShoppingCart className="h-4 w-4" />
@@ -731,7 +735,7 @@ export default function EcommerceStore({
               <button
                 type="button"
                 onClick={() => setExitPinModalOpen(true)}
-                className="px-3 py-2.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-300 text-slate-700 hover:text-rose-700 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="px-3 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 hover:text-slate-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
                 title={sw ? 'Toka kwenye hali ya Tablet (Inahitaji PIN ya Mmiliki)' : 'Exit Tablet Kiosk (Requires Owner PIN)'}
               >
                 <Lock className="h-3.5 w-3.5" />
@@ -742,19 +746,19 @@ export default function EcommerceStore({
         </div>
 
         {checkedOutSuccess && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+          <div className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
             <div className="flex items-center gap-3">
-              <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
+              <CheckCircle2 className="h-6 w-6 text-slate-900 shrink-0" />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <strong className="text-emerald-900 font-bold text-xs">
+                  <strong className="text-slate-900 font-bold text-xs">
                     {sw ? 'Oda Imepokelewa Kikamilifu!' : 'Order Placed Successfully!'}
                   </strong>
-                  <span className="font-mono font-extrabold text-xs px-2 py-0.5 rounded bg-emerald-900 text-white">
+                  <span className="font-mono font-extrabold text-xs px-2 py-0.5 rounded bg-slate-900 text-white">
                     #{lastOrderRef}
                   </span>
                 </div>
-                <span className="text-emerald-800 text-[11px] block mt-0.5">
+                <span className="text-slate-700 text-[11px] block mt-0.5">
                   {sw
                     ? 'Oda imerekodiwa kwa namba yake na stoki ya tawi hili imesasishwa moja kwa moja.'
                     : 'Your order number is recorded and branch stock has been updated automatically.'}
@@ -781,7 +785,10 @@ export default function EcommerceStore({
                             whatsapp: profile.whatsapp,
                             email: profile.email,
                             website: profile.website,
-                            tinNumber: profile.tinNumber
+                            tinNumber: profile.tinNumber,
+                            lipaNamba: profile.lipaNamba,
+                            lipaNetwork: profile.lipaNetwork,
+                            lipaAccountName: profile.lipaAccountName
                           },
                           sw
                         );
@@ -791,7 +798,7 @@ export default function EcommerceStore({
                     }}
                     className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <FileText className="h-3.5 w-3.5 text-rose-400" />
+                    <FileText className="h-3.5 w-3.5 text-slate-300" />
                     <span>PDF</span>
                   </button>
                   <button
@@ -808,13 +815,16 @@ export default function EcommerceStore({
                           whatsapp: profile.whatsapp,
                           email: profile.email,
                           website: profile.website,
-                          tinNumber: profile.tinNumber
+                          tinNumber: profile.tinNumber,
+                          lipaNamba: profile.lipaNamba,
+                          lipaNetwork: profile.lipaNetwork,
+                          lipaAccountName: profile.lipaAccountName
                         },
                         sw,
                         80
                       )
                     }
-                    className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-900 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-900 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Printer className="h-3.5 w-3.5" />
                     <span>Thermal</span>
@@ -824,7 +834,7 @@ export default function EcommerceStore({
               <button
                 type="button"
                 onClick={() => setCheckedOutSuccess(false)}
-                className="text-emerald-700 hover:text-emerald-900 font-bold px-2 cursor-pointer"
+                className="text-slate-600 hover:text-slate-900 font-bold px-2 cursor-pointer"
               >
                 ✕
               </button>
@@ -838,7 +848,7 @@ export default function EcommerceStore({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <ClipboardList className="h-4 w-4 text-blue-600" />
+                  <ClipboardList className="h-4 w-4 text-slate-900" />
                   <span>
                     {sw
                       ? `Oda za Wateja — ${activeBranchObj?.name || 'Duka Hili'}`
@@ -883,7 +893,7 @@ export default function EcommerceStore({
                       ? 'Tafuta kwa Namba ya Oda (#ORD-...), jina, au simu...'
                       : 'Search by Order Number (#ORD-...), customer name, or phone...'
                   }
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-slate-900"
                 />
               </div>
 
@@ -932,13 +942,13 @@ export default function EcommerceStore({
             </div>
 
             {ordersError && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold">
+              <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 text-[11px] font-semibold">
                 {ordersError}
               </div>
             )}
 
             {!firebaseAuth.currentUser?.emailVerified && (
-              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-[11px] flex flex-wrap items-center justify-between gap-2">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-[11px] flex flex-wrap items-center justify-between gap-2">
                 <span>
                   {sw
                     ? 'Unganisha Cloud Backup (Email iliyothibitishwa) ili upokee oda mpya zinazotumwa na wateja kwa QR Code kwenye simu zao.'
@@ -987,7 +997,10 @@ export default function EcommerceStore({
                     whatsapp: profile.whatsapp,
                     email: profile.email,
                     website: profile.website,
-                    tinNumber: profile.tinNumber
+                    tinNumber: profile.tinNumber,
+                    lipaNamba: profile.lipaNamba,
+                    lipaNetwork: profile.lipaNetwork,
+                    lipaAccountName: profile.lipaAccountName
                   };
 
                   return (
@@ -1011,7 +1024,7 @@ export default function EcommerceStore({
                               className="px-2 py-1 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
                             >
                               {copiedOrderNum === ord.orderNumber ? (
-                                <Check className="h-3 w-3 text-emerald-600" />
+                                <Check className="h-3 w-3 text-slate-900" />
                               ) : (
                                 <Copy className="h-3 w-3" />
                               )}
@@ -1034,7 +1047,7 @@ export default function EcommerceStore({
                             </span>
                             <a
                               href={`tel:${ord.customerPhone.replace(/\s+/g, '')}`}
-                              className="font-mono text-blue-700 hover:underline inline-flex items-center gap-1"
+                              className="font-mono text-slate-900 hover:underline inline-flex items-center gap-1"
                             >
                               <Phone className="h-3.5 w-3.5" />
                               {ord.customerPhone}
@@ -1048,6 +1061,16 @@ export default function EcommerceStore({
                                 : ord.deliveryAddress || '-'}
                             </span>
                           </div>
+                          {(ord.paymentNetwork || ord.paymentReference) && (
+                            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-[11px] font-mono font-bold mt-1">
+                              <span>
+                                {sw ? 'Malipo:' : 'Payment:'} {ord.paymentNetwork || 'Mobile Money'}
+                              </span>
+                              {ord.paymentReference && (
+                                <span>· Ref: {ord.paymentReference}</span>
+                              )}
+                            </div>
+                          )}
                           {ord.note && (
                             <p className="text-[11px] text-slate-500 italic">"{ord.note}"</p>
                           )}
@@ -1076,7 +1099,7 @@ export default function EcommerceStore({
                               }}
                               className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                             >
-                              <FileText className="h-3 w-3 text-rose-400" />
+                              <FileText className="h-3 w-3 text-slate-300" />
                               <span>{downloadingPdfId === ord.id ? '...' : 'PDF (A4)'}</span>
                             </button>
                             <button
@@ -1084,7 +1107,7 @@ export default function EcommerceStore({
                               onClick={() => printOrderThermalSlip(ord, shopMetaForDoc, sw, 80)}
                               className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <Printer className="h-3 w-3 text-blue-600" />
+                              <Printer className="h-3 w-3 text-slate-900" />
                               <span>Thermal</span>
                             </button>
                           </div>
@@ -1111,9 +1134,9 @@ export default function EcommerceStore({
                       </div>
 
                       {/* Seller Comment Box (live notification to customer) */}
-                      <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center gap-2">
+                      <div className="bg-slate-50 border border-slate-300 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center gap-2">
                         <div className="relative flex-1">
-                          <MessageSquareText className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-blue-600" />
+                          <MessageSquareText className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-700" />
                           <input
                             type="text"
                             maxLength={300}
@@ -1129,14 +1152,14 @@ export default function EcommerceStore({
                                 ? 'Andika maoni kwa mteja (mf. "Oda ipo tayari kuchukuliwa saa 10" au sababu ya kukataa)...'
                                 : 'Write a live comment to customer (e.g. pickup time, stock note, or rejection reason)...'
                             }
-                            className="w-full bg-white border border-blue-200 rounded-lg pl-8 pr-3 py-1.5 text-[11px] text-slate-900 focus:outline-none focus:border-blue-600"
+                            className="w-full bg-white border border-slate-300 rounded-lg pl-8 pr-3 py-1.5 text-[11px] text-slate-900 focus:outline-none focus:border-slate-900"
                           />
                         </div>
                         <button
                           type="button"
                           disabled={updatingOrderId === ord.id}
                           onClick={() => void handleOrderAction(ord, ord.status, draftComment)}
-                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] cursor-pointer disabled:opacity-60 shrink-0"
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-[11px] cursor-pointer disabled:opacity-60 shrink-0"
                         >
                           {sw ? 'Tuma Maoni' : 'Save Note'}
                         </button>
@@ -1149,7 +1172,7 @@ export default function EcommerceStore({
                               type="button"
                               disabled={updatingOrderId === ord.id}
                               onClick={() => void handleOrderAction(ord, 'Received')}
-                              className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                              className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               <span>{sw ? 'Pokea Oda (Received)' : 'Mark Received'}</span>
@@ -1160,7 +1183,7 @@ export default function EcommerceStore({
                               type="button"
                               disabled={updatingOrderId === ord.id}
                               onClick={() => void handleOrderAction(ord, 'Confirmed')}
-                              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               <span>{sw ? 'Thibitisha Oda' : 'Confirm Order'}</span>
@@ -1171,11 +1194,7 @@ export default function EcommerceStore({
                               <button
                                 type="button"
                                 onClick={() => handleSendOrderToPOS(ord)}
-                                className={`px-3 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shadow-xs ${
-                                  ord.status === 'Confirmed'
-                                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                                    : 'bg-slate-900 hover:bg-slate-800 text-white'
-                                }`}
+                                className="px-3 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shadow-xs bg-slate-900 hover:bg-slate-800 text-white"
                               >
                                 <ShoppingCart className="h-3.5 w-3.5" />
                                 <span>{sw ? 'Peleka POS Lipia' : 'Send to POS Checkout'}</span>
@@ -1184,7 +1203,7 @@ export default function EcommerceStore({
                                 type="button"
                                 disabled={updatingOrderId === ord.id}
                                 onClick={() => void handleOrderAction(ord, 'Completed')}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
                               >
                                 <CheckSquare className="h-3.5 w-3.5" />
                                 <span>{sw ? 'Kamilisha & Kata Stoki' : 'Complete & Deduct Stock'}</span>
@@ -1193,7 +1212,7 @@ export default function EcommerceStore({
                                 type="button"
                                 disabled={updatingOrderId === ord.id}
                                 onClick={() => void handleOrderAction(ord, 'Rejected')}
-                                className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                                className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
                               >
                                 <XCircle className="h-3.5 w-3.5" />
                                 <span>{sw ? 'Kataa Oda (Rejected)' : 'Reject Order'}</span>
@@ -1207,7 +1226,7 @@ export default function EcommerceStore({
                             href={`https://wa.me/${cleanCustPhone}?text=${encodeURIComponent(custWaMsg)}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-semibold text-[11px] flex items-center gap-1.5"
+                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-semibold text-[11px] flex items-center gap-1.5"
                           >
                             <Send className="h-3 w-3" />
                             <span>{sw ? 'Mtaarifu Mteja WhatsApp' : 'WhatsApp Customer'}</span>
@@ -1249,7 +1268,7 @@ export default function EcommerceStore({
 
             <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
               <div className="flex items-center gap-2 font-bold text-slate-900 text-xs">
-                <Info className="h-4 w-4 text-blue-600 shrink-0" />
+                <Info className="h-4 w-4 text-slate-900 shrink-0" />
                 <span>{sw ? 'Mawasiliano ya Duka' : 'Shop Help & Support'}</span>
               </div>
               <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -1260,7 +1279,7 @@ export default function EcommerceStore({
               {profile.phone && (
                 <a
                   href={`tel:${profile.phone.replace(/\s+/g, '')}`}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-600 hover:text-blue-800"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-900 hover:text-slate-700"
                 >
                   <Phone className="h-3.5 w-3.5" />
                   <span>{profile.phone}</span>
@@ -1282,7 +1301,7 @@ export default function EcommerceStore({
                 }
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="bg-white border border-slate-200 w-full rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-medium text-xs text-slate-900"
+                className="bg-white border border-slate-200 w-full rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 font-medium text-xs text-slate-900"
               />
             </div>
 
@@ -1351,7 +1370,7 @@ export default function EcommerceStore({
 
                         <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 mb-1">
                           <span className="truncate">{p.category}</span>
-                          <span className="font-mono tabular-nums text-emerald-700 font-semibold shrink-0">
+                          <span className="font-mono tabular-nums text-slate-700 font-semibold shrink-0">
                             {stockLeft} {p.unit || 'pcs'}
                           </span>
                         </div>
@@ -1362,7 +1381,7 @@ export default function EcommerceStore({
                           <p className="text-[11px] text-slate-500 line-clamp-2 mt-1">{p.description}</p>
                         )}
                         {hasWholesale && (
-                          <p className="text-[11px] text-blue-700 font-semibold mt-1.5 font-mono tabular-nums">
+                          <p className="text-[11px] text-slate-700 font-semibold mt-1.5 font-mono tabular-nums">
                             {sw
                               ? `Jumla: TZS ${p.wholesalePrice.toLocaleString()} (${p.minWholesaleQty || 5}+)`
                               : `Wholesale: TZS ${p.wholesalePrice.toLocaleString()} (${p.minWholesaleQty || 5}+)`}
@@ -1400,7 +1419,7 @@ export default function EcommerceStore({
             <div className="space-y-5">
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                 <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                  <ShoppingCart className="h-5 w-5 text-blue-600" />
+                  <ShoppingCart className="h-5 w-5 text-slate-900" />
                   <span>{sw ? 'Kikapu Chako cha Oda' : 'Customer Order Bag'}</span>
                 </span>
                 <button
@@ -1487,7 +1506,7 @@ export default function EcommerceStore({
                     </div>
                     <div className="flex justify-between border-t border-slate-200 font-extrabold text-slate-900 text-sm pt-2.5">
                       <span>{sw ? 'Jumla ya Kulipa:' : 'Order Total:'}</span>
-                      <span className="font-mono tabular-nums text-blue-700">
+                      <span className="font-mono tabular-nums text-slate-900">
                         TZS {cartSubtotal.toLocaleString()}
                       </span>
                     </div>
@@ -1582,7 +1601,7 @@ export default function EcommerceStore({
                           href={buildWhatsappOrderHref()}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs"
+                          className="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs"
                         >
                           <Send className="h-3.5 w-3.5" />
                           <span>{sw ? 'Tuma Oda WhatsApp Pia' : 'Also Send Order on WhatsApp'}</span>
@@ -1607,7 +1626,7 @@ export default function EcommerceStore({
           <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden text-xs">
             <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <QrCode className="h-5 w-5 text-emerald-400" />
+                <QrCode className="h-5 w-5 text-slate-300" />
                 <div>
                   <h3 className="font-bold text-sm">
                     {sw ? 'QR Code ya Duka la Mtandaoni' : 'Public Shop QR Catalog'}
@@ -1632,7 +1651,7 @@ export default function EcommerceStore({
               {/* Per-Shop / Branch Selector */}
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <label className="font-bold text-slate-800 text-[11px] flex items-center gap-1.5">
-                  <Store className="h-3.5 w-3.5 text-blue-600" />
+                  <Store className="h-3.5 w-3.5 text-slate-900" />
                   <span>
                     {sw ? 'Chagua Duka / Tawi la Kuchapisha Mtandaoni' : 'Select Shop / Branch Storefront'}
                   </span>
@@ -1662,7 +1681,7 @@ export default function EcommerceStore({
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Globe className="h-4 w-4 text-blue-600 shrink-0" />
+                    <Globe className="h-4 w-4 text-slate-900 shrink-0" />
                     <span className="font-bold text-slate-900">
                       {sw ? 'Chapisha Duka Hili Mtandaoni' : 'Publish This Storefront Live'}
                     </span>
@@ -1695,8 +1714,8 @@ export default function EcommerceStore({
                   <div
                     className={`p-2.5 rounded-lg border text-[11px] font-semibold flex flex-col gap-2 ${
                       qrPublishMsg.type === 'ok'
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                        ? 'bg-slate-100 border-slate-300 text-slate-900'
+                        : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   >
                     <span>{qrPublishMsg.text}</span>
@@ -1728,17 +1747,17 @@ export default function EcommerceStore({
                       src={profile.logoUrl}
                       alt={profile.name}
                       referrerPolicy="no-referrer"
-                      className="h-14 w-14 rounded-2xl object-contain bg-white p-1 border-2 border-emerald-400"
+                      className="h-14 w-14 rounded-2xl object-contain bg-white p-1 border-2 border-slate-300"
                     />
                   )}
-                  <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-emerald-400">
+                  <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-slate-300">
                     {sw ? 'DUKA LA MTANDAONI · SKANI HAPA' : 'DIGITAL STOREFRONT · SCAN TO SHOP'}
                   </span>
                   <h4 className="text-xl font-black tracking-tight text-white">
                     {profile.name || 'Duka OS Shop'}
                   </h4>
                   <div className="flex flex-wrap items-center justify-center gap-1.5">
-                    <span className="px-3 py-0.5 rounded-full bg-blue-600 text-white font-bold text-[11px]">
+                    <span className="px-3 py-0.5 rounded-full bg-slate-700 text-white font-bold text-[11px]">
                       {qrBranchObj?.name || (sw ? 'Tawi Kuu' : 'Main Branch')}
                     </span>
                     {qrBranchObj?.manager && (
@@ -1778,7 +1797,7 @@ export default function EcommerceStore({
                   {/* 3-Step Visual Customer Guide */}
                   <div className="grid grid-cols-3 gap-2 text-left">
                     <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                      <span className="font-mono font-black text-[10px] text-blue-600 block">
+                      <span className="font-mono font-black text-[10px] text-slate-900 block">
                         {sw ? '1. SKANI QR' : '1. SCAN QR'}
                       </span>
                       <span className="text-[10px] text-slate-600 leading-tight block mt-0.5">
@@ -1786,7 +1805,7 @@ export default function EcommerceStore({
                       </span>
                     </div>
                     <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                      <span className="font-mono font-black text-[10px] text-blue-600 block">
+                      <span className="font-mono font-black text-[10px] text-slate-900 block">
                         {sw ? '2. CHAGUA' : '2. SELECT'}
                       </span>
                       <span className="text-[10px] text-slate-600 leading-tight block mt-0.5">
@@ -1794,7 +1813,7 @@ export default function EcommerceStore({
                       </span>
                     </div>
                     <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                      <span className="font-mono font-black text-[10px] text-blue-600 block">
+                      <span className="font-mono font-black text-[10px] text-slate-900 block">
                         {sw ? '3. FUATILIA' : '3. TRACK'}
                       </span>
                       <span className="text-[10px] text-slate-600 leading-tight block mt-0.5">
@@ -1806,7 +1825,7 @@ export default function EcommerceStore({
 
                 {/* Dark Footer Contact Strip */}
                 <div className="bg-slate-900 text-white px-4 py-3 text-[11px] font-mono space-y-0.5">
-                  <div className="font-bold text-emerald-300">
+                  <div className="font-bold text-slate-200">
                     {[
                       qrBranchObj?.phone || profile.phone,
                       profile.whatsapp && profile.whatsapp !== (qrBranchObj?.phone || profile.phone)
@@ -1816,9 +1835,12 @@ export default function EcommerceStore({
                       .filter(Boolean)
                       .join(' · ')}
                   </div>
-                  {(profile.email || profile.website || profile.tinNumber) && (
+                    {(profile.email || profile.website || profile.tinNumber || profile.lipaNamba) && (
                     <div className="text-[10px] text-slate-300">
                       {[
+                        profile.lipaNamba
+                          ? `${profile.lipaNetwork || 'Lipa Namba'}: ${profile.lipaNamba}`
+                          : '',
                         profile.email,
                         profile.website,
                         profile.tinNumber ? `TIN: ${profile.tinNumber}` : ''
@@ -1846,7 +1868,7 @@ export default function EcommerceStore({
                       }}
                       className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-800 font-semibold text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
                     >
-                      {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedLink ? <Check className="h-3.5 w-3.5 text-slate-900" /> : <Copy className="h-3.5 w-3.5" />}
                       <span>{copiedLink ? (sw ? 'Imenakiliwa' : 'Copied') : sw ? 'Nakili Link' : 'Copy'}</span>
                     </button>
                   </div>
@@ -1869,6 +1891,9 @@ export default function EcommerceStore({
                             email: profile.email,
                             website: profile.website,
                             tinNumber: profile.tinNumber,
+                            lipaNamba: profile.lipaNamba,
+                            lipaNetwork: profile.lipaNetwork,
+                            lipaAccountName: profile.lipaAccountName,
                             qrUrl: publicQrUrl,
                             sw
                           });
@@ -1876,7 +1901,7 @@ export default function EcommerceStore({
                           setDownloadingPosterPdf(false);
                         }
                       }}
-                      className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                     >
                       <Download className="h-4 w-4" />
                       <span>{downloadingPosterPdf ? '...' : sw ? 'Pakua Poster PDF' : 'Download Poster PDF'}</span>
@@ -1898,7 +1923,7 @@ export default function EcommerceStore({
                       href={publicQrUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5"
+                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold text-xs flex items-center justify-center gap-1.5"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       <span>{sw ? 'Jaribu Link' : 'Preview'}</span>
@@ -1906,7 +1931,7 @@ export default function EcommerceStore({
                   </div>
                 </div>
               ) : (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
+                <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 text-[11px] leading-relaxed">
                   {sw
                     ? 'Ili QR Code hii ifunguke kwenye simu za wateja wengine, bonyeza "Sasisha / Chapisha" hapo juu ukiwa umeunganishwa na Email ya Cloud Backup.'
                     : 'Click "Publish / Update" above while signed into Cloud Backup so external customer phones can load your shop catalog.'}

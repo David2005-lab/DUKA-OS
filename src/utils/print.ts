@@ -400,7 +400,7 @@ export const printCanvasToPDF = (docTitle: string = 'Invoice_Document', paddingM
           border-color: #1e293b !important;
           box-shadow: none !important;
         }
-        .bg-indigo-600, .bg-slate-100, .bg-slate-50, .bg-sky-50 {
+        .bg-slate-900, .bg-slate-100, .bg-slate-50, .bg-slate-200 {
           background-color: #f1f5f9 !important;
           color: #000000 !important;
         }

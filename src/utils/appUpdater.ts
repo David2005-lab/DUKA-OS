@@ -6,8 +6,6 @@
  * Detects new server deployments and Service Worker updates for all online clients.
  */
 
-import { registerSW } from 'virtual:pwa-register';
-
 export interface AppUpdateInfo {
   hasUpdate: boolean;
   currentVersion: string;
@@ -82,22 +80,11 @@ export function initAppUpdaterServiceWorker() {
       }
     });
 
-    try {
-      updateSWFn = registerSW({
-        immediate: true,
-        onNeedRefresh() {
-          swUpdateWaiting = true;
-          notifyListeners({
-            hasUpdate: true,
-            currentVersion: CURRENT_APP_VERSION,
-            latestVersion: 'new-sw-ready',
-            checkedAt: new Date().toISOString(),
-            source: 'service-worker'
-          });
-        },
-        onRegisteredSW(_swUrl, registration) {
-          swRegistration = registration || null;
-          if (registration?.waiting) {
+    void import('virtual:pwa-register')
+      .then(({ registerSW }) => {
+        updateSWFn = registerSW({
+          immediate: true,
+          onNeedRefresh() {
             swUpdateWaiting = true;
             notifyListeners({
               hasUpdate: true,
@@ -106,33 +93,46 @@ export function initAppUpdaterServiceWorker() {
               checkedAt: new Date().toISOString(),
               source: 'service-worker'
             });
-          }
-          if (registration) {
-            registration.addEventListener('updatefound', () => {
-              const installing = registration.installing;
-              if (!installing) return;
-              installing.addEventListener('statechange', () => {
-                if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-                  swUpdateWaiting = true;
-                  notifyListeners({
-                    hasUpdate: true,
-                    currentVersion: CURRENT_APP_VERSION,
-                    latestVersion: 'new-sw-ready',
-                    checkedAt: new Date().toISOString(),
-                    source: 'service-worker'
-                  });
-                }
+          },
+          onRegisteredSW(_swUrl, registration) {
+            swRegistration = registration || null;
+            if (registration?.waiting) {
+              swUpdateWaiting = true;
+              notifyListeners({
+                hasUpdate: true,
+                currentVersion: CURRENT_APP_VERSION,
+                latestVersion: 'new-sw-ready',
+                checkedAt: new Date().toISOString(),
+                source: 'service-worker'
               });
-            });
+            }
+            if (registration) {
+              registration.addEventListener('updatefound', () => {
+                const installing = registration.installing;
+                if (!installing) return;
+                installing.addEventListener('statechange', () => {
+                  if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                    swUpdateWaiting = true;
+                    notifyListeners({
+                      hasUpdate: true,
+                      currentVersion: CURRENT_APP_VERSION,
+                      latestVersion: 'new-sw-ready',
+                      checkedAt: new Date().toISOString(),
+                      source: 'service-worker'
+                    });
+                  }
+                });
+              });
+            }
+          },
+          onRegisterError() {
+            // Ignore registration errors in restricted preview sandboxes
           }
-        },
-        onRegisterError() {
-          // Ignore registration errors in restricted preview sandboxes
-        }
+        });
+      })
+      .catch(() => {
+        // Non-fatal
       });
-    } catch {
-      // Non-fatal
-    }
   }
 }
 

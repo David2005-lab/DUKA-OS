@@ -467,7 +467,7 @@ export default function UniversalQRVerifierModal({
         {/* Modal Header */}
         <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400 shrink-0">
+            <div className="h-10 w-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-white shrink-0">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
@@ -475,7 +475,7 @@ export default function UniversalQRVerifierModal({
                 <h3 className="font-bold text-sm tracking-tight text-white">
                   {isSw ? 'Kihakiki cha Risiti, Ankara & Bidhaa (QR)' : 'Universal QR Receipt, Invoice & Product Verifier'}
                 </h3>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold uppercase">
+                <span className="px-2 py-0.5 rounded-md bg-white/10 text-slate-200 border border-white/20 text-[10px] font-bold uppercase">
                   {isSw ? 'Mtandaoni & Offline' : 'Online & Offline'}
                 </span>
               </div>
@@ -503,13 +503,13 @@ export default function UniversalQRVerifierModal({
               <button
                 type="button"
                 onClick={() => setCameraOpen(true)}
-                className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
               >
                 <Camera className="h-4 w-4" />
                 <span>{isSw ? 'Skani kwa Kamera' : 'Scan with Live Camera'}</span>
               </button>
 
-              <label className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer">
+              <label className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer">
                 <Upload className="h-4 w-4" />
                 <span>{isSw ? 'Pakia Picha ya QR / PNG' : 'Upload QR Photo / PNG'}</span>
                 <input
@@ -535,7 +535,7 @@ export default function UniversalQRVerifierModal({
                   value={queryInput}
                   onChange={e => setQueryInput(e.target.value)}
                   placeholder={isSw ? 'Weka Namba ya Risiti (POS-...), Ankara (INV-...), Nukuu (QT-...), SKU...' : 'Enter Receipt # (POS-...), Invoice # (INV-...), Quote # (QT-...), SKU, or paste QR text...'}
-                  className="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
               </div>
               <button
@@ -551,7 +551,7 @@ export default function UniversalQRVerifierModal({
             {sampleButtons.length > 0 && (
               <div className="pt-1 flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1 mr-1">
-                  <Sparkles className="h-3 w-3 text-amber-500" />
+                  <Sparkles className="h-3 w-3 text-slate-700" />
                   <span>{isSw ? 'Majaribio ya Haraka:' : 'Quick Test Verify:'}</span>
                 </span>
                 {sampleButtons.map((btn, i) => (
@@ -562,7 +562,7 @@ export default function UniversalQRVerifierModal({
                       setQueryInput(btn.label);
                       evaluatePayloadOrCode(btn.code);
                     }}
-                    className="px-2 py-1 rounded-md bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-[10px] font-mono font-semibold text-slate-700 cursor-pointer transition-colors"
+                    className="px-2 py-1 rounded-md bg-white hover:bg-slate-100 border border-slate-200 hover:border-slate-900 text-[10px] font-mono font-semibold text-slate-700 cursor-pointer transition-colors"
                   >
                     <span className="text-slate-400 mr-1">{btn.kind}:</span>
                     <span>{btn.label}</span>
@@ -577,17 +577,17 @@ export default function UniversalQRVerifierModal({
             <div
               className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs font-semibold ${
                 scanNotice.type === 'success'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  ? 'bg-slate-100 border-slate-300 text-slate-900'
                   : scanNotice.type === 'error'
-                  ? 'bg-amber-50 border-amber-200 text-amber-800'
-                  : 'bg-blue-50 border-blue-200 text-blue-800'
+                  ? 'bg-slate-100 border-slate-400 text-slate-900'
+                  : 'bg-slate-50 border-slate-200 text-slate-800'
               }`}
             >
               <div className="flex items-center gap-2">
                 {scanNotice.type === 'success' ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                  <CheckCircle2 className="h-4 w-4 text-slate-900 shrink-0" />
                 ) : (
-                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                  <AlertTriangle className="h-4 w-4 text-slate-900 shrink-0" />
                 )}
                 <span>{scanNotice.text}</span>
               </div>
@@ -607,8 +607,8 @@ export default function UniversalQRVerifierModal({
               id="duka-universal-verification-certificate"
               className={`rounded-2xl border-2 p-4 sm:p-5 space-y-4 ${
                 verifiedDoc.isAuthentic
-                  ? 'bg-white border-emerald-500/70 shadow-sm'
-                  : 'bg-amber-50/40 border-amber-300'
+                  ? 'bg-white border-slate-900 shadow-sm'
+                  : 'bg-slate-50 border-slate-300'
               }`}
             >
               {/* Top Certificate Banner */}
@@ -616,7 +616,7 @@ export default function UniversalQRVerifierModal({
                 <div className="flex items-start gap-3">
                   <div
                     className={`p-2.5 rounded-xl text-white shrink-0 ${
-                      verifiedDoc.isAuthentic ? 'bg-emerald-600' : 'bg-amber-600'
+                      verifiedDoc.isAuthentic ? 'bg-slate-900' : 'bg-slate-600'
                     }`}
                   >
                     {verifiedDoc.docCategory === 'PRODUCT' ? (
@@ -635,8 +635,8 @@ export default function UniversalQRVerifierModal({
                       <span
                         className={`px-2 py-0.5 rounded-md font-bold text-[10px] uppercase ${
                           verifiedDoc.isAuthentic
-                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                            : 'bg-amber-100 text-amber-800 border border-amber-300'
+                            ? 'bg-slate-100 text-slate-900 border border-slate-300'
+                            : 'bg-slate-200 text-slate-800 border border-slate-400'
                         }`}
                       >
                         {verifiedDoc.isAuthentic ? '✓ AUTHENTIC • 100% VERIFIED' : 'UNVERIFIED'}
@@ -654,7 +654,7 @@ export default function UniversalQRVerifierModal({
                       <span className="text-[9px] font-bold uppercase text-slate-400 block">
                         {verifiedDoc.docCategory === 'PRODUCT' ? 'Unit Price' : 'Verified Total'}
                       </span>
-                      <strong className="font-mono font-black text-sm text-emerald-700">
+                      <strong className="font-mono font-black text-sm text-slate-900">
                         {verifiedDoc.amountLabel}
                       </strong>
                       <span className="block text-[9px] font-bold text-slate-500 uppercase">
@@ -715,9 +715,9 @@ export default function UniversalQRVerifierModal({
               )}
 
               {/* Certificate Seal Footer */}
-              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-mono text-[10px] flex flex-wrap items-center justify-between gap-2">
+              <div className="p-2.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 font-mono text-[10px] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                  <ShieldCheck className="h-4 w-4 text-slate-900 shrink-0" />
                   <span>{verifiedDoc.sourceLabel}</span>
                 </div>
                 <span className="font-bold">POWERED BY DEV TEK INNOVATION</span>
@@ -753,7 +753,7 @@ export default function UniversalQRVerifierModal({
                   onClick={handleCopySummary}
                   className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  {copiedSummary ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedSummary ? <Check className="h-3.5 w-3.5 text-slate-900" /> : <Copy className="h-3.5 w-3.5" />}
                   <span>{copiedSummary ? (isSw ? 'Imenakiliwa!' : 'Copied!') : (isSw ? 'Nakili Maelezo' : 'Copy Details')}</span>
                 </button>
                 <button

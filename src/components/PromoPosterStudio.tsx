@@ -2,8 +2,9 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * DUKA OS: Pro Marketing & Poster Studio (Private Owner / Promoter Kit)
- * Uses 100% Real DUKA OS System Screenshots & Authentic System Capabilities
+ * DUKA OS: Pro Sector Marketing & Poster Studio (Private Owner / Promoter Kit)
+ * Uses 100% Real DUKA OS System Screenshots (Zero AI Images, Zero Dash Dividers)
+ * Includes Sector Posters (Pharmacy, Supermarket, Hardware), Package Cards & Live Demo QR (?demo=1)
  * Powered by DEV TEK INNOVATION
  */
 
@@ -29,7 +30,10 @@ import {
   ArrowLeft,
   Monitor,
   Smartphone,
-  ExternalLink
+  ExternalLink,
+  Pill,
+  Wrench,
+  Store
 } from 'lucide-react';
 import { LanguageCode } from '../types';
 import { DEV_TEK_WHATSAPP_NUMBER, DEV_TEK_EMAIL } from '../utils/licenseManager';
@@ -39,6 +43,9 @@ import posPcShot from '../assets/screenshots/pos_pc.png';
 import inventoryPcShot from '../assets/screenshots/inventory_pc.png';
 import packagesPcShot from '../assets/screenshots/packages_pc.png';
 import dashboardMobileShot from '../assets/screenshots/dashboard_mobile.png';
+import onlineStorefrontShot from '../assets/screenshots/online_storefront_pc.png';
+import posOrdersShot from '../assets/screenshots/pos_orders_pc.png';
+import crmDebtShot from '../assets/screenshots/crm_debt_pc.png';
 
 interface PromoPosterStudioProps {
   language: LanguageCode;
@@ -47,10 +54,20 @@ interface PromoPosterStudioProps {
 
 type PosterAspect = '4:5' | '9:16' | '16:9';
 type PosterLang = 'SW' | 'EN';
+type SectorKey = 'GENERAL' | 'PHARMACY' | 'SUPERMARKET' | 'HARDWARE';
+
+interface PackageTierCard {
+  name: string;
+  price: string;
+  summary: string;
+  featured?: boolean;
+}
 
 interface ProPosterTemplate {
   id: string;
   lang: PosterLang;
+  sector: SectorKey;
+  sectorLabel: string;
   aspect: PosterAspect;
   platformBadge: string;
   eyebrow: string;
@@ -85,251 +102,467 @@ interface SocialCaption {
   buildBody: (phone: string, link: string, offer: string) => string;
 }
 
+function getPackageComparison(lang: PosterLang): PackageTierCard[] {
+  if (lang === 'SW') {
+    return [
+      {
+        name: 'Starter',
+        price: 'TZS 45,000 / mwezi',
+        summary: 'Tawi 1 · Bidhaa 250 · POS & Risiti za Thermal · Offline PWA'
+      },
+      {
+        name: 'Professional',
+        price: 'TZS 95,000 / mwezi',
+        summary: 'Matawi 3 · Bidhaa 2,500 · CRM Madeni WhatsApp · Ankara & Leja',
+        featured: true
+      },
+      {
+        name: 'Enterprise',
+        price: 'TZS 180,000 / mwezi',
+        summary: 'Matawi Bila Kikomo · Duka la QR & Lipa Namba · Oda Hadi POS'
+      }
+    ];
+  }
+  return [
+    {
+      name: 'Starter',
+      price: 'TZS 45,000 / month',
+      summary: '1 Branch · 250 SKUs · POS & Thermal Receipts · Offline PWA'
+    },
+    {
+      name: 'Professional',
+      price: 'TZS 95,000 / month',
+      summary: '3 Branches · 2,500 SKUs · WhatsApp Debt CRM · Invoices & Ledger',
+      featured: true
+    },
+    {
+      name: 'Enterprise',
+      price: 'TZS 180,000 / month',
+      summary: 'Unlimited Branches · QR Storefront & Lipa Namba · Order to POS'
+    }
+  ];
+}
+
 const PRO_TEMPLATES: ProPosterTemplate[] = [
   {
-    id: 'sw-mfumo-kamili',
+    id: 'sw-sector-pharmacy',
     lang: 'SW',
+    sector: 'PHARMACY',
+    sectorLabel: 'Duka la Dawa / Pharmacy',
     aspect: '4:5',
-    platformBadge: 'Instagram / Facebook Feed (4:5)',
-    eyebrow: 'DUKA OS | POWERED BY DEV TEK INNOVATION',
-    title: 'SIMAMIA DUKA NA MATAWI YAKO KWA MFUMO WA KISASA WA DUKA OS',
-    subtitle: 'POS ya Haraka, Stoki, Duka la QR Mtandaoni, Oda za Wateja Hadi POS, Ankara na Hesabu za Faida',
+    platformBadge: 'Sector Poster · Pharmacy (4:5)',
+    eyebrow: 'DUKA OS PHARMACY EDITION | BATCH & EXPIRY + ODA ZA QR',
+    title: 'MFUMO BORA WA DUKA LA DAWA: BATCH, EXPIRY, POS NA ODA ZA MTANDAONI',
+    subtitle: 'Zuia Hasara ya Dawa Kuisha Muda, Pokea Oda za Wateja na Kumbukumbu za Lipa Namba Moja kwa Moja Ndani ya POS',
     theme: 'emerald-navy',
-    primaryScreenshot: dashboardPcShot,
-    primaryShotLabel: 'Dashibodi ya Biashara (PC & Tablet)',
+    primaryScreenshot: inventoryPcShot,
+    primaryShotLabel: 'Stoki ya Dawa, Batch & Tahadhari za Expiry',
+    secondaryScreenshot: onlineStorefrontShot,
+    secondaryShotLabel: 'Duka la QR & Lipa Namba',
+    flowSteps: [
+      {
+        step: '01',
+        label: 'Batch & Tarehe za Mwisho',
+        desc: 'Kila dawa ina Batch na Expiry Date yake; mfumo unatoa tahadhari kabla hazijapoteza muda.'
+      },
+      {
+        step: '02',
+        label: 'Duka la QR & Lipa Namba',
+        desc: 'Wateja wanaagiza mtandaoni, wanalipa kwa Lipa Namba yako na kuweka Transaction ID (M-Pesa/TigoPesa).'
+      },
+      {
+        step: '03',
+        label: 'Thibitisha & Uza POS',
+        desc: 'Oda zinafika POS moja kwa moja. Bonyeza "Ingiza POS Lipia" kutoa risiti na kupunguza stoki.'
+      }
+    ],
+    bullets: [
+      'Tahadhari za mapema za dawa zinazokaribia ku-expire na bidhaa zilizopungua ghalani',
+      'Bei ya Rejareja kwa mgonjwa na Bei ya Jumla kwa kliniki au vituo vya afya',
+      'Duka la QR Mtandaoni lenye Lipa Namba QR & sehemu ya mteja kuweka Kumbukumbu ya Muamala',
+      'Kudai madeni ya kliniki/wateja kupitia WhatsApp kwa kubofya mara moja pamoja na namba za ankara',
+      'Inafanya kazi Offline (bila intaneti) na Sync mubashara ya wingu + PIN za wauzaji wa zamu'
+    ],
+    targetAudience: 'Maalum Kwa: Maduka ya Dawa (Pharmacy) | Duka la Dawa Muhimu (ADDO) | Bohari za Vifaa Tiba',
+    ctaLabel: 'Scan QR Kujaribu Live Demo Sasa'
+  },
+  {
+    id: 'sw-sector-supermarket',
+    lang: 'SW',
+    sector: 'SUPERMARKET',
+    sectorLabel: 'Supermarket & Minimarket',
+    aspect: '4:5',
+    platformBadge: 'Sector Poster · Supermarket (4:5)',
+    eyebrow: 'DUKA OS SUPERMARKET EDITION | BARCODE, THERMAL & ODA ZA WATEJA',
+    title: 'UZA KWA KASI YA BARCODE, TOA RISITI ZA THERMAL NA POKEA ODA ZA QR NDANI YA POS',
+    subtitle: 'Keshia ya Haraka, Kichapishi cha Risiti 80mm/58mm, Lipa Namba QR na Kifurushi Nafuu Bila Makato ya Kamisheni',
+    theme: 'cyan-indigo',
+    primaryScreenshot: posOrdersShot,
+    primaryShotLabel: 'Oda za Wateja & Malipo ya Lipa Namba Ndani ya POS',
+    secondaryScreenshot: posPcShot,
+    secondaryShotLabel: 'Keshia ya Barcode & Thermal',
+    flowSteps: [
+      {
+        step: '01',
+        label: 'Scan Barcode kwa Kasi',
+        desc: 'Tumia Scanner ya USB au kamera ya simu/tablet kuuza bidhaa nyingi ndani ya sekunde chache.'
+      },
+      {
+        step: '02',
+        label: 'Risiti za Thermal 80mm',
+        desc: 'Chapisha risiti halali za Bluetooth/USB zenye jina la duka, Lipa Namba yako na QR ya uhakiki.'
+      },
+      {
+        step: '03',
+        label: 'Oda za QR Hadi POS',
+        desc: 'Wateja wanaagiza wakiwa nyumbani au dukani, keshia anaconfirm na kumalizia malipo POS.'
+      }
+    ],
+    bullets: [
+      'Malipo ya Cash, M-Pesa, TigoPesa, Airtel Money, Kadi na Gawio la Malipo (Split Tender)',
+      'Uhakiki wa Namba ya Muamala (Transaction ID) iliyowekwa na mteja moja kwa moja kwenye kadi ya oda',
+      'Funga Siku (Z-Report) kuhesabu droo ya keshia na kuzuia upotevu wa fedha zamu ikibadilika',
+      'Simamia matawi mengi (Sinza, Kariakoo, Arusha) kwenye dashibodi moja kwa wakati halisi',
+      'Majaribio ya Bure Siku 7 + Demo ya papo hapo ukiscan QR Code hapo chini'
+    ],
+    targetAudience: 'Maalum Kwa: Supermarkets | Minimarkets | Maduka ya Vinywaji | Groceries | Vyakula & Vipodozi',
+    ctaLabel: 'Scan QR Upate Demo ya Supermarket'
+  },
+  {
+    id: 'sw-sector-hardware',
+    lang: 'SW',
+    sector: 'HARDWARE',
+    sectorLabel: 'Hardware & Jumla',
+    aspect: '4:5',
+    platformBadge: 'Sector Poster · Hardware & Jumla (4:5)',
+    eyebrow: 'DUKA OS HARDWARE & JUMLA | BEI ZA JUMLA/REJAREJA & MADENI WHATSAPP',
+    title: 'SIMAMIA HARDWARE NA BIASHARA YA JUMLA: BEI ZA MADAWAJA, UHAMISHO NA MADENI YA WHATSAPP',
+    subtitle: 'Tenga Bei ya Rejareja na Jumla, Hamisha Mzigo Kati ya Stoo na Dai Madeni kwa Bonyeza Moja WhatsApp',
+    theme: 'royal-gold',
+    primaryScreenshot: crmDebtShot,
+    primaryShotLabel: 'Jedwali la Kudai Madeni WhatsApp kwa Kubofya Mara 1',
+    secondaryScreenshot: onlineStorefrontShot,
+    secondaryShotLabel: 'Katalogi ya Bei & Lipa Namba',
+    flowSteps: [
+      {
+        step: '01',
+        label: 'Bei ya Jumla & Rejareja',
+        desc: 'Badilisha kaunta ya POS au katalogi kati ya mteja wa rejareja na mteja wa jumla papo hapo.'
+      },
+      {
+        step: '02',
+        label: 'Dai Madeni WhatsApp (CRM)',
+        desc: 'Bonyeza kitufe kimoja kumtumia mdaiwa ujumbe wenye jina, namba za ankara, deni kamili na Lipa Namba.'
+      },
+      {
+        step: '03',
+        label: 'Uhamisho wa Matawi & Ankara',
+        desc: 'Hamisha mzigo kutoka Bohari kuu kwenda matawini na tuma Proforma/Ankara PDF kwa wakandarasi.'
+      }
+    ],
+    bullets: [
+      'Hesabu ya faida halisi ya siku, mwezi na thamani ya stoki yote iliyoko stoo',
+      'Ujumbe wa kudai madeni unaoundwa kiotomatiki ukiwa na namba ya ankara (#INV) na salio kamili',
+      'Katalogi ya QR Mtandaoni kwa wakandarasi kuona stoki ya saruji, nondo, rangi na mabomba kabla ya kuagiza',
+      'Leja kamili ya matumizi, manunuzi (Purchase Orders), wazabuni na kumbukumbu za wafanyakazi',
+      'Inafanya kazi hata bila intaneti stoo au dukani, na kufanya Cloud Sync mtandao ukirudi'
+    ],
+    targetAudience: 'Maalum Kwa: Hardware Stores | Vifaa vya Ujenzi | Maduka ya Jumla | Vipuri (Spare Parts) | Elektroniki',
+    ctaLabel: 'Anza Majaribio ya Bure Siku 7 Leo'
+  },
+  {
+    id: 'sw-qr-order-to-pos',
+    lang: 'SW',
+    sector: 'GENERAL',
+    sectorLabel: 'Duka la QR & Oda Hadi POS',
+    aspect: '4:5',
+    platformBadge: 'QR Store + Lipa Namba (4:5)',
+    eyebrow: 'DUKA LA QR MTANDAONI & LIPA NAMBA | MOJA KWA MOJA KWENYE POS',
+    title: 'MTEJA ANASCAN QR, ANALIPA KWA LIPA NAMBA NA WEWE UNAPOKEA ODA NDANI YA POS',
+    subtitle: 'Hakuna Kamisheni. Picha Halisi za Katalogi ya Duka Lako Mtandaoni + Oda za Wateja na Kumbukumbu ya M-Pesa/TigoPesa',
+    theme: 'slate-teal',
+    primaryScreenshot: onlineStorefrontShot,
+    primaryShotLabel: 'Duka la QR Mtandaoni & Lipa Namba',
+    secondaryScreenshot: posOrdersShot,
+    secondaryShotLabel: 'Oda & Namba ya Muamala Ndani ya POS',
+    flowSteps: [
+      {
+        step: '01',
+        label: 'Mteja Anascan Poster ya QR',
+        desc: 'Anaona picha za bidhaa, bei za sasa, stoki ya tawi na QR/Namba ya Lipa Namba dukani kwako.'
+      },
+      {
+        step: '02',
+        label: 'Anaweka Transaction ID',
+        desc: 'Anachagua M-Pesa, TigoPesa au Airtel Money, anaingiza Kumbukumbu ya Muamala na kupata #ORD.'
+      },
+      {
+        step: '03',
+        label: 'Thibitisha & Malizia POS',
+        desc: 'Oda inaingia kwenye POS ikiwa na Transaction ID; unathibitisha, kutoa risiti na kupunguza stoki.'
+      }
+    ],
+    bullets: [
+      'Kila tawi lina QR Poster ya A4 yenye Lipa Namba na katalogi yake ya mtandaoni',
+      'Mteja akiscan mara ya pili anakuta historia ya oda zake (#ORD) na maoni ya muuzaji',
+      'Inapunguza ucheleweshaji wa kaunta na kuzuia makosa ya kuandika upya bidhaa za mteja',
+      'Inafanya kazi vizuri kwenye Simu, Tablet na Kompyuta bila kulazimisha mteja kudownload app'
+    ],
+    targetAudience: 'Inafaa Kwa Biashara Zote Zinazopokea Oda za WhatsApp, Simu na Wateja wa Duka la Mtandaoni',
+    ctaLabel: 'Scan QR Kujaribu Duka la Demo Sasa'
+  },
+  {
+    id: 'sw-vifurushi-status',
+    lang: 'SW',
+    sector: 'GENERAL',
+    sectorLabel: 'WhatsApp Status / TikTok (9:16)',
+    aspect: '9:16',
+    platformBadge: 'WhatsApp Status / Reels (9:16)',
+    eyebrow: 'DUKA OS MOBILE, TABLET & DESKTOP SUITE',
+    title: 'BADILISHA DAFTARI KWA DUKA OS: POS, LIPA NAMBA QR, MADENI WHATSAPP & STOKI',
+    subtitle: 'Vifurushi Nafuu Kuanzia TZS 45,000 kwa Mwezi. Pata Majaribio ya Bure Siku 7 Leo',
+    theme: 'emerald-navy',
+    primaryScreenshot: posOrdersShot,
+    primaryShotLabel: 'Oda za Wateja Ndani ya POS',
     secondaryScreenshot: dashboardMobileShot,
     secondaryShotLabel: 'Simu ya Mkononi',
     flowSteps: [
       {
         step: '01',
-        label: 'Mauzo ya Haraka (POS)',
-        desc: 'Scan barcode kwa kamera, chagua Cash, M-Pesa, TigoPesa au Kadi na toa risiti ya Thermal/PDF yenye QR.'
+        label: 'Duka la Dawa (Pharmacy)',
+        desc: 'Fuatilia Batch, tarehe za mwisho (Expiry Alerts), stoki na mauzo ya dawa kwa usahihi.'
       },
       {
         step: '02',
-        label: 'Duka la QR & Oda Hadi POS',
-        desc: 'Mteja anascan QR, anaweka oda (#ORD) na kuona status. Unathibitisha na kupeleka POS kulipia kwa bonyeza moja.'
+        label: 'Supermarket & Minimarket',
+        desc: 'Barcode scanner, risiti za Thermal 80mm, Lipa Namba QR & keshia yenye PIN.'
       },
       {
         step: '03',
-        label: 'Stoki, Madeni & Faida',
-        desc: 'Fuatilia stoki ndogo, tarehe za mwisho (Batch), madeni ya wateja, Z-Report na Cloud Backup muda wote.'
+        label: 'Hardware & Jumla',
+        desc: 'Bei za jumla na rejareja, uhamisho wa matawi & dai madeni kwa bonyeza 1 WhatsApp.'
       }
     ],
     bullets: [
-      'POS ya Rejareja & Jumla, Kamera Scanner, Hold Order & Risiti za Thermal 80mm / PDF',
-      'Duka la QR Mtandaoni kwa kila tawi lenye picha halisi za bidhaa na bei za sasa',
-      'Notification ya Oda kwa mteja (Pending, Received, Confirmed, Completed) + ujumbe wa muuzaji',
-      'Tab ya "Oda za Wateja" ndani ya POS ili kufuatilia, kuthibitisha na kulipia oda papo hapo',
-      'Stoki ya Matawi Mengi, Uhamisho wa Mzigo, Madeni (CRM), Wazabuni & Zamu za Cashier (PIN)',
-      'Inafanya kazi Offline (bila intaneti) na Sync mubashara ya wingu + kikumbusho cha Backup'
+      'Mteja akiscan QR ya tangazo anaingia kwenye Live Demo ya mfumo papo hapo bila usumbufu',
+      'Kumbukumbu ya malipo ya M-Pesa, TigoPesa & Airtel Money inaingia moja kwa moja na oda (#ORD)',
+      'Offline PWA: Uza hata bila intaneti kisha mfumo unasawazisha mtandao ukirudi',
+      'Risiti halali zenye QR ya uhakiki, Z-Report ya kufunga siku na Backup ya Cloud + JSON'
     ],
-    targetAudience: 'Supermarket | Duka la Dawa | Hardware | Jumla | Boutique | Vinywaji | Elektroniki',
-    ctaLabel: 'Pata Majaribio ya Bure Siku 7'
+    targetAudience: 'Supermarket | Pharmacy | Hardware | Jumla | Boutique | Vinywaji | Elektroniki',
+    ctaLabel: 'Tucheki WhatsApp Kwa Demo & Usajili'
   },
   {
-    id: 'sw-qr-order-to-pos',
-    lang: 'SW',
-    aspect: '4:5',
-    platformBadge: 'WhatsApp / IG Carousel (4:5)',
-    eyebrow: 'DUKA ONLINE & POS | MFUMO WA ODA KWA QR CODE',
-    title: 'MTEJA ANASCAN QR NA KUAGIZA: WEWE UNACONFIRM NA KULIPIA KWENYE POS',
-    subtitle: 'Hakuna Kuandika Bidhaa Upya Wala Makosa ya Stoki. Kila Oda Ina Namba Yake (#ORD) na Risiti Halali',
-    theme: 'cyan-indigo',
-    primaryScreenshot: posPcShot,
-    primaryShotLabel: 'Keshia ya POS (Retail & Wholesale)',
-    secondaryScreenshot: inventoryPcShot,
-    secondaryShotLabel: 'Stoki & Bei za Sasa',
-    flowSteps: [
-      {
-        step: '01',
-        label: 'Mteja Anascan QR Poster',
-        desc: 'Anafungua katalogi ya tawi husika bila kudownload app, anaona picha za bidhaa na bei halisi.'
-      },
-      {
-        step: '02',
-        label: 'Anaagiza (#ORD) & Kufuatilia',
-        desc: 'Anapata namba yake ya oda na notification mubashara; akiscan tena anasoma historia ya oda zake.'
-      },
-      {
-        step: '03',
-        label: 'Thibitisha & Peleka POS',
-        desc: 'Bonyeza "Peleka POS Lipia" au fungua "Oda za Wateja" kwenye POS, lipia na stoki inapungua mara moja.'
-      }
-    ],
-    bullets: [
-      'Kila duka lina link na QR Poster yake safi ya kubandika dukani au kutuma WhatsApp',
-      'Mteja akiscan mara ya pili anakuta taarifa za oda zake zote bila kupoteza kumbukumbu',
-      'Muuzaji anaweza kutuma comment kwa mteja mubashara kuhusu maandalizi ya oda',
-      'Oda ikilipiwa kwenye POS, ankara na risiti ya Thermal/PDF vinatoka moja kwa moja',
-      'Hakuna kupunguza stoki mara mbili na mahesabu yanaingia kwenye Leja Kuu kiotomatiki',
-      'Hakuna makato ya kamisheni kwa oda zako, wateja wote ni wako 100%'
-    ],
-    targetAudience: 'Pokea Oda Mtandaoni Kama Kampuni Kubwa na Umalizie Malipo Kwenye Kaunta ya POS',
-    ctaLabel: 'Washa Duka Lako Mtandaoni Leo'
-  },
-  {
-    id: 'sw-vifurushi-status',
-    lang: 'SW',
-    aspect: '9:16',
-    platformBadge: 'WhatsApp Status / Reels / TikTok (9:16)',
-    eyebrow: 'DUKA OS MOBILE, TABLET & DESKTOP SUITE',
-    title: 'ONGEZA FAIDA, ZUIA UPOTEVU WA STOKI NA UZE HATA BILA INTANETI',
-    subtitle: 'Vifurushi Nafuu Kuanzia TZS 45,000 kwa Mwezi. Anza na Majaribio ya Bure Siku 7',
-    theme: 'royal-gold',
-    primaryScreenshot: packagesPcShot,
-    primaryShotLabel: 'Vifurushi vya Starter, Pro & Enterprise',
-    secondaryScreenshot: dashboardMobileShot,
-    secondaryShotLabel: 'Muonekano wa Simu',
-    flowSteps: [
-      {
-        step: '01',
-        label: 'Starter: TZS 45,000 / Mwezi',
-        desc: 'Tawi 1 (Bidhaa 250), POS, Risiti za Thermal, Orodha ya Bei, Stoki na Offline PWA Backup.'
-      },
-      {
-        step: '02',
-        label: 'Professional: TZS 95,000 / Mwezi',
-        desc: 'Matawi 3, Bidhaa 2,500, Uhamisho wa Stoki, Ankara, Wateja CRM, Wazabuni, Wafanyakazi & Leja.'
-      },
-      {
-        step: '03',
-        label: 'Enterprise: TZS 180,000 / Mwezi',
-        desc: 'Matawi Bila Kikomo, Duka la QR Mtandaoni, Oda Hadi POS, Ripoti za Uchambuzi & Msaada wa Haraka.'
-      }
-    ],
-    bullets: [
-      'Inafanya kazi kwenye Simu, Tablet ya Android, Laptop na Kompyuta ya Mezani',
-      'Kufunga Siku (Z-Report), PIN ya Cashier & Mmiliki kulinda hesabu za fedha',
-      'Sasisha Mfumo kwa bonyeza moja + kikumbusho cha Backup kabla ya kufunga app',
-      'Risiti za PDF & Thermal 80mm/58mm zenye QR ya uhakiki wa uhalali'
-    ],
-    targetAudience: 'Wafanyabiashara Wanaotaka Kukua Haraka Bila Hasara za Daftari',
-    ctaLabel: 'Tucheki WhatsApp Kwa Demo Sasa'
-  },
-  {
-    id: 'en-complete-erp',
+    id: 'en-sector-pharmacy',
     lang: 'EN',
+    sector: 'PHARMACY',
+    sectorLabel: 'Pharmacy & Medical Stores',
     aspect: '4:5',
-    platformBadge: 'Instagram / LinkedIn / Facebook (4:5)',
-    eyebrow: 'DUKA OS | ENTERPRISE RETAIL & POS COMMAND CENTER',
-    title: 'RUN EVERY BRANCH, SALE & ONLINE ORDER FROM ONE SMART PLATFORM',
-    subtitle: 'High-Speed POS, Multi-Branch Inventory, QR Online Storefront, Order-to-POS Checkout & Accounting',
-    theme: 'royal-gold',
-    primaryScreenshot: dashboardPcShot,
-    primaryShotLabel: 'Executive Business Dashboard',
+    platformBadge: 'Sector Poster · Pharmacy (4:5)',
+    eyebrow: 'DUKA OS PHARMACY SUITE | BATCH, EXPIRY & QR ONLINE ORDERS',
+    title: 'SMART PHARMACY ERP: TRACK BATCH & EXPIRY, PREVENT LOSS & ACCEPT QR ORDERS',
+    subtitle: 'Monitor Expiring Stock Early, Sell Faster at the Counter & Accept Lipa Namba Mobile Money References Inside POS',
+    theme: 'emerald-navy',
+    primaryScreenshot: inventoryPcShot,
+    primaryShotLabel: 'Batch Numbers & Expiry Alerts View',
+    secondaryScreenshot: onlineStorefrontShot,
+    secondaryShotLabel: 'Online QR Storefront',
+    flowSteps: [
+      {
+        step: '01',
+        label: 'Batch & Expiry Shield',
+        desc: 'Track every batch number and expiry window so slow stock is cleared well before loss.'
+      },
+      {
+        step: '02',
+        label: 'QR Ordering + Lipa Namba',
+        desc: 'Patients and clinics scan QR to order, pay via Till and attach their Transaction ID.'
+      },
+      {
+        step: '03',
+        label: '1-Click POS Checkout',
+        desc: 'Orders arrive directly inside POS for verification, Thermal/PDF receipts and stock update.'
+      }
+    ],
+    bullets: [
+      'Retail & wholesale pricing tiers for walk-in patients, clinics and partner chemists',
+      'Real-time low-stock thresholds, supplier Purchase Orders and audit-ready stock logs',
+      '1-click WhatsApp credit reminders to overdue clinic accounts with invoice numbers & Till details',
+      'Offline-ready PWA engine + staff shift PIN security & instant cloud backup sync'
+    ],
+    targetAudience: 'Built For: Retail Pharmacies | Community Drug Shops | Wholesale Medical Suppliers',
+    ctaLabel: 'Scan QR To Launch Instant Live Demo'
+  },
+  {
+    id: 'en-sector-supermarket',
+    lang: 'EN',
+    sector: 'SUPERMARKET',
+    sectorLabel: 'Supermarket & Minimarket',
+    aspect: '4:5',
+    platformBadge: 'Sector Poster · Supermarket (4:5)',
+    eyebrow: 'DUKA OS SUPERMARKET SUITE | BARCODE POS, THERMAL RECEIPTS & QR COMMERCE',
+    title: 'HIGH-SPEED BARCODE POS, 80MM THERMAL RECEIPTS & LIVE QR ORDERS TO COUNTER',
+    subtitle: 'Connect Walk-In Checkout, Lipa Namba Mobile Money & Multi-Branch Stock Control Under One Roof',
+    theme: 'cyan-indigo',
+    primaryScreenshot: posOrdersShot,
+    primaryShotLabel: 'Customer Orders & Payment Ref Inside POS',
     secondaryScreenshot: posPcShot,
     secondaryShotLabel: 'POS & Receipt Terminal',
     flowSteps: [
       {
         step: '01',
-        label: 'Lightning POS Terminal',
-        desc: 'Camera & USB barcode scanning, Cash/Mobile/Card tenders, VAT control & Thermal/PDF receipts.'
+        label: 'Rapid Barcode Checkout',
+        desc: 'USB & camera barcode scanning with hold-cart and split Cash/Mobile/Card tenders.'
       },
       {
         step: '02',
-        label: 'QR Storefront to POS',
-        desc: 'Customers scan QR to order (#ORD), track live status, and staff push confirmed orders into POS.'
+        label: 'Lipa Namba & Transaction ID',
+        desc: 'Customers view your Till QR online and submit their M-Pesa / TigoPesa confirmation code.'
       },
       {
         step: '03',
-        label: 'Full Financial Control',
-        desc: 'Real-time profit tracking, CRM credit aging, supplier POs, staff attendance & Z-Reports.'
+        label: 'Thermal Receipts & Z-Report',
+        desc: 'Print verified 80mm/58mm slips via Bluetooth/USB and reconcile cash at shift close.'
       }
     ],
     bullets: [
-      'Retail & Wholesale Pricing Modes with Instant Barcode & Camera Search',
-      'Branch-Specific QR Catalogs with Live Stock & Persistent Order Tracking (#ORD)',
-      'Dedicated "Track Orders" Tab Inside POS for 1-Tap Confirm & Payment Checkout',
-      'Inventory Valuation, Batch & Expiry Alerts + Inter-Branch Stock Transfers',
-      'Double-Entry Accounting Ledger, Expense Control, Invoices & Proforma Quotes',
-      'Offline-First PWA Engine + Real-Time Multi-Device Cloud Sync & Auto Backup Alerts'
+      'Zero re-typing: Load confirmed QR orders straight into POS cart for fast payment completion',
+      'Multi-branch live dashboard tracking sales revenue, margin and reorder alerts across locations',
+      'Instant 1-click WhatsApp business summary for shop owners every evening',
+      'Includes 7-Day Free Trial and interactive sample-data Live Demo via QR code below'
     ],
-    targetAudience: 'Built For: Supermarkets | Pharmacies | Hardware | Wholesale | Boutiques | Electronics',
-    ctaLabel: 'Start Your 7-Day Free Trial'
+    targetAudience: 'Built For: Supermarkets | Minimarkets | Liquor Stores | Groceries | Cosmetics & Retail',
+    ctaLabel: 'Scan QR For Instant Interactive Demo'
   },
   {
-    id: 'en-qr-order-pipeline',
+    id: 'en-sector-hardware',
     lang: 'EN',
+    sector: 'HARDWARE',
+    sectorLabel: 'Hardware & Wholesale',
     aspect: '4:5',
-    platformBadge: 'B2B Social Campaign (4:5)',
-    eyebrow: 'SMART QR ORDERING | DIRECTLY CONNECTED TO POS',
-    title: 'CUSTOMER SCANS QR. TRACKS LIVE ORDER. CASHIER CHECKS OUT IN POS.',
-    subtitle: 'Zero Re-Typing. Zero Double Stock Deduction. Complete Order Visibility From Phone to Receipt',
-    theme: 'cyan-indigo',
-    primaryScreenshot: posPcShot,
-    primaryShotLabel: 'POS Checkout & Customer Orders',
-    secondaryScreenshot: packagesPcShot,
-    secondaryShotLabel: 'Flexible Business Packages',
+    platformBadge: 'Sector Poster · Hardware & Wholesale (4:5)',
+    eyebrow: 'DUKA OS HARDWARE & WHOLESALE | TIERED PRICING & WHATSAPP DEBT COLLECTION',
+    title: 'RUN HARDWARE & WHOLESALE TRADE: TIERED PRICING, BRANCH TRANSFERS & DEBT COLLECTION',
+    subtitle: 'Switch Retail/Wholesale Prices Instantly, Transfer Warehouse Stock & Collect Credit Balances With 1-Click WhatsApp',
+    theme: 'royal-gold',
+    primaryScreenshot: crmDebtShot,
+    primaryShotLabel: '1-Click WhatsApp Debt Collection Table',
+    secondaryScreenshot: dashboardPcShot,
+    secondaryShotLabel: 'Executive Profit Dashboard',
     flowSteps: [
       {
         step: '01',
-        label: 'Scan Branch QR Code',
-        desc: 'Shoppers open your live storefront immediately with product photos, live prices and branch stock.'
+        label: 'Wholesale & Retail Tiers',
+        desc: 'Handle contractor bulk discounts and single walk-in hardware sales on one register.'
       },
       {
         step: '02',
-        label: 'Live #ORD Notifications',
-        desc: 'Customers see Pending, Received, Confirmed or Completed status plus live seller comments.'
+        label: '1-Click WhatsApp Reminders',
+        desc: 'Send official balance reminders showing invoice numbers, debt total and your Lipa Namba.'
       },
       {
         step: '03',
-        label: '1-Tap Load Into POS',
-        desc: 'Cashiers confirm & load the order straight into POS cart, take payment and issue a QR receipt.'
+        label: 'Transfers & Proforma Quotes',
+        desc: 'Move stock between depots cleanly and issue branded A4 PDF quotations & invoices.'
       }
     ],
     bullets: [
-      'Automatic #ORD Persistence Across Browser Refreshes & Repeat QR Scans',
-      'Printable Shop QR Posters, PDF Catalogs & 80mm Thermal Order Slips',
-      'Real-Time Firebase Order Stream Directly Into Storefront & POS Counter',
-      'Single Stock Deduction Guarantee on Final POS Payment Completion',
-      'Zero Commissions & Full Ownership of Your Customer Database & WhatsApp Follow-Up',
-      'Cryptographic Offline/Online License Verification & Staff PIN Shift Security'
+      'Track capital valuation, gross margin, supplier bills and double-entry expenses accurately',
+      'Public QR catalog with live depot stock and Lipa Namba QR instructions for contractors',
+      'Dedicated CRM debtor ledger filter so zero overdue credit invoices slip through the cracks',
+      'Works reliably offline in warehouses and syncs live whenever internet connection returns'
     ],
-    targetAudience: 'Turn Every Walk-In & Social Media Visitor Into a Fast Verified POS Sale',
-    ctaLabel: 'Book Your Live Walkthrough'
+    targetAudience: 'Built For: Hardware & Building Supplies | Wholesale Depots | Auto Spare Parts | Electronics',
+    ctaLabel: 'Start 7-Day Free Trial Today'
   },
   {
     id: 'en-widescreen-showcase',
     lang: 'EN',
+    sector: 'GENERAL',
+    sectorLabel: 'Widescreen Showcase (16:9)',
     aspect: '16:9',
     platformBadge: 'LinkedIn / Facebook / Web Banner (16:9)',
-    eyebrow: 'POWERED BY DEV TEK INNOVATION | DUKA OS',
-    title: 'UPGRADE YOUR RETAIL OPERATIONS WITH ENTERPRISE POS & QR COMMERCE',
-    subtitle: 'One Unified App for Tablets, Phones & Desktops. Works Offline & Syncs Live Across Branches',
+    eyebrow: 'POWERED BY DEV TEK INNOVATION | DUKA OS ENTERPRISE',
+    title: 'POS, QR STOREFRONT, LIPA NAMBA & CRM DEBT COLLECTION IN ONE PLATFORM',
+    subtitle: 'Sector-Ready for Pharmacies, Supermarkets & Hardware Stores. Try Live Demo Instantly Via QR',
     theme: 'slate-teal',
-    primaryScreenshot: dashboardPcShot,
-    primaryShotLabel: 'Multi-Branch Analytics',
-    secondaryScreenshot: inventoryPcShot,
-    secondaryShotLabel: 'Inventory & Batch Control',
+    primaryScreenshot: onlineStorefrontShot,
+    primaryShotLabel: 'QR Online Storefront & Lipa Namba',
+    secondaryScreenshot: posOrdersShot,
+    secondaryShotLabel: 'Customer Orders Inside POS',
     flowSteps: [
       {
         step: '01',
-        label: 'POS & QR Receipts',
-        desc: 'Sell faster with barcode scanning, multi-method checkout & verified QR receipts.'
+        label: 'POS + Barcode + Thermal',
+        desc: 'Sell offline or online with multi-tender checkout, Z-Reports and QR-verified slips.'
       },
       {
         step: '02',
-        label: 'QR Orders -> POS',
-        desc: 'Customers order via QR; staff confirm and settle payment straight inside POS.'
+        label: 'QR Store + Mobile Money Ref',
+        desc: 'Shoppers pay to Lipa Namba, submit Transaction ID and cashiers load orders into POS.'
       },
       {
         step: '03',
-        label: 'Cloud Sync & Backup',
-        desc: 'Live multi-device sync, offline reliability & automated safety backup prompts.'
+        label: 'WhatsApp Debt Collection',
+        desc: 'Send instant invoice balance reminders with Lipa Namba in 1 click from CRM.'
       }
     ],
     bullets: [
-      'Starter (TZS 45,000/mo) | Professional (TZS 95,000/mo) | Enterprise Unlimited (TZS 180,000/mo)',
-      'Works on Android Tablets, Smartphones, Laptops & POS Terminals With Live Auto-Updates',
-      'Instant WhatsApp Business Reporting, Exportable PDF Ledgers & Full Security Audit Logs'
+      'Starter (TZS 45,000/mo) | Professional (TZS 95,000/mo) | Enterprise (TZS 180,000/mo)',
+      'Dedicated Modules for Pharmacy (Batch/Expiry), Supermarket (Thermal/Barcode) & Hardware (Wholesale)',
+      '7-Day Free Trial & Zero Commission Fees on Online QR Storefront Orders'
     ],
-    targetAudience: 'Trusted All-in-One Commerce Operating System for Growing Businesses',
-    ctaLabel: 'Request Free Setup Today'
+    targetAudience: 'All-In-One Commerce Operating System for Growing Retail & Wholesale Businesses',
+    ctaLabel: 'Scan QR For Instant Live Demo'
   }
 ];
 
 const REAL_SYSTEM_SCREENSHOTS: RealScreenshotAsset[] = [
+  {
+    id: 'shot-online-storefront',
+    lang: 'SW',
+    screenBadge: 'Duka la QR Mtandaoni',
+    title: 'Duka la QR Mtandaoni & Lipa Namba (Live Preview)',
+    subtitle: 'Inaonyesha katalogi ya tawi, Lipa Namba (M-Pesa), bei za rejareja na jumla, na ufuatiliaji wa #ORD.',
+    imageSrc: onlineStorefrontShot,
+    recommendedFor: 'Post ya kuonyesha wateja jinsi duka lako la QR linavyofanya kazi'
+  },
+  {
+    id: 'shot-pos-orders',
+    lang: 'SW',
+    screenBadge: 'Oda Ndani ya POS',
+    title: 'Oda za Wateja & Kumbukumbu ya Muamala Ndani ya POS',
+    subtitle: 'Inaonyesha #ORD, M-Pesa / TigoPesa Ref, Thibitisha & Ingiza POS Fanya Malipo kwa kubofya moja.',
+    imageSrc: posOrdersShot,
+    recommendedFor: 'Post ya kuonyesha uhusiano wa moja kwa moja kati ya QR na keshia'
+  },
+  {
+    id: 'shot-crm-debt',
+    lang: 'SW',
+    screenBadge: 'CRM Kudai Madeni',
+    title: 'Jedwali la Kudai Madeni WhatsApp kwa Kubofya Mara 1',
+    subtitle: 'Onyesha jumla ya madeni, namba za ankara zisizolipwa na kitufe cha Dai WhatsApp chenye Lipa Namba.',
+    imageSrc: crmDebtShot,
+    recommendedFor: 'Wafanyabiashara wa jumla, hardware na maduka yanayokopesha'
+  },
+  {
+    id: 'shot-inventory-pc',
+    lang: 'EN',
+    screenBadge: 'Inventory & Batch Screen',
+    title: 'Stock Valuation, Batch Numbers & Expiry Alerts',
+    subtitle: 'Tracks capital value, retail value, batch numbers, expiry alerts, QR labels & branch transfers.',
+    imageSrc: inventoryPcShot,
+    recommendedFor: 'Pharmacies, Supermarkets & Wholesale stores'
+  },
+  {
+    id: 'shot-pos-pc',
+    lang: 'SW',
+    screenBadge: 'POS Checkout Screen',
+    title: 'Kaunta ya Mauzo (POS), Barcode & Risiti za Thermal',
+    subtitle: 'Bei za Rejareja & Jumla, Kamera Scanner, M-Pesa/TigoPesa/Visa/Cash & Z-Report.',
+    imageSrc: posPcShot,
+    recommendedFor: 'Post ya kuonyesha kasi ya uuzaji dukani'
+  },
   {
     id: 'shot-dashboard-pc',
     lang: 'SW',
@@ -338,24 +571,6 @@ const REAL_SYSTEM_SCREENSHOTS: RealScreenshotAsset[] = [
     subtitle: 'Inaonyesha mapato halisi, wateja, ankara zinazosubiri, tahadhari za stoki na mwenendo wa siku 5.',
     imageSrc: dashboardPcShot,
     recommendedFor: 'Post ya kwanza kuonyesha uzuri na taaluma ya mfumo'
-  },
-  {
-    id: 'shot-pos-pc',
-    lang: 'SW',
-    screenBadge: 'POS Checkout Screen',
-    title: 'Kaunta ya Mauzo (POS), Barcode & Malipo Mengi',
-    subtitle: 'Bei za Rejareja & Jumla, Kamera Scanner, M-Pesa/TigoPesa/Visa/Cash, Z-Report & Oda za Wateja.',
-    imageSrc: posPcShot,
-    recommendedFor: 'Post ya kuonyesha kasi ya uuzaji dukani'
-  },
-  {
-    id: 'shot-inventory-pc',
-    lang: 'EN',
-    screenBadge: 'Inventory & Batch Screen',
-    title: 'Stock Valuation, Low-Stock & Expiry Alerts',
-    subtitle: 'Tracks capital value, retail value, batch numbers, expiry alerts, QR labels & branch transfers.',
-    imageSrc: inventoryPcShot,
-    recommendedFor: 'Supermarkets, Pharmacies & Wholesale stores'
   },
   {
     id: 'shot-packages-pc',
@@ -379,75 +594,58 @@ const REAL_SYSTEM_SCREENSHOTS: RealScreenshotAsset[] = [
 
 const SOCIAL_CAPTIONS: SocialCaption[] = [
   {
-    id: 'cap-sw-complete',
+    id: 'cap-sw-pharmacy',
     lang: 'SW',
-    platform: 'Instagram / Facebook (Kiswahili)',
-    title: 'Maelezo Kamili ya Mfumo wa DUKA OS',
+    platform: 'Duka la Dawa / Pharmacy (Kiswahili)',
+    title: 'Tangazo Maalum la Maduka ya Dawa (Batch, Expiry & QR)',
     buildBody: (phone, link, offer) =>
-      `ACHA KUPOTEZA FAIDA KWENYE DAFTARI. ANZA KUTUMIA DUKA OS LEO!\n\n` +
-      `DUKA OS ni mfumo wa kisasa unaokusaidia kusimamia duka au matawi yako yote kwa urahisi kwenye Simu, Tablet au Kompyuta.\n\n` +
-      `VIPENGELE VILIVYOPO NDANI YA MFUMO:\n` +
-      `1. POS ya Haraka & Barcode: Uza kwa bei ya Rejareja au Jumla, pokea Cash, M-Pesa, TigoPesa au Benki na toa risiti ya Thermal au PDF yenye QR.\n` +
-      `2. Duka la QR Mtandaoni & Oda Hadi POS: Wateja wanascan QR yako, wanaona bei halisi na picha za bidhaa, wanaweka oda (#ORD) na kupata notification mubashara (Pending, Received, Confirmed, Completed). Muuzaji anathibitisha na kupeleka oda moja kwa moja kwenye POS kulipia kwa bonyeza moja!\n` +
-      `3. Udhibiti wa Stoki & Matawi: Jua thamani ya mtaji wako, pokea tahadhari za bidhaa chache au zinazokaribia ku-expire, na fanya uhamisho kati ya matawi.\n` +
-      `4. Wateja (CRM), Madeni & Wazabuni: Fuatilia wanaokudai na unaowadai, tuma ankara na nukuu moja kwa moja WhatsApp au Email.\n` +
-      `5. Usalama & Offline PWA: Inafanya kazi hata bila intaneti, ina PIN za wafanyakazi/mmiliki, Cloud Sync mubashara na kikumbusho cha Backup.\n\n` +
-      `OFA YA SASA: ${offer}\n` +
-      `JARIBU MFUMO HAPA: ${link}\n` +
-      `PIGA AU WHATSAPP KWA DEMO YA BURE: ${phone}\n\n` +
-      `#DukaOS #MfumoWaMauzo #POSSystem #BiasharaKisasa #DukaMtandaoni #DevTekInnovation`
-  },
-  {
-    id: 'cap-sw-whatsapp',
-    lang: 'SW',
-    platform: 'WhatsApp Status / Broadcast (Kiswahili)',
-    title: 'Ujumbe Mfupi wa Kuvutia Wateja WhatsApp',
-    buildBody: (phone, link, offer) =>
-      `WATEJA WAKO WAAGIZE KWA QR CODE, WEWE MALIZIA MALIPO KWENYE POS!\n\n` +
-      `Ukiwa na mfumo wa DUKA OS:\n` +
-      `• Mteja anascan QR Code ya duka lako na kuona bidhaa + bei za sasa\n` +
-      `• Anaweka oda na kupata namba yake (#ORD) + notification mubashara\n` +
-      `• Unaconfirm oda na kubonyeza "Peleka POS Lipia" ndani ya mfumo\n` +
-      `• Stoki inapungua kiotomatiki, risiti inatoka, na faida inaingia kwenye ripoti!\n\n` +
+      `DUKA LAKO LA DAWA LINAENDELEA KUPOTEZA FAIDA KWA DAWA KU-EXPIRE AU STOKI KUPOTEA?\n\n` +
+      `Tumia DUKA OS Pharmacy Edition:\n` +
+      `1. Kila dawa inasajiliwa na Batch Number & Expiry Date na kukupa tahadhari mapema.\n` +
+      `2. Duka la QR Mtandaoni: Wateja na kliniki wanaona bei na kulipia Lipa Namba yako (na kuweka Namba ya Muamala M-Pesa/TigoPesa).\n` +
+      `3. Oda zinaingia moja kwa moja kwenye POS kwa uthibitisho na risiti.\n` +
+      `4. Dai madeni ya kliniki na wateja WhatsApp kwa bonyeza moja.\n\n` +
       `Vifurushi: Starter (45,000), Professional (95,000), Enterprise (180,000)\n` +
-      `${offer}\n` +
-      `Tuma neno "DEMO" WhatsApp sasa: ${phone}\n` +
-      `Link: ${link}`
+      `OFA: ${offer}\n` +
+      `JARIBU LIVE DEMO HAPA SASA: ${link}\n` +
+      `PIGA AU WHATSAPP: ${phone}\n\n` +
+      `#DukaOS #PharmacyTanzania #DukaLaDawa #POS #BatchExpiry`
   },
   {
-    id: 'cap-en-complete',
-    lang: 'EN',
-    platform: 'LinkedIn / Instagram / Facebook (English)',
-    title: 'Complete Retail ERP & QR Order to POS Pitch',
+    id: 'cap-sw-supermarket',
+    lang: 'SW',
+    platform: 'Supermarket & Hardware (Kiswahili)',
+    title: 'Tangazo la Supermarket, Minimarket & Hardware',
     buildBody: (phone, link, offer) =>
-      `STOP GUESSING YOUR DAILY PROFIT. RUN YOUR BUSINESS WITH DUKA OS.\n\n` +
-      `DUKA OS (Powered by Dev Tek Innovation) is an enterprise-grade, offline-capable Retail & POS Suite built for Supermarkets, Pharmacies, Hardware Stores, Wholesalers and Boutiques.\n\n` +
-      `WHAT YOU GET IN ONE PLATFORM:\n` +
-      `• Fast POS Terminal: Retail & Wholesale pricing, camera/USB barcode scanning, split payment methods and QR-verified 80mm Thermal & PDF receipts.\n` +
-      `• QR Online Storefront Connected Straight to POS: Customers scan your branch QR code, browse live stock and photos, place an order (#ORD), track real-time order notifications (Pending, Received, Confirmed, Completed), and cashiers load confirmed orders directly into the POS cart in 1 click!\n` +
-      `• Multi-Branch Inventory & Expiry Control: Live stock valuation, low-stock & batch expiry alerts, and inter-branch stock transfers.\n` +
-      `• Accounting, CRM & Staff Security: Double-entry ledger, customer credit aging, Z-Reports, shift locks and Owner PIN controls.\n` +
-      `• Offline PWA + Cloud Sync: Keep selling when internet drops, with instant cloud sync and automated backup reminders.\n\n` +
+      `SUPERMARKET, MINIMARKET AU HARDWARE YAKO INAHITAJI KASI NA HESABU SAFI ZA KILA SIKU!\n\n` +
+      `Ndani ya mfumo wa DUKA OS unapata:\n` +
+      `• POS ya Barcode & Risiti za Thermal 80mm/58mm zenye Lipa Namba yako\n` +
+      `• Bei ya Rejareja & Bei ya Jumla + Uhamisho wa stoki kati ya matawi\n` +
+      `• Duka la QR Mtandaoni: Mteja anascan, analipa Lipa Namba na oda inaingia POS kulipiwa\n` +
+      `• Kitufe cha Kudai Madeni WhatsApp chenye jina la mteja, ankara na salio kamili\n` +
+      `• Inafanya kazi Offline (bila intaneti) + Cloud Backup ya moja kwa moja\n\n` +
+      `Vifurushi: Starter (45,000/mwezi) · Professional (95,000/mwezi) · Enterprise (180,000/mwezi)\n` +
+      `${offer}\n` +
+      `BONYEZA HAPA KUJARIBU LIVE DEMO BURE: ${link}\n` +
+      `WHATSAPP KWA USAJILI: ${phone}`
+  },
+  {
+    id: 'cap-en-sector-all',
+    lang: 'EN',
+    platform: 'LinkedIn / Facebook / WhatsApp (English)',
+    title: 'All-Sector Pitch: Pharmacy, Supermarket & Hardware + Live Demo',
+    buildBody: (phone, link, offer) =>
+      `UPGRADE YOUR PHARMACY, SUPERMARKET OR HARDWARE STORE WITH DUKA OS.\n\n` +
+      `Built for fast African retail and wholesale trade:\n` +
+      `• Pharmacy Mode: Batch & Expiry tracking, early alerts and clinical wholesale tiers.\n` +
+      `• Supermarket Mode: Barcode scanning, 80mm Thermal receipts, split tenders and Z-Reports.\n` +
+      `• Hardware & Wholesale Mode: Bulk tiers, depot stock transfers and 1-click WhatsApp debt collection.\n` +
+      `• QR Online Storefront + Lipa Namba: Customers scan QR, enter M-Pesa/TigoPesa Transaction ID and cashiers check out confirmed orders straight in POS.\n\n` +
+      `Pricing: Starter (TZS 45k) · Professional (TZS 95k) · Enterprise (TZS 180k)\n` +
       `OFFER: ${offer}\n` +
-      `LIVE SYSTEM: ${link}\n` +
-      `BOOK A FREE DEMO (CALL / WHATSAPP): ${phone}\n\n` +
-      `#DukaOS #RetailERP #POSSystem #InventoryManagement #DigitalStorefront #DevTekInnovation`
-  },
-  {
-    id: 'cap-en-short',
-    lang: 'EN',
-    platform: 'WhatsApp / Direct Pitch (English)',
-    title: 'Short High-Conversion Ad Copy',
-    buildBody: (phone, link, offer) =>
-      `TURN EVERY QR SCAN INTO A PAID POS SALE WITH DUKA OS!\n\n` +
-      `1. Customer scans your shop QR code & picks items\n` +
-      `2. Tracks live #ORD status & seller comments on their phone\n` +
-      `3. Cashier taps "Send to POS Checkout" & prints receipt\n` +
-      `4. Stock, ledger and profit reports update automatically\n\n` +
-      `Packages: Starter (TZS 45k), Professional (TZS 95k), Enterprise (TZS 180k)\n` +
-      `${offer}\n` +
-      `WhatsApp / Call for Setup: ${phone}\n` +
-      `${link}`
+      `TRY INTERACTIVE LIVE DEMO NOW: ${link}\n` +
+      `WHATSAPP / CALL: ${phone}\n\n` +
+      `#DukaOS #RetailERP #PharmacyPOS #SupermarketPOS #HardwareERP`
   }
 ];
 
@@ -460,9 +658,9 @@ function getThemePalette(theme: ProPosterTemplate['theme']) {
         bgEnd: '#064E3B',
         accent: '#10B981',
         accentSoft: '#6EE7B7',
-        pillBg: 'rgba(16, 185, 129, 0.16)',
-        pillBorder: 'rgba(52, 211, 153, 0.45)',
-        cardBg: 'rgba(15, 23, 42, 0.80)'
+        badgeBg: 'rgba(16, 185, 129, 0.16)',
+        badgeBorder: 'rgba(52, 211, 153, 0.45)',
+        cardBg: 'rgba(15, 23, 42, 0.84)'
       };
     case 'royal-gold':
       return {
@@ -471,9 +669,9 @@ function getThemePalette(theme: ProPosterTemplate['theme']) {
         bgEnd: '#1E293B',
         accent: '#F59E0B',
         accentSoft: '#FCD34D',
-        pillBg: 'rgba(245, 158, 11, 0.16)',
-        pillBorder: 'rgba(251, 191, 36, 0.45)',
-        cardBg: 'rgba(15, 23, 42, 0.82)'
+        badgeBg: 'rgba(245, 158, 11, 0.16)',
+        badgeBorder: 'rgba(251, 191, 36, 0.45)',
+        cardBg: 'rgba(15, 23, 42, 0.86)'
       };
     case 'cyan-indigo':
       return {
@@ -482,9 +680,9 @@ function getThemePalette(theme: ProPosterTemplate['theme']) {
         bgEnd: '#155E75',
         accent: '#06B6D4',
         accentSoft: '#67E8F9',
-        pillBg: 'rgba(6, 182, 212, 0.16)',
-        pillBorder: 'rgba(34, 211, 238, 0.45)',
-        cardBg: 'rgba(15, 23, 42, 0.82)'
+        badgeBg: 'rgba(6, 182, 212, 0.16)',
+        badgeBorder: 'rgba(34, 211, 238, 0.45)',
+        cardBg: 'rgba(15, 23, 42, 0.84)'
       };
     case 'slate-teal':
     default:
@@ -494,9 +692,9 @@ function getThemePalette(theme: ProPosterTemplate['theme']) {
         bgEnd: '#0F766E',
         accent: '#14B8A6',
         accentSoft: '#5EEAD4',
-        pillBg: 'rgba(20, 184, 166, 0.16)',
-        pillBorder: 'rgba(94, 234, 212, 0.45)',
-        cardBg: 'rgba(15, 23, 42, 0.82)'
+        badgeBg: 'rgba(20, 184, 166, 0.16)',
+        badgeBorder: 'rgba(94, 234, 212, 0.45)',
+        cardBg: 'rgba(15, 23, 42, 0.84)'
       };
   }
 }
@@ -566,40 +764,35 @@ function drawDeviceWindowScreenshot(
   label: string,
   borderColor: string
 ) {
-  // Subtle drop shadow
   ctx.save();
   ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
   ctx.shadowBlur = 32;
   ctx.shadowOffsetY = 14;
-  drawRoundedRect(ctx, x, y, w, h, 24);
+  drawRoundedRect(ctx, x, y, w, h, 22);
   ctx.fillStyle = '#0F172A';
   ctx.fill();
   ctx.restore();
 
-  // Outer bezel
-  drawRoundedRect(ctx, x, y, w, h, 24);
+  drawRoundedRect(ctx, x, y, w, h, 22);
   ctx.save();
   ctx.clip();
 
-  // Top browser chrome bar
-  const chromeH = 44;
+  const chromeH = 42;
   ctx.fillStyle = '#1E293B';
   ctx.fillRect(x, y, w, chromeH);
 
-  // Traffic dots
   const dotColors = ['#EF4444', '#F59E0B', '#10B981'];
   dotColors.forEach((col, i) => {
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.arc(x + 24 + i * 20, y + chromeH / 2, 6, 0, Math.PI * 2);
+    ctx.arc(x + 22 + i * 18, y + chromeH / 2, 5.5, 0, Math.PI * 2);
     ctx.fill();
   });
 
-  ctx.fillStyle = '#CBD5E1';
-  ctx.font = '700 18px Inter, system-ui, sans-serif';
-  ctx.fillText(label, x + 94, y + 28);
+  ctx.fillStyle = '#E2E8F0';
+  ctx.font = '700 17px Inter, system-ui, sans-serif';
+  ctx.fillText(label, x + 84, y + 27);
 
-  // Screenshot area
   const imgAreaY = y + chromeH;
   const imgAreaH = h - chromeH;
   ctx.fillStyle = '#F8FAFC';
@@ -613,8 +806,7 @@ function drawDeviceWindowScreenshot(
   }
   ctx.restore();
 
-  // Clean crisp border
-  drawRoundedRect(ctx, x, y, w, h, 24);
+  drawRoundedRect(ctx, x, y, w, h, 22);
   ctx.strokeStyle = borderColor;
   ctx.lineWidth = 3;
   ctx.stroke();
@@ -642,15 +834,18 @@ function triggerCanvasDownload(canvas: HTMLCanvasElement, filename: string) {
 
 export default function PromoPosterStudio({ language, onExit }: PromoPosterStudioProps) {
   const sw = language === 'SW';
+  const baseOrigin =
+    typeof window !== 'undefined' ? window.location.origin : 'https://duka-os-v6bh.onrender.com';
 
   const [activeSection, setActiveSection] = useState<'pro-cards' | 'screenshots' | 'captions'>('pro-cards');
   const [langFilter, setLangFilter] = useState<'ALL' | 'SW' | 'EN'>('ALL');
+  const [sectorFilter, setSectorFilter] = useState<'ALL' | SectorKey>('ALL');
   const [brandHeadline, setBrandHeadline] = useState('DUKA OS | DEV TEK INNOVATION');
   const [contactPhone, setContactPhone] = useState(DEV_TEK_WHATSAPP_NUMBER);
-  const [contactEmail, setContactEmail] = useState(DEV_TEK_EMAIL);
-  const [demoLink, setDemoLink] = useState('https://duka-os-v6bh.onrender.com');
+  const [contactEmail] = useState(DEV_TEK_EMAIL);
+  const [demoLink, setDemoLink] = useState(`${baseOrigin}/?demo=1`);
   const [promoOffer, setPromoOffer] = useState(
-    sw ? 'Kuanzia TZS 45,000/mwezi | Majaribio Bure Siku 7' : 'From TZS 45,000/mo | 7-Day Free Trial'
+    sw ? 'Majaribio ya Bure Siku 7 | Kuanzia TZS 45,000/mwezi' : '7-Day Free Trial | From TZS 45,000/mo'
   );
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -673,9 +868,10 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
     try {
       setExportingId(tpl.id);
       const palette = getThemePalette(tpl.theme);
+      const pkgs = getPackageComparison(tpl.lang);
 
       const width = tpl.aspect === '16:9' ? 2400 : 1800;
-      const height = tpl.aspect === '9:16' ? 3200 : tpl.aspect === '16:9' ? 1350 : 2250;
+      const height = tpl.aspect === '9:16' ? 3350 : tpl.aspect === '16:9' ? 1420 : 2520;
 
       const canvas = document.createElement('canvas');
       canvas.width = width;
@@ -683,7 +879,6 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // 1. Luxury Multi-Stop Gradient Backdrop
       const bgGrad = ctx.createLinearGradient(0, 0, width, height);
       bgGrad.addColorStop(0, palette.bgStart);
       bgGrad.addColorStop(0.55, palette.bgMid);
@@ -691,13 +886,19 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
-      const glow1 = ctx.createRadialGradient(width * 0.85, height * 0.12, 40, width * 0.85, height * 0.12, width * 0.55);
+      const glow1 = ctx.createRadialGradient(
+        width * 0.85,
+        height * 0.12,
+        40,
+        width * 0.85,
+        height * 0.12,
+        width * 0.55
+      );
       glow1.addColorStop(0, `${palette.accent}2E`);
       glow1.addColorStop(1, 'transparent');
       ctx.fillStyle = glow1;
       ctx.fillRect(0, 0, width, height);
 
-      // Subtle architectural grid
       ctx.strokeStyle = 'rgba(255,255,255,0.035)';
       ctx.lineWidth = 1.5;
       const gridGap = 90;
@@ -714,7 +915,7 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
         ctx.stroke();
       }
 
-      const pad = tpl.aspect === '16:9' ? 76 : 88;
+      const pad = tpl.aspect === '16:9' ? 76 : 84;
       let primaryImg: HTMLImageElement | null = null;
       let secondaryImg: HTMLImageElement | null = null;
       try {
@@ -728,86 +929,108 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
       const qrCanvas = getQrCanvasElement();
 
       if (tpl.aspect === '16:9') {
-        // WIDESCREEN 16:9 LAYOUT (2400 x 1350)
-        drawRoundedRect(ctx, pad, 56, 780, 52, 26);
-        ctx.fillStyle = palette.pillBg;
+        drawRoundedRect(ctx, pad, 48, 860, 48, 10);
+        ctx.fillStyle = palette.badgeBg;
         ctx.fill();
-        ctx.strokeStyle = palette.pillBorder;
+        ctx.strokeStyle = palette.badgeBorder;
         ctx.lineWidth = 2;
         ctx.stroke();
 
         ctx.fillStyle = palette.accentSoft;
-        ctx.font = '800 23px Inter, system-ui, sans-serif';
-        ctx.fillText(brandHeadline.toUpperCase(), pad + 28, 90);
+        ctx.font = '800 21px Inter, system-ui, sans-serif';
+        ctx.fillText(tpl.eyebrow.toUpperCase(), pad + 24, 79);
 
-        const leftW = 1220;
+        const leftW = 1230;
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 58px Inter, system-ui, sans-serif';
-        let curY = wrapCanvasText(ctx, tpl.title, pad, 178, leftW, 70, 2);
+        ctx.font = '900 52px Inter, system-ui, sans-serif';
+        let curY = wrapCanvasText(ctx, tpl.title, pad, 152, leftW, 64, 2);
 
         ctx.fillStyle = '#CBD5E1';
-        ctx.font = '500 28px Inter, system-ui, sans-serif';
-        curY = wrapCanvasText(ctx, tpl.subtitle, pad, curY + 10, leftW, 38, 2);
+        ctx.font = '500 26px Inter, system-ui, sans-serif';
+        curY = wrapCanvasText(ctx, tpl.subtitle, pad, curY + 8, leftW, 34, 2);
 
-        const stepCardY = curY + 26;
+        const stepCardY = curY + 20;
         const stepCardW = (leftW - 32) / 3;
         tpl.flowSteps.forEach((st, idx) => {
           const sx = pad + idx * (stepCardW + 16);
-          drawRoundedRect(ctx, sx, stepCardY, stepCardW, 200, 20);
+          drawRoundedRect(ctx, sx, stepCardY, stepCardW, 185, 18);
           ctx.fillStyle = palette.cardBg;
           ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+          ctx.strokeStyle = 'rgba(255,255,255,0.14)';
           ctx.lineWidth = 2;
           ctx.stroke();
 
           ctx.fillStyle = palette.accent;
-          ctx.font = '900 26px Inter, system-ui, sans-serif';
-          ctx.fillText(st.step, sx + 22, stepCardY + 42);
+          ctx.font = '900 24px Inter, system-ui, sans-serif';
+          ctx.fillText(st.step, sx + 20, stepCardY + 38);
 
           ctx.fillStyle = '#FFFFFF';
-          ctx.font = '800 24px Inter, system-ui, sans-serif';
-          ctx.fillText(st.label, sx + 22, stepCardY + 80);
+          ctx.font = '800 22px Inter, system-ui, sans-serif';
+          ctx.fillText(st.label, sx + 20, stepCardY + 74);
 
           ctx.fillStyle = '#94A3B8';
-          ctx.font = '500 20px Inter, system-ui, sans-serif';
-          wrapCanvasText(ctx, st.desc, sx + 22, stepCardY + 114, stepCardW - 44, 27, 3);
+          ctx.font = '500 19px Inter, system-ui, sans-serif';
+          wrapCanvasText(ctx, st.desc, sx + 20, stepCardY + 106, stepCardW - 40, 25, 3);
         });
 
-        let bulletY = stepCardY + 244;
+        // 3 Package Comparison Cards in 16:9
+        const pkgY = stepCardY + 210;
+        const pkgW = (leftW - 32) / 3;
+        pkgs.forEach((pk, idx) => {
+          const px = pad + idx * (pkgW + 16);
+          drawRoundedRect(ctx, px, pkgY, pkgW, 154, 16);
+          ctx.fillStyle = pk.featured ? 'rgba(16, 185, 129, 0.16)' : 'rgba(2, 6, 23, 0.80)';
+          ctx.fill();
+          ctx.strokeStyle = pk.featured ? palette.accent : 'rgba(255,255,255,0.18)';
+          ctx.lineWidth = pk.featured ? 3 : 2;
+          ctx.stroke();
+
+          ctx.fillStyle = pk.featured ? palette.accentSoft : '#E2E8F0';
+          ctx.font = '900 22px Inter, system-ui, sans-serif';
+          ctx.fillText(pk.name.toUpperCase(), px + 18, pkgY + 36);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '900 26px Inter, system-ui, sans-serif';
+          ctx.fillText(pk.price, px + 18, pkgY + 72);
+
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '500 17px Inter, system-ui, sans-serif';
+          wrapCanvasText(ctx, pk.summary, px + 18, pkgY + 102, pkgW - 36, 22, 2);
+        });
+
+        let bulletY = pkgY + 205;
         tpl.bullets.forEach((b) => {
           ctx.fillStyle = palette.accent;
           ctx.beginPath();
-          ctx.arc(pad + 14, bulletY - 9, 10, 0, Math.PI * 2);
+          ctx.arc(pad + 14, bulletY - 9, 9, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.fillStyle = '#F8FAFC';
-          ctx.font = '600 25px Inter, system-ui, sans-serif';
-          wrapCanvasText(ctx, b, pad + 38, bulletY, leftW - 44, 34, 2);
-          bulletY += 54;
+          ctx.font = '600 23px Inter, system-ui, sans-serif';
+          wrapCanvasText(ctx, b, pad + 36, bulletY, leftW - 44, 30, 2);
+          bulletY += 56;
         });
 
-        // Right Column Real Device Screenshots
-        const rightX = pad + leftW + 48;
+        const rightX = pad + leftW + 44;
         const rightW = width - rightX - pad;
-        drawDeviceWindowScreenshot(ctx, primaryImg, rightX, 56, rightW, 600, tpl.primaryShotLabel, palette.pillBorder);
+        drawDeviceWindowScreenshot(ctx, primaryImg, rightX, 48, rightW, 600, tpl.primaryShotLabel, palette.badgeBorder);
         drawDeviceWindowScreenshot(
           ctx,
           secondaryImg,
-          rightX + 90,
-          680,
-          rightW - 90,
-          360,
+          rightX + 60,
+          676,
+          rightW - 60,
+          450,
           tpl.secondaryShotLabel,
           'rgba(255,255,255,0.28)'
         );
 
-        // Footer Bar
         const footY = height - 220;
-        drawRoundedRect(ctx, pad, footY, width - pad * 2, 168, 26);
+        drawRoundedRect(ctx, pad, footY, width - pad * 2, 168, 24);
         ctx.fillStyle = '#FFFFFF';
         ctx.fill();
 
-        drawRoundedRect(ctx, pad + 28, footY + 24, 720, 48, 12);
+        drawRoundedRect(ctx, pad + 28, footY + 24, 760, 48, 10);
         ctx.fillStyle = palette.bgMid;
         ctx.fill();
         ctx.fillStyle = palette.accentSoft;
@@ -819,48 +1042,51 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
         ctx.fillText(`${tpl.ctaLabel}: ${contactPhone}`, pad + 28, footY + 122);
 
         ctx.fillStyle = '#475569';
-        ctx.font = '600 22px Inter, system-ui, sans-serif';
-        ctx.fillText(`${demoLink}  |  ${contactEmail}`, pad + 780, footY + 120);
+        ctx.font = '600 21px Inter, system-ui, sans-serif';
+        ctx.fillText(`${demoLink}  |  ${contactEmail}`, pad + 28, footY + 154);
 
         if (qrCanvas) {
           const qSize = 132;
           ctx.drawImage(qrCanvas, width - pad - qSize - 24, footY + 18, qSize, qSize);
         }
       } else {
-        // PORTRAIT 4:5 (1800 x 2250) OR STORY 9:16 (1800 x 3200)
         const isStory = tpl.aspect === '9:16';
 
-        // 1. Top Pill & Badge
-        drawRoundedRect(ctx, pad, 72, 920, 60, 30);
-        ctx.fillStyle = palette.pillBg;
+        // 1. Top Sector + Brand Header Badges
+        drawRoundedRect(ctx, pad, 64, 980, 56, 12);
+        ctx.fillStyle = palette.badgeBg;
         ctx.fill();
-        ctx.strokeStyle = palette.pillBorder;
+        ctx.strokeStyle = palette.badgeBorder;
         ctx.lineWidth = 2;
         ctx.stroke();
         ctx.fillStyle = palette.accentSoft;
-        ctx.font = '800 25px Inter, system-ui, sans-serif';
-        ctx.fillText(brandHeadline.toUpperCase(), pad + 32, 111);
+        ctx.font = '800 22px Inter, system-ui, sans-serif';
+        ctx.fillText(tpl.eyebrow.toUpperCase(), pad + 26, 100);
 
-        drawRoundedRect(ctx, width - pad - 240, 72, 240, 60, 30);
+        drawRoundedRect(ctx, width - pad - 420, 64, 420, 56, 12);
         ctx.fillStyle = palette.accent;
         ctx.fill();
         ctx.fillStyle = '#04121E';
-        ctx.font = '900 24px Inter, system-ui, sans-serif';
-        ctx.fillText(tpl.lang === 'SW' ? 'KISWAHILI' : 'ENGLISH', width - pad - 188, 111);
+        ctx.font = '900 22px Inter, system-ui, sans-serif';
+        ctx.fillText(
+          `${tpl.sectorLabel.toUpperCase()} · ${tpl.lang}`,
+          width - pad - 395,
+          100
+        );
 
         // 2. Hero Title & Subtitle
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = isStory ? '900 72px Inter, system-ui, sans-serif' : '900 62px Inter, system-ui, sans-serif';
-        let curY = wrapCanvasText(ctx, tpl.title, pad, 212, width - pad * 2, isStory ? 84 : 74, 3);
+        ctx.font = isStory ? '900 66px Inter, system-ui, sans-serif' : '900 56px Inter, system-ui, sans-serif';
+        let curY = wrapCanvasText(ctx, tpl.title, pad, 196, width - pad * 2, isStory ? 78 : 68, 3);
 
         ctx.fillStyle = '#CBD5E1';
-        ctx.font = isStory ? '500 34px Inter, system-ui, sans-serif' : '500 30px Inter, system-ui, sans-serif';
-        curY = wrapCanvasText(ctx, tpl.subtitle, pad, curY + 14, width - pad * 2, isStory ? 44 : 40, 2);
+        ctx.font = isStory ? '500 32px Inter, system-ui, sans-serif' : '500 28px Inter, system-ui, sans-serif';
+        curY = wrapCanvasText(ctx, tpl.subtitle, pad, curY + 12, width - pad * 2, isStory ? 42 : 38, 2);
 
-        // 3. Real System Screenshots Showcase (Dual Device Mockups)
-        const shotY = curY + 30;
-        const shotH = isStory ? 740 : 540;
-        const mainShotW = Math.round((width - pad * 2) * 0.69);
+        // 3. Dual Real Device Screenshots
+        const shotY = curY + 26;
+        const shotH = isStory ? 660 : 510;
+        const mainShotW = Math.round((width - pad * 2) * 0.64);
         const sideShotW = width - pad * 2 - mainShotW - 24;
 
         drawDeviceWindowScreenshot(
@@ -871,7 +1097,7 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
           mainShotW,
           shotH,
           tpl.primaryShotLabel,
-          palette.pillBorder
+          palette.badgeBorder
         );
 
         drawDeviceWindowScreenshot(
@@ -886,110 +1112,152 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
         );
 
         // 4. 3-Step Workflow Row
-        const flowY = shotY + shotH + 34;
-        const flowH = isStory ? 250 : 210;
+        const flowY = shotY + shotH + 30;
+        const flowH = isStory ? 235 : 205;
         const flowW = (width - pad * 2 - 40) / 3;
 
         tpl.flowSteps.forEach((st, idx) => {
           const fx = pad + idx * (flowW + 20);
-          drawRoundedRect(ctx, fx, flowY, flowW, flowH, 22);
+          drawRoundedRect(ctx, fx, flowY, flowW, flowH, 18);
           ctx.fillStyle = palette.cardBg;
           ctx.fill();
           ctx.strokeStyle = 'rgba(255,255,255,0.14)';
           ctx.lineWidth = 2;
           ctx.stroke();
 
-          drawRoundedRect(ctx, fx + 22, flowY + 20, 62, 42, 10);
+          drawRoundedRect(ctx, fx + 20, flowY + 18, 58, 38, 8);
           ctx.fillStyle = palette.accent;
           ctx.fill();
           ctx.fillStyle = '#04121E';
-          ctx.font = '900 24px Inter, system-ui, sans-serif';
-          ctx.fillText(st.step, fx + 36, flowY + 49);
+          ctx.font = '900 22px Inter, system-ui, sans-serif';
+          ctx.fillText(st.step, fx + 34, flowY + 45);
 
           ctx.fillStyle = '#FFFFFF';
-          ctx.font = '800 27px Inter, system-ui, sans-serif';
-          wrapCanvasText(ctx, st.label, fx + 22, flowY + 94, flowW - 44, 32, 1);
+          ctx.font = '800 25px Inter, system-ui, sans-serif';
+          wrapCanvasText(ctx, st.label, fx + 20, flowY + 86, flowW - 40, 30, 1);
 
           ctx.fillStyle = '#CBD5E1';
-          ctx.font = '500 22px Inter, system-ui, sans-serif';
-          wrapCanvasText(ctx, st.desc, fx + 22, flowY + 130, flowW - 44, 28, 3);
+          ctx.font = '500 21px Inter, system-ui, sans-serif';
+          wrapCanvasText(ctx, st.desc, fx + 20, flowY + 120, flowW - 40, 27, 3);
         });
 
-        // 5. Full System Capabilities Card
-        const matrixY = flowY + flowH + 28;
-        const footH = isStory ? 330 : 270;
-        const matrixH = height - matrixY - footH - 68;
+        // 5. Packages Comparison Strip (Starter, Professional, Enterprise + 7-Day Free Trial)
+        const pkgSectionY = flowY + flowH + 26;
+        const pkgHeaderH = 44;
+        drawRoundedRect(ctx, pad, pkgSectionY, width - pad * 2, pkgHeaderH, 10);
+        ctx.fillStyle = palette.badgeBg;
+        ctx.fill();
+        ctx.fillStyle = palette.accentSoft;
+        ctx.font = '900 23px Inter, system-ui, sans-serif';
+        ctx.fillText(
+          tpl.lang === 'SW'
+            ? 'VIFURUSHI VYA DUKA OS  |  MAJARIBIO YA BURE SIKU 7 (FREE TRIAL)'
+            : 'DUKA OS PRICING PACKAGES  |  7-DAY FREE TRIAL INCLUDED',
+          pad + 24,
+          pkgSectionY + 30
+        );
 
-        drawRoundedRect(ctx, pad, matrixY, width - pad * 2, matrixH, 28);
-        ctx.fillStyle = 'rgba(2, 6, 23, 0.76)';
+        const pkgCardsY = pkgSectionY + pkgHeaderH + 14;
+        const pkgCardH = isStory ? 210 : 184;
+        const pkgCardW = (width - pad * 2 - 40) / 3;
+
+        pkgs.forEach((pk, idx) => {
+          const px = pad + idx * (pkgCardW + 20);
+          drawRoundedRect(ctx, px, pkgCardsY, pkgCardW, pkgCardH, 18);
+          ctx.fillStyle = pk.featured ? 'rgba(16, 185, 129, 0.16)' : 'rgba(2, 6, 23, 0.80)';
+          ctx.fill();
+          ctx.strokeStyle = pk.featured ? palette.accent : 'rgba(255,255,255,0.16)';
+          ctx.lineWidth = pk.featured ? 3.5 : 2;
+          ctx.stroke();
+
+          ctx.fillStyle = pk.featured ? palette.accentSoft : '#CBD5E1';
+          ctx.font = '900 24px Inter, system-ui, sans-serif';
+          ctx.fillText(pk.name.toUpperCase(), px + 22, pkgCardsY + 40);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '900 30px Inter, system-ui, sans-serif';
+          ctx.fillText(pk.price, px + 22, pkgCardsY + 82);
+
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '500 20px Inter, system-ui, sans-serif';
+          wrapCanvasText(ctx, pk.summary, px + 22, pkgCardsY + 118, pkgCardW - 44, 26, 2);
+        });
+
+        // 6. Sector Capabilities Card
+        const matrixY = pkgCardsY + pkgCardH + 26;
+        const footH = isStory ? 310 : 265;
+        const matrixH = height - matrixY - footH - 64;
+
+        drawRoundedRect(ctx, pad, matrixY, width - pad * 2, matrixH, 24);
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.14)';
         ctx.lineWidth = 2;
         ctx.stroke();
 
         ctx.fillStyle = palette.accentSoft;
-        ctx.font = '900 26px Inter, system-ui, sans-serif';
+        ctx.font = '900 24px Inter, system-ui, sans-serif';
         ctx.fillText(
           tpl.lang === 'SW'
-            ? 'MAELEZO KAMILI YALIYOMO NDANI YA DUKA OS:'
-            : 'COMPLETE CAPABILITIES INSIDE DUKA OS:',
-          pad + 36,
-          matrixY + 52
+            ? `VIPENGELE VYA ${tpl.sectorLabel.toUpperCase()} NDANI YA DUKA OS:`
+            : `${tpl.sectorLabel.toUpperCase()} CAPABILITIES INSIDE DUKA OS:`,
+          pad + 34,
+          matrixY + 48
         );
 
-        let by = matrixY + 106;
-        const bGap = Math.max(66, Math.floor((matrixH - 165) / Math.max(1, tpl.bullets.length)));
+        let by = matrixY + 98;
+        const bGap = Math.max(60, Math.floor((matrixH - 160) / Math.max(1, tpl.bullets.length)));
         tpl.bullets.forEach((b) => {
           ctx.fillStyle = palette.accent;
           ctx.beginPath();
-          ctx.arc(pad + 50, by - 9, 13, 0, Math.PI * 2);
+          ctx.arc(pad + 48, by - 9, 12, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = '#04121E';
-          ctx.font = '900 18px Inter, system-ui, sans-serif';
-          ctx.fillText('✓', pad + 43, by - 3);
+          ctx.font = '900 17px Inter, system-ui, sans-serif';
+          ctx.fillText('✓', pad + 42, by - 3);
 
           ctx.fillStyle = '#F8FAFC';
-          ctx.font = isStory ? '700 30px Inter, system-ui, sans-serif' : '700 26px Inter, system-ui, sans-serif';
-          wrapCanvasText(ctx, b, pad + 82, by, width - pad * 2 - 120, 34, 2);
+          ctx.font = isStory ? '700 27px Inter, system-ui, sans-serif' : '700 24px Inter, system-ui, sans-serif';
+          wrapCanvasText(ctx, b, pad + 78, by, width - pad * 2 - 110, 32, 2);
           by += bGap;
         });
 
-        drawRoundedRect(ctx, pad + 28, matrixY + matrixH - 72, width - pad * 2 - 56, 48, 12);
-        ctx.fillStyle = palette.pillBg;
+        drawRoundedRect(ctx, pad + 24, matrixY + matrixH - 68, width - pad * 2 - 48, 44, 10);
+        ctx.fillStyle = palette.badgeBg;
         ctx.fill();
         ctx.fillStyle = palette.accentSoft;
-        ctx.font = '700 22px Inter, system-ui, sans-serif';
-        ctx.fillText(tpl.targetAudience, pad + 48, matrixY + matrixH - 40);
+        ctx.font = '700 21px Inter, system-ui, sans-serif';
+        ctx.fillText(tpl.targetAudience, pad + 44, matrixY + matrixH - 38);
 
-        // 6. Clean White Contact + Offer + QR Footer
-        const footY = height - footH - 40;
-        drawRoundedRect(ctx, pad, footY, width - pad * 2, footH, 28);
+        // 7. Clean White CTA + Live Demo QR Footer
+        const footY = height - footH - 36;
+        drawRoundedRect(ctx, pad, footY, width - pad * 2, footH, 24);
         ctx.fillStyle = '#FFFFFF';
         ctx.fill();
 
-        drawRoundedRect(ctx, pad + 32, footY + 24, width - pad * 2 - 300, 52, 12);
+        drawRoundedRect(ctx, pad + 32, footY + 24, width - pad * 2 - 300, 50, 10);
         ctx.fillStyle = palette.bgMid;
         ctx.fill();
         ctx.fillStyle = palette.accentSoft;
-        ctx.font = '800 25px Inter, system-ui, sans-serif';
-        ctx.fillText(promoOffer, pad + 54, footY + 59);
+        ctx.font = '800 24px Inter, system-ui, sans-serif';
+        ctx.fillText(promoOffer, pad + 52, footY + 58);
 
         ctx.fillStyle = '#0F172A';
-        ctx.font = '900 48px Inter, system-ui, sans-serif';
-        ctx.fillText(contactPhone, pad + 32, footY + 142);
+        ctx.font = '900 46px Inter, system-ui, sans-serif';
+        ctx.fillText(contactPhone, pad + 32, footY + 138);
 
         ctx.fillStyle = '#1E293B';
-        ctx.font = '800 27px Inter, system-ui, sans-serif';
-        ctx.fillText(tpl.ctaLabel.toUpperCase(), pad + 32, footY + 188);
+        ctx.font = '800 26px Inter, system-ui, sans-serif';
+        ctx.fillText(tpl.ctaLabel.toUpperCase(), pad + 32, footY + 184);
 
         ctx.fillStyle = '#475569';
-        ctx.font = '600 23px Inter, system-ui, sans-serif';
+        ctx.font = '600 22px Inter, system-ui, sans-serif';
         ctx.fillText(`${demoLink}  |  ${contactEmail}`, pad + 32, footY + footH - 26);
 
-        const qBoxSize = footH - 44;
+        const qBoxSize = footH - 40;
         const qX = width - pad - qBoxSize - 24;
-        const qY = footY + 22;
-        drawRoundedRect(ctx, qX, qY, qBoxSize, qBoxSize, 18);
+        const qY = footY + 20;
+        drawRoundedRect(ctx, qX, qY, qBoxSize, qBoxSize, 16);
         ctx.fillStyle = '#F8FAFC';
         ctx.fill();
         ctx.strokeStyle = '#CBD5E1';
@@ -997,19 +1265,23 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
         ctx.stroke();
 
         if (qrCanvas) {
-          const qrDrawSize = qBoxSize - 40;
-          ctx.drawImage(qrCanvas, qX + 20, qY + 10, qrDrawSize, qrDrawSize);
+          const qrDrawSize = qBoxSize - 42;
+          ctx.drawImage(qrCanvas, qX + 21, qY + 10, qrDrawSize, qrDrawSize);
         }
         ctx.fillStyle = '#0F172A';
-        ctx.font = '900 17px Inter, system-ui, sans-serif';
-        ctx.fillText('SCAN DEMO / CHAT', qX + 22, qY + qBoxSize - 10);
+        ctx.font = '900 16px Inter, system-ui, sans-serif';
+        ctx.fillText(
+          tpl.lang === 'SW' ? 'SCAN LIVE DEMO' : 'SCAN LIVE DEMO',
+          qX + 28,
+          qY + qBoxSize - 11
+        );
       }
 
       triggerCanvasDownload(canvas, `DUKA-OS-${tpl.id.toUpperCase()}-HD.png`);
       setExportSuccessMsg(
         sw
-          ? `Poster ya HD imepakuliwa kikamilifu!`
-          : `HD Poster downloaded cleanly!`
+          ? 'Poster ya HD yenye vifurushi na Live Demo QR imepakuliwa!'
+          : 'HD sector poster with pricing cards and Live Demo QR downloaded!'
       );
       setTimeout(() => setExportSuccessMsg(null), 4000);
     } finally {
@@ -1033,7 +1305,6 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // Top Branded Header
       const hGrad = ctx.createLinearGradient(0, 0, canvasW, headerH);
       hGrad.addColorStop(0, '#09152B');
       hGrad.addColorStop(1, '#0F172A');
@@ -1048,10 +1319,8 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
       ctx.font = '900 38px Inter, system-ui, sans-serif';
       ctx.fillText(shot.title, 48, 108);
 
-      // Clean Screenshot in center
       ctx.drawImage(img, 0, headerH, canvasW, drawH);
 
-      // Bottom Contact + QR Bar
       const fy = headerH + drawH;
       const fGrad = ctx.createLinearGradient(0, fy, canvasW, fy + footerH);
       fGrad.addColorStop(0, '#09152B');
@@ -1093,8 +1362,8 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
       triggerCanvasDownload(canvas, `DUKA-OS-${shot.id}-BRANDED.png`);
       setExportSuccessMsg(
         sw
-          ? 'Picha halisi ya mfumo yenye namba yako na QR imepakuliwa!'
-          : 'Branded system screenshot with your phone and QR downloaded!'
+          ? 'Picha halisi ya mfumo yenye namba yako na Live Demo QR imepakuliwa!'
+          : 'Branded system screenshot with your phone and Live Demo QR downloaded!'
       );
       setTimeout(() => setExportSuccessMsg(null), 4000);
     } finally {
@@ -1111,19 +1380,23 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
     document.body.removeChild(link);
   };
 
-  const filteredTemplates = PRO_TEMPLATES.filter((t) => langFilter === 'ALL' || t.lang === langFilter);
+  const filteredTemplates = PRO_TEMPLATES.filter((t) => {
+    const matchLang = langFilter === 'ALL' || t.lang === langFilter;
+    const matchSector = sectorFilter === 'ALL' || t.sector === sectorFilter;
+    return matchLang && matchSector;
+  });
   const filteredScreenshots = REAL_SYSTEM_SCREENSHOTS.filter((a) => langFilter === 'ALL' || a.lang === langFilter);
   const filteredCaptions = SOCIAL_CAPTIONS.filter((c) => langFilter === 'ALL' || c.lang === langFilter);
 
-  const privateStudioUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://duka-os-v6bh.onrender.com'}/?posters=1`;
+  const privateStudioUrl = `${baseOrigin}/?posters=1`;
 
   return (
     <div className="min-h-screen bg-slate-100 p-4 sm:p-6 lg:p-8 font-sans">
       <div className="max-w-7xl mx-auto space-y-6 animate-fade-in">
-        {/* Hidden high-res QR Canvas used to stamp crisp scannable QR onto exported PNG posters */}
+        {/* Hidden high-res QR Canvas used to stamp crisp scannable Live Demo QR onto exported PNG posters */}
         <div ref={hiddenQrWrapRef} className="hidden" aria-hidden="true">
           <QRCodeCanvas
-            value={demoLink.trim() || 'https://duka-os-v6bh.onrender.com'}
+            value={demoLink.trim() || `${baseOrigin}/?demo=1`}
             size={360}
             bgColor="#FFFFFF"
             fgColor="#0F172A"
@@ -1145,43 +1418,54 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
             )}
             <div className="text-xs text-slate-600 font-semibold">
               {sw
-                ? 'Hii ni Studio Maalumu ya Mmiliki (Haionekani kwenye Sidebar ya Wateja)'
-                : 'Private Marketing Kit (Hidden From Customer POS Sidebar)'}
+                ? 'Studio Maalumu ya Mmiliki (Haionekani kwenye Sidebar ya Wateja)'
+                : 'Private Owner Marketing Kit (Hidden From Customer ERP Sidebar)'}
             </div>
           </div>
 
-          <button
-            onClick={() => handleCopyText('private-link', privateStudioUrl)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-[11px] font-bold transition-colors cursor-pointer"
-          >
-            {copiedId === 'private-link' ? <Check className="h-3.5 w-3.5" /> : <ExternalLink className="h-3.5 w-3.5" />}
-            {copiedId === 'private-link'
-              ? sw
-                ? 'Link Imenakiliwa!'
-                : 'Private Link Copied!'
-              : sw
-                ? 'Nakili Link Yako ya Siri (?posters=1)'
-                : 'Copy Private Kit Link (?posters=1)'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/?demo=1"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-[11px] font-bold transition-colors"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {sw ? 'Fungua Live Demo (?demo=1)' : 'Preview Live Demo (?demo=1)'}
+            </a>
+            <button
+              onClick={() => handleCopyText('private-link', privateStudioUrl)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-[11px] font-bold transition-colors cursor-pointer"
+            >
+              {copiedId === 'private-link' ? <Check className="h-3.5 w-3.5" /> : <ExternalLink className="h-3.5 w-3.5" />}
+              {copiedId === 'private-link'
+                ? sw
+                  ? 'Link Imenakiliwa!'
+                  : 'Private Link Copied!'
+                : sw
+                  ? 'Nakili Link ya Siri (?posters=1)'
+                  : 'Copy Private Kit Link (?posters=1)'}
+            </button>
+          </div>
         </div>
 
         {/* Studio Header + Live Editor */}
         <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-md border border-slate-800">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold uppercase tracking-wider">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-white/10 border border-white/20 text-slate-200 text-[11px] font-bold uppercase tracking-wider">
                 <Megaphone className="h-3.5 w-3.5" />
-                {sw ? 'Studio ya Matangazo: Picha Halisi za Mfumo' : 'Pro Marketing Kit: Authentic System Screenshots'}
+                {sw ? 'Poster Maalum za Sekta & Picha Halisi za Mfumo' : 'Sector-Specific Posters & Real System Screenshots'}
               </div>
               <h1 className="text-xl sm:text-2xl font-black tracking-tight">
                 {sw
-                  ? 'Poster za Kiswahili & Kiingereza Zenye Picha Halisi za DUKA OS'
-                  : 'High-Conversion Kiswahili & English Posters With Real System Screens'}
+                  ? 'Poster za Pharmacy, Supermarket & Hardware Zenye Bei za Vifurushi + QR ya Live Demo'
+                  : 'Pharmacy, Supermarket & Hardware Posters With Package Cards & Live Demo QR'}
               </h1>
               <p className="text-slate-300 text-xs sm:text-sm max-w-3xl">
                 {sw
-                  ? 'Hakuna picha za kubuni za AI. Kila poster imetumia screenshot halisi za DUKA OS pamoja na maelezo yote kuanzia POS, Stoki, Duka la QR Mtandaoni, Oda Hadi POS, Risiti, Faida, Backup na Vifurushi.'
-                  : 'Zero AI-generated graphics. Every poster combines authentic DUKA OS system screenshots with complete product specifications ready for WhatsApp Status, Instagram, Facebook & LinkedIn.'}
+                  ? 'Kila poster inaonyesha picha halisi za Duka la QR Mtandaoni, Oda za Wateja ndani ya POS, Lipa Namba QR, Madeni WhatsApp, na kulinganisha Starter / Pro / Enterprise + Majaribio ya Bure Siku 7.'
+                  : 'Every poster showcases authentic screenshots of Online QR Storefront, POS Track Orders, Lipa Namba QR, CRM WhatsApp reminders and clear Starter / Pro / Enterprise comparison cards.'}
               </p>
             </div>
 
@@ -1192,7 +1476,7 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                   onClick={() => setLangFilter(lf)}
                   className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                     langFilter === lf
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm'
+                      ? 'bg-white text-slate-950 border-white shadow-sm'
                       : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
                   }`}
                 >
@@ -1205,115 +1489,172 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
           <div className="mt-5 pt-5 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             <div>
               <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 mb-1">
-                <Phone className="h-3 w-3 text-emerald-400" />
+                <Phone className="h-3 w-3 text-slate-300" />
                 {sw ? 'Namba ya Simu / WhatsApp' : 'Phone / WhatsApp'}
               </label>
               <input
                 type="text"
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-emerald-400"
+                className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-slate-400"
               />
             </div>
 
             <div>
               <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 mb-1">
-                <Tag className="h-3 w-3 text-amber-400" />
+                <Tag className="h-3 w-3 text-slate-300" />
                 {sw ? 'Ofa / Bei ya Kuanzia' : 'Promo Offer / Starting Price'}
               </label>
               <input
                 type="text"
                 value={promoOffer}
                 onChange={(e) => setPromoOffer(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-emerald-400"
+                className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-slate-400"
               />
             </div>
 
             <div>
               <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 mb-1">
-                <Globe className="h-3 w-3 text-sky-400" />
-                {sw ? 'Link ya Mfumo / QR Code' : 'System URL / QR Target'}
+                <Globe className="h-3 w-3 text-slate-300" />
+                {sw ? 'Link ya QR Code (Live Demo)' : 'QR Target URL (Live Demo)'}
               </label>
               <input
                 type="text"
                 value={demoLink}
                 onChange={(e) => setDemoLink(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-emerald-400"
+                className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-slate-400"
               />
+              <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setDemoLink(`${baseOrigin}/?demo=1`)}
+                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold cursor-pointer"
+                >
+                  ?demo=1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDemoLink(`${baseOrigin}/?store=demo-store`)}
+                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold cursor-pointer"
+                >
+                  ?store=demo-store
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDemoLink('https://duka-os-v6bh.onrender.com/?demo=1')}
+                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold cursor-pointer"
+                >
+                  Production Demo
+                </button>
+              </div>
             </div>
 
             <div>
               <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 mb-1">
-                <Sparkles className="h-3 w-3 text-purple-400" />
+                <Sparkles className="h-3 w-3 text-slate-300" />
                 {sw ? 'Jina la Chapa Juu ya Poster' : 'Top Brand Ribbon'}
               </label>
               <input
                 type="text"
                 value={brandHeadline}
                 onChange={(e) => setBrandHeadline(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-emerald-400"
+                className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-slate-400"
               />
             </div>
           </div>
         </div>
 
         {exportSuccessMsg && (
-          <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold shadow-xs">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+          <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 text-xs font-bold shadow-xs">
+            <CheckCircle2 className="h-4 w-4 text-slate-900 shrink-0" />
             <span>{exportSuccessMsg}</span>
           </div>
         )}
 
         {/* Section Tabs */}
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => setActiveSection('pro-cards')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-              activeSection === 'pro-cards'
-                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <LayoutGrid className="h-4 w-4" />
-            {sw
-              ? `Poster Kamili Zenye Screenshots (${filteredTemplates.length})`
-              : `Pro Screenshot Posters (${filteredTemplates.length})`}
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setActiveSection('pro-cards')}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                activeSection === 'pro-cards'
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <LayoutGrid className="h-4 w-4" />
+              {sw
+                ? `Poster za Sekta & Bei (${filteredTemplates.length})`
+                : `Sector & Pricing Posters (${filteredTemplates.length})`}
+            </button>
 
-          <button
-            onClick={() => setActiveSection('screenshots')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-              activeSection === 'screenshots'
-                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <ImageIcon className="h-4 w-4" />
-            {sw
-              ? `Screenshots Halisi za Mfumo (${filteredScreenshots.length})`
-              : `Real System Screenshots (${filteredScreenshots.length})`}
-          </button>
+            <button
+              onClick={() => setActiveSection('screenshots')}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                activeSection === 'screenshots'
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <ImageIcon className="h-4 w-4" />
+              {sw
+                ? `Screenshots Halisi (${filteredScreenshots.length})`
+                : `Real System Screenshots (${filteredScreenshots.length})`}
+            </button>
 
-          <button
-            onClick={() => setActiveSection('captions')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-              activeSection === 'captions'
-                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <MessageSquareText className="h-4 w-4" />
-            {sw
-              ? `Maelezo ya Kupost (Captions) (${filteredCaptions.length})`
-              : `Ready-to-Post Captions (${filteredCaptions.length})`}
-          </button>
+            <button
+              onClick={() => setActiveSection('captions')}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                activeSection === 'captions'
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <MessageSquareText className="h-4 w-4" />
+              {sw
+                ? `Maelezo ya Kupost (${filteredCaptions.length})`
+                : `Ready-to-Post Captions (${filteredCaptions.length})`}
+            </button>
+          </div>
+
+          {activeSection === 'pro-cards' && (
+            <div className="flex flex-wrap items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200">
+              {(
+                [
+                  { id: 'ALL', label: sw ? 'Sekta Zote' : 'All Sectors', icon: LayoutGrid },
+                  { id: 'PHARMACY', label: sw ? 'Duka la Dawa' : 'Pharmacy', icon: Pill },
+                  { id: 'SUPERMARKET', label: 'Supermarket', icon: ShoppingCart },
+                  { id: 'HARDWARE', label: sw ? 'Hardware / Jumla' : 'Hardware', icon: Wrench },
+                  { id: 'GENERAL', label: sw ? 'QR Store & Jumla' : 'QR & General', icon: Store }
+                ] as const
+              ).map((sf) => {
+                const IconComp = sf.icon;
+                return (
+                  <button
+                    key={sf.id}
+                    type="button"
+                    onClick={() => setSectorFilter(sf.id)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      sectorFilter === sf.id
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <IconComp className="h-3.5 w-3.5" />
+                    <span>{sf.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* SECTION 1: PRO SCREENSHOT POSTERS */}
+        {/* SECTION 1: PRO SECTOR SCREENSHOT POSTERS */}
         {activeSection === 'pro-cards' && (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             {filteredTemplates.map((tpl) => {
               const pal = getThemePalette(tpl.theme);
+              const pkgs = getPackageComparison(tpl.lang);
               const isExporting = exportingId === tpl.id;
 
               return (
@@ -1330,19 +1671,19 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                       <span
-                        className="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider border"
+                        className="px-3 py-1 rounded-md text-[10px] font-extrabold uppercase tracking-wider border"
                         style={{
-                          backgroundColor: pal.pillBg,
-                          borderColor: pal.pillBorder,
+                          backgroundColor: pal.badgeBg,
+                          borderColor: pal.badgeBorder,
                           color: pal.accentSoft
                         }}
                       >
-                        {brandHeadline}
+                        {tpl.eyebrow}
                       </span>
 
                       <div className="flex items-center gap-1.5">
                         <span className="px-2.5 py-0.5 rounded-md bg-white/10 text-slate-200 text-[10px] font-bold">
-                          {tpl.platformBadge}
+                          {tpl.sectorLabel}
                         </span>
                         <span
                           className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase text-slate-950"
@@ -1360,13 +1701,13 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
 
                     {/* Dual Authentic Device-Framed Screenshots */}
                     <div className="mt-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
-                      <div className="sm:col-span-8 rounded-xl overflow-hidden border border-white/20 bg-slate-950 shadow-lg flex flex-col">
+                      <div className="sm:col-span-7 rounded-xl overflow-hidden border border-white/20 bg-slate-950 shadow-lg flex flex-col">
                         <div className="bg-slate-800 px-3 py-1.5 flex items-center gap-1.5 border-b border-slate-700">
-                          <span className="w-2 h-2 rounded-full bg-rose-500" />
-                          <span className="w-2 h-2 rounded-full bg-amber-400" />
-                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                          <span className="w-2 h-2 rounded-full bg-slate-500" />
+                          <span className="w-2 h-2 rounded-full bg-slate-400" />
+                          <span className="w-2 h-2 rounded-full bg-slate-300" />
                           <span className="ml-2 text-[10px] font-bold text-slate-300 flex items-center gap-1 truncate">
-                            <Monitor className="h-3 w-3 text-emerald-400 shrink-0" />
+                            <Monitor className="h-3 w-3 text-slate-300 shrink-0" />
                             {tpl.primaryShotLabel}
                           </span>
                         </div>
@@ -1380,9 +1721,9 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                         </div>
                       </div>
 
-                      <div className="sm:col-span-4 rounded-xl overflow-hidden border border-white/20 bg-slate-950 shadow-lg flex flex-col">
+                      <div className="sm:col-span-5 rounded-xl overflow-hidden border border-white/20 bg-slate-950 shadow-lg flex flex-col">
                         <div className="bg-slate-800 px-2.5 py-1.5 flex items-center gap-1.5 border-b border-slate-700">
-                          <Smartphone className="h-3 w-3 text-sky-400 shrink-0" />
+                          <Smartphone className="h-3 w-3 text-slate-300 shrink-0" />
                           <span className="text-[10px] font-bold text-slate-300 truncate">
                             {tpl.secondaryShotLabel}
                           </span>
@@ -1420,15 +1761,47 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                       ))}
                     </div>
 
-                    {/* Authentic Feature Matrix */}
+                    {/* Package & Pricing Comparison Strip */}
+                    <div className="mt-4 space-y-2">
+                      <div
+                        className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center justify-between"
+                        style={{ backgroundColor: pal.badgeBg, color: pal.accentSoft }}
+                      >
+                        <span>{tpl.lang === 'SW' ? 'VIFURUSHI NA BEI ZA DUKA OS' : 'DUKA OS PRICING PACKAGES'}</span>
+                        <span>{tpl.lang === 'SW' ? 'MAJARIBIO YA BURE SIKU 7' : '7-DAY FREE TRIAL'}</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {pkgs.map((pk) => (
+                          <div
+                            key={pk.name}
+                            className={`rounded-xl p-2.5 border ${
+                              pk.featured
+                                ? 'bg-slate-900 border-slate-400'
+                                : 'bg-slate-950/80 border-white/15'
+                            }`}
+                          >
+                            <div
+                              className="text-[10px] font-black uppercase tracking-wider"
+                              style={{ color: pk.featured ? pal.accentSoft : '#CBD5E1' }}
+                            >
+                              {pk.name}
+                            </div>
+                            <div className="text-xs font-black text-white mt-0.5 tabular-nums">{pk.price}</div>
+                            <p className="text-[10px] text-slate-300 mt-1 leading-snug">{pk.summary}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Authentic Sector Feature Matrix */}
                     <div className="mt-4 rounded-xl bg-slate-950/75 border border-white/10 p-3.5 space-y-2">
                       <div
                         className="text-[10px] font-black uppercase tracking-wider"
                         style={{ color: pal.accentSoft }}
                       >
                         {tpl.lang === 'SW'
-                          ? 'MAELEZO KAMILI YALIYOMO NDANI YA DUKA OS:'
-                          : 'COMPLETE CAPABILITIES INSIDE DUKA OS:'}
+                          ? `VIPENGELE VYA ${tpl.sectorLabel.toUpperCase()} NDANI YA DUKA OS:`
+                          : `${tpl.sectorLabel.toUpperCase()} CAPABILITIES INSIDE DUKA OS:`}
                       </div>
                       <div className="grid grid-cols-1 gap-1.5">
                         {tpl.bullets.map((b, i) => (
@@ -1443,13 +1816,13 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                       </div>
                       <div
                         className="mt-2 px-2.5 py-1.5 rounded-lg text-[10px] font-bold"
-                        style={{ backgroundColor: pal.pillBg, color: pal.accentSoft }}
+                        style={{ backgroundColor: pal.badgeBg, color: pal.accentSoft }}
                       >
                         {tpl.targetAudience}
                       </div>
                     </div>
 
-                    {/* High-Contrast CTA Footer */}
+                    {/* High-Contrast CTA + Live Demo QR Footer */}
                     <div className="mt-4 bg-white text-slate-900 rounded-xl p-3.5 flex items-center justify-between gap-3">
                       <div className="min-w-0 space-y-1">
                         <span
@@ -1458,7 +1831,7 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                         >
                           {promoOffer}
                         </span>
-                        <div className="text-base sm:text-lg font-black text-slate-950 tracking-tight">
+                        <div className="text-base sm:text-lg font-black text-slate-950 tracking-tight tabular-nums">
                           {contactPhone}
                         </div>
                         <div className="text-[10px] font-bold text-slate-600 truncate">
@@ -1468,13 +1841,13 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
 
                       <div className="shrink-0 bg-slate-50 border border-slate-200 rounded-lg p-1.5 text-center">
                         <QRCodeCanvas
-                          value={demoLink.trim() || 'https://duka-os-v6bh.onrender.com'}
-                          size={56}
+                          value={demoLink.trim() || `${baseOrigin}/?demo=1`}
+                          size={58}
                           bgColor="#FFFFFF"
                           fgColor="#0F172A"
                           level="M"
                         />
-                        <div className="text-[8px] font-black text-slate-700 mt-0.5">SCAN DEMO</div>
+                        <div className="text-[8px] font-black text-slate-800 mt-0.5">SCAN LIVE DEMO</div>
                       </div>
                     </div>
                   </div>
@@ -1483,13 +1856,13 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                   <div className="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 font-semibold">
                       <span className="inline-flex items-center gap-1">
-                        <ShoppingCart className="h-3.5 w-3.5 text-emerald-600" /> POS
+                        <ShoppingCart className="h-3.5 w-3.5 text-slate-800" /> POS & Lipa Namba
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        <QrCode className="h-3.5 w-3.5 text-blue-600" /> QR Order to POS
+                        <QrCode className="h-3.5 w-3.5 text-slate-800" /> Live Demo QR
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        <WifiOff className="h-3.5 w-3.5 text-amber-600" /> Offline + Cloud
+                        <WifiOff className="h-3.5 w-3.5 text-slate-800" /> Offline + Cloud
                       </span>
                     </div>
 
@@ -1498,7 +1871,7 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                       disabled={isExporting}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
                     >
-                      <Download className="h-3.5 w-3.5 text-emerald-400" />
+                      <Download className="h-3.5 w-3.5 text-white" />
                       {isExporting
                         ? sw
                           ? 'Inatengeneza HD...'
@@ -1542,7 +1915,7 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                     <div>
                       <h3 className="text-sm font-black text-slate-900">{shot.title}</h3>
                       <p className="text-xs text-slate-600 mt-1">{shot.subtitle}</p>
-                      <div className="mt-2 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-100 rounded-lg px-2.5 py-1.5">
+                      <div className="mt-2 text-[11px] font-semibold text-slate-800 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5">
                         {sw ? 'Bora kwa: ' : 'Best for: '}
                         {shot.recommendedFor}
                       </div>
@@ -1552,7 +1925,7 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                       <button
                         onClick={() => handleDownloadBrandedScreenshot(shot)}
                         disabled={isExporting}
-                        className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <QrCode className="h-3.5 w-3.5" />
                         {isExporting
@@ -1560,8 +1933,8 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                             ? 'Inaandaa Picha...'
                             : 'Preparing Image...'
                           : sw
-                            ? 'Pakua + Namba Yako & QR Code'
-                            : 'Download With Your Phone & QR'}
+                            ? 'Pakua + Namba Yako & Live Demo QR'
+                            : 'Download With Your Phone & Demo QR'}
                       </button>
 
                       <button
@@ -1600,8 +1973,8 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                       <span
                         className={`px-2.5 py-0.5 rounded-md text-[10px] font-black ${
                           cap.lang === 'SW'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-blue-100 text-blue-800'
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-slate-200 text-slate-900'
                         }`}
                       >
                         {cap.lang === 'SW' ? 'KISWAHILI' : 'ENGLISH'}
@@ -1620,7 +1993,7 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                       onClick={() => handleCopyText(cap.id, body)}
                       className={`flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                         isCopied
-                          ? 'bg-emerald-600 text-white'
+                          ? 'bg-slate-800 text-white'
                           : 'bg-slate-900 hover:bg-slate-800 text-white'
                       }`}
                     >
@@ -1638,7 +2011,7 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
                       href={waShareHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-bold transition-colors"
                     >
                       <Share2 className="h-3.5 w-3.5" />
                       WhatsApp

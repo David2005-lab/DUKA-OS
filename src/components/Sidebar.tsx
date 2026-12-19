@@ -31,7 +31,8 @@ import {
   QrCode,
   Building2,
   ShieldCheck,
-  KeyRound
+  KeyRound,
+  Store
 } from 'lucide-react';
 import { LanguageCode, ThemeMode, UserRole, Branch, Notification } from '../types';
 import { db } from '../db';
@@ -155,7 +156,27 @@ export default function Sidebar({
   const [pendingCashierSwitch, setPendingCashierSwitch] = useState<{
     name: string;
     shift: string;
-    pin: string;
+    pin?: string;
+  } | null>(null);
+  const [roleStaffPicker, setRoleStaffPicker] = useState<{
+    targetRole: UserRole;
+    candidates: {
+      id?: string;
+      name: string;
+      email: string;
+      role: UserRole;
+      pin?: string;
+      phone?: string;
+      shift?: string;
+    }[];
+  } | null>(null);
+  const [pendingStaffAccount, setPendingStaffAccount] = useState<{
+    id?: string;
+    name: string;
+    email: string;
+    role: UserRole;
+    pin?: string;
+    shift?: string;
   } | null>(null);
   const [editingCashierIdx, setEditingCashierIdx] = useState<number | null>(null);
   const [editCashierPinInput, setEditCashierPinInput] = useState('');
@@ -168,18 +189,26 @@ export default function Sidebar({
     localStorage.setItem('SmartERP_ActiveShift', cleanShift);
     setActiveOperator(name);
     setActiveShift(cleanShift);
-    db.logAudit('LOGIN', 'UserSession', `Active cashier shift updated to ${name} (${cleanShift})`, currentUser.email);
+    const netTag = typeof navigator !== 'undefined' && navigator.onLine ? 'Online' : 'Offline';
+    db.logAudit(
+      'LOGIN',
+      'UserSession',
+      `Active operator ${name} started ${cleanShift} (${currentUser.role}) [${netTag}]`,
+      `${name} (${currentUser.email})`
+    );
     setShowShiftModal(false);
     window.dispatchEvent(new Event('storage'));
   };
 
   const handleSelectCashierOption = (cashierOption: { name: string; shift: string; pin?: string }) => {
-    if (cashierOption.pin && /^\d{4}$/.test(cashierOption.pin) && activeOperator !== cashierOption.name) {
+    if (activeOperator !== cashierOption.name) {
       setPendingCashierSwitch({
         name: cashierOption.name,
         shift: cashierOption.shift,
-        pin: cashierOption.pin
+        pin: cashierOption.pin && /^\d{4}$/.test(cashierOption.pin) ? cashierOption.pin : undefined
       });
+      setPendingRole(null);
+      setPendingStaffAccount(null);
       setPinModalOpen(true);
       return;
     }
@@ -242,6 +271,21 @@ export default function Sidebar({
     const loadNotif = () => {
       setNotifications(db.getNotifications());
       setUnlistedPendingCount(db.getUnlistedSales().filter((a) => a.status === 'Pending').length);
+      try {
+        const savedRoster = localStorage.getItem('SmartERP_CashierRoster');
+        if (savedRoster) {
+          const parsed = JSON.parse(savedRoster) as { name: string; shift: string; pin?: string }[];
+          setCashierRoster(
+            parsed.map(item => ({
+              name: item.name,
+              shift: normalizeShiftName(item.shift),
+              pin: item.pin
+            }))
+          );
+        }
+      } catch {
+        // ignore parse errors
+      }
     };
     loadNotif();
 
@@ -336,24 +380,90 @@ export default function Sidebar({
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pendingRole, setPendingRole] = useState<UserRole | null>(null);
 
-  const applyRoleChange = (role: UserRole) => {
-    const email = role.toLowerCase().replace(' ', '') + '@enterprise-erp.com';
+  const buildCandidatesForRole = (role: UserRole) => {
+    const employees = db.getEmployees().filter(emp => emp.active !== false && emp.role === role);
+    const list: {
+      id?: string;
+      name: string;
+      email: string;
+      role: UserRole;
+      pin?: string;
+      phone?: string;
+      shift?: string;
+    }[] = employees.map(emp => ({
+      id: emp.id,
+      name: emp.name,
+      email: (emp.email || '').trim() || `${emp.name.toLowerCase().replace(/[^a-z0-9]/g, '') || role.toLowerCase().replace(/\s+/g, '')}@enterprise-erp.com`,
+      role: emp.role,
+      pin: emp.pin && /^\d{4}$/.test(emp.pin) ? emp.pin : undefined,
+      phone: emp.phone,
+      shift: activeShift
+    }));
+
+    if (role === 'Cashier' || role === 'Salesperson') {
+      const seenNames = new Set(list.map(item => item.name.trim().toLowerCase()));
+      cashierRoster.forEach(c => {
+        const cleanName = c.name.trim();
+        if (cleanName && !seenNames.has(cleanName.toLowerCase())) {
+          seenNames.add(cleanName.toLowerCase());
+          list.push({
+            name: cleanName,
+            email: `${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'cashier'}@enterprise-erp.com`,
+            role,
+            pin: c.pin && /^\d{4}$/.test(c.pin) ? c.pin : undefined,
+            shift: c.shift
+          });
+        }
+      });
+    }
+    return list;
+  };
+
+  const applyRoleChange = (
+    role: UserRole,
+    staff?: {
+      name: string;
+      email: string;
+      role: UserRole;
+      shift?: string;
+    } | null
+  ) => {
+    const email = staff?.email || role.toLowerCase().replace(/\s+/g, '') + '@enterprise-erp.com';
     db.setCurrentUser(email, role);
     setCurrentUser({ email, role });
-    db.logAudit('LOGIN', 'UserSession', `Switched active role to ${role}`, email);
-    if (role === 'Cashier' && !['pos', 'catalog', 'invoicing', 'crm'].includes(activeTab)) {
+
+    if (staff?.name) {
+      localStorage.setItem('SmartERP_ActiveOperator', staff.name);
+      setActiveOperator(staff.name);
+      if (staff.shift) {
+        const normShift = normalizeShiftName(staff.shift);
+        localStorage.setItem('SmartERP_ActiveShift', normShift);
+        setActiveShift(normShift);
+      }
+      window.dispatchEvent(new Event('storage'));
+    }
+
+    const netTag = typeof navigator !== 'undefined' && navigator.onLine ? 'Online' : 'Offline';
+    const actorLabel = staff?.name ? `${staff.name} (${role})` : role;
+    db.logAudit(
+      'LOGIN',
+      'UserSession',
+      `Staff login: ${actorLabel} entered workspace via PIN [${netTag}]`,
+      staff?.name ? `${staff.name} (${email})` : email
+    );
+
+    if (role === 'Cashier' || role === 'Salesperson') {
       setActiveTab('pos');
+    } else if (role === 'Storekeeper' && !['dashboard', 'inventory', 'suppliers', 'ecommerce', 'backup'].includes(activeTab)) {
+      setActiveTab('inventory');
+    } else if (role === 'Accountant' && !['dashboard', 'accounting', 'invoices', 'documents', 'crm', 'prices', 'backup'].includes(activeTab)) {
+      setActiveTab('accounting');
     }
   };
 
   const handleRoleChange = (role: UserRole) => {
-    if (role === currentUser.role) return;
-    if (!isPrivilegedRole(currentUser.role) && isPrivilegedRole(role)) {
-      setPendingRole(role);
-      setPinModalOpen(true);
-      return;
-    }
-    applyRoleChange(role);
+    const candidates = buildCandidatesForRole(role);
+    setRoleStaffPicker({ targetRole: role, candidates });
   };
 
   const profile = db.getProfile();
@@ -387,10 +497,9 @@ export default function Sidebar({
 
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
     sales: false,
-    inventory: false,
-    finance: false,
-    reports: false,
-    settings: false
+    operations: false,
+    insights: false,
+    system: false
   });
 
   const toggleGroup = (key: string) => {
@@ -405,77 +514,77 @@ export default function Sidebar({
         {
           id: 'dashboard',
           label: sw ? 'Dashibodi Kuu' : 'Dashboard',
-          desc: sw ? 'Muhtasari wa biashara' : 'Business summary',
+          desc: sw ? 'Muhtasari wa biashara' : 'Business overview',
           icon: LayoutDashboard,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson', 'Storekeeper']
         },
         {
           id: 'pos',
           label: sw ? 'Mauzo (POS)' : 'Point of Sale',
-          desc: sw ? 'Keshia & risiti za papo hapo' : 'Checkout terminal',
+          desc: sw ? 'Keshia & risiti' : 'Checkout terminal',
           icon: ShoppingCart,
           roles: ['Super Admin', 'Owner', 'Manager', 'Cashier', 'Salesperson']
         },
         {
           id: 'prices',
           label: sw ? 'Orodha ya Bei' : 'Price Catalog',
-          desc: sw ? 'Bei za jumla, reja reja & nukuu' : 'Price lists & quotes',
+          desc: sw ? 'Bei & nukuu (Quotes)' : 'Price lists & quotes',
           icon: Tag,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson']
         },
         {
           id: 'invoices',
           label: sw ? 'Ankara & Malipo' : 'Invoices & Billing',
-          desc: sw ? 'Ankara za kodi & madai' : 'Tax invoices & receivables',
+          desc: sw ? 'Ankara za kodi & madai' : 'Invoices & receivables',
           icon: FileSpreadsheet,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson']
         },
         {
           id: 'documents',
           label: sw ? 'Kituo cha Nyaraka' : 'Document Center',
-          desc: sw ? 'Risiti za PDF & nukuu' : 'PDF receipts & quotes',
+          desc: sw ? 'PDF za risiti & nukuu' : 'PDF receipts & quotes',
           icon: FileText,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson']
         },
         {
           id: 'ecommerce',
           label: sw ? 'Duka la Mtandaoni' : 'Online Storefront',
-          desc: sw ? 'Katalogi ya oda za wateja' : 'Digital B2B/B2C store',
+          desc: sw ? 'Katalogi & oda mtandaoni' : 'Digital storefront',
           icon: Globe,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson', 'Storekeeper']
         }
       ]
     },
     {
-      key: 'inventory',
-      title: sw ? 'Stoki & Mahusiano' : 'Inventory & Relationships',
+      key: 'operations',
+      title: sw ? 'Stoki & Mahusiano' : 'Inventory & CRM',
       items: [
         {
           id: 'inventory',
           label: sw ? 'Stoki & Uhamisho' : 'Inventory & Transfers',
-          desc: sw ? 'Bidhaa & uhamisho wa matawi' : 'Stock & branch transfers',
+          desc: sw ? 'Bidhaa & matawi' : 'Stock & transfers',
           icon: Package,
           roles: ['Super Admin', 'Owner', 'Manager', 'Storekeeper', 'Accountant']
         },
         {
           id: 'crm',
           label: sw ? 'Wateja & Madeni' : 'Customers & CRM',
-          desc: sw ? 'Taarifa za wateja & mikopo' : 'Profiles & credit debt',
+          desc: sw ? 'Wateja & mikopo' : 'Profiles & credit',
           icon: Users,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Cashier', 'Salesperson']
         },
         {
           id: 'suppliers',
           label: sw ? 'Wazabuni & Wafanyakazi' : 'Suppliers & Staff',
-          desc: sw ? 'Oda za mzigo & mahudhurio' : 'POs & HR attendance',
+          desc: sw ? 'Manunuzi & mahudhurio' : 'POs & staff roster',
           icon: Contact,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant', 'Storekeeper']
         }
       ]
     },
     {
-      key: 'finance',
-      title: sw ? 'Fedha' : 'Finance',
+      key: 'insights',
+      title: sw ? 'Fedha & Uchambuzi' : 'Finance & Insights',
       items: [
         {
           id: 'accounting',
@@ -483,37 +592,31 @@ export default function Sidebar({
           desc: sw ? 'Taarifa za fedha & faida' : 'Statements & ledgers',
           icon: TrendingUp,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant']
-        }
-      ]
-    },
-    {
-      key: 'reports',
-      title: sw ? 'Ripoti' : 'Reports',
-      items: [
+        },
         {
           id: 'aiAssistant',
           label: sw ? 'Uchambuzi wa Biashara' : 'Business Intelligence',
-          desc: sw ? 'Takwimu & mwenendo wa mauzo' : 'Analytics & insights',
+          desc: sw ? 'Takwimu & mwenendo' : 'Analytics & insights',
           icon: Cpu,
           roles: ['Super Admin', 'Owner', 'Manager', 'Accountant']
         }
       ]
     },
     {
-      key: 'settings',
-      title: sw ? 'Mipangilio' : 'Settings',
+      key: 'system',
+      title: sw ? 'Mfumo & Backup' : 'System & Backup',
       items: [
         {
           id: 'settings',
-          label: sw ? 'Mipangilio & Kumbukumbu' : 'Settings & Audit Log',
-          desc: sw ? 'Taarifa za duka & usalama' : 'Profile & security logs',
+          label: sw ? 'Mipangilio & Ukaguzi' : 'Settings & Audit Log',
+          desc: sw ? 'Duka, matawi & usalama' : 'Profile & security logs',
           icon: Settings,
           roles: ['Super Admin', 'Owner', 'Manager']
         },
         {
           id: 'backup',
           label: sw ? 'Backup & Data' : 'Backup & Data',
-          desc: sw ? 'Hifadhi & kurejesha data' : 'Export & restoration',
+          desc: sw ? 'Hifadhi & kurejesha' : 'Export & restoration',
           icon: Database,
           roles: ['Super Admin', 'Owner', 'Manager']
         }
@@ -547,7 +650,7 @@ export default function Sidebar({
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => setMobileMenuOpen(true)}
-            className="h-9 w-9 flex items-center justify-center rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer border border-slate-200 shrink-0"
+            className="h-9 w-9 flex items-center justify-center rounded-lg bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer border border-slate-200 shrink-0"
             id="mobile-nav-toggle"
             aria-label={sw ? 'Fungua Menyu' : 'Open Navigation Menu'}
             title={sw ? 'Fungua Menyu' : 'Open Navigation Menu'}
@@ -564,8 +667,8 @@ export default function Sidebar({
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="h-7 w-7 bg-slate-900 rounded-md flex items-center justify-center text-white font-bold text-xs shrink-0">
-                DK
+              <div className="h-7 w-7 bg-emerald-600 rounded-md flex items-center justify-center text-white shrink-0">
+                <Store className="h-4 w-4" />
               </div>
             )}
             <span className="font-sans font-bold text-sm text-slate-900 tracking-tight truncate">Duka OS</span>
@@ -574,10 +677,10 @@ export default function Sidebar({
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
               isOnline
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-amber-50 text-amber-700 border-amber-300'
+                : 'bg-amber-50 text-amber-800 border-amber-200'
             }`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
@@ -586,17 +689,17 @@ export default function Sidebar({
 
           <button
             onClick={() => setShowShiftModal(true)}
-            className="h-8 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center gap-1 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+            className="h-8 px-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             title={sw ? 'Cashier na Zamu ya Sasa' : 'Active Cashier & Shift'}
           >
             <UserCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-            <span className="max-w-[68px] truncate">{activeOperator || (sw ? 'Cashier' : 'Cashier')}</span>
+            <span className="max-w-[74px] truncate">{activeOperator || (sw ? 'Cashier' : 'Cashier')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => openQRGenerator()}
-            className="h-8 w-8 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="h-8 w-8 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             title={sw ? 'Studio ya QR Code & Lebo' : 'QR Code & Label Studio'}
           >
             <QrCode className="h-4 w-4" />
@@ -619,7 +722,7 @@ export default function Sidebar({
             onClick={e => e.stopPropagation()}
           >
             {/* Top Section: Brand & Global Search (Matches Desktop Sidebar) */}
-            <div className="px-3.5 py-3.5 border-b border-slate-200/80 shrink-0 space-y-3 bg-gradient-to-b from-slate-50/70 to-white">
+            <div className="px-3.5 py-3.5 border-b border-slate-100 shrink-0 space-y-3 bg-white">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 overflow-hidden">
                   {profile?.logoUrl ? (
@@ -630,18 +733,18 @@ export default function Sidebar({
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <div className="h-9 w-9 bg-slate-900 rounded-xl flex items-center justify-center text-white font-black text-xs shrink-0 shadow-2xs">
-                      DK
+                    <div className="h-9 w-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white shrink-0 shadow-2xs">
+                      <Store className="h-5 w-5" />
                     </div>
                   )}
                   <div className="leading-tight overflow-hidden">
-                    <h2 className="font-sans font-extrabold text-sm tracking-tight text-slate-900 flex items-center gap-1.5">
+                    <h2 className="font-sans font-bold text-sm tracking-tight text-slate-900 flex items-center gap-1.5">
                       <span>Duka OS</span>
-                      <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded-md border border-blue-200/80">
+                      <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
                         Enterprise
                       </span>
                     </h2>
-                    <span className="text-[11px] font-medium text-slate-500 block truncate mt-0.5">
+                    <span className="text-[11px] font-medium text-slate-500 block truncate mt-0.5 uppercase">
                       {profile?.name || (sw ? 'Eneo la Biashara' : 'Business Suite')}
                     </span>
                   </div>
@@ -649,7 +752,7 @@ export default function Sidebar({
 
                 <button
                   onClick={() => setMobileMenuOpen(false)}
-                  className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors shrink-0"
                   title={sw ? 'Funga Menyu' : 'Close Menu'}
                 >
                   <X className="h-4 w-4" />
@@ -662,14 +765,14 @@ export default function Sidebar({
                 <input
                   type="text"
                   placeholder={sw ? 'Tafuta bidhaa, ankara, wateja...' : 'Search products, invoices, clients...'}
-                  className="w-full pl-8.5 pr-7 py-2 bg-slate-50/90 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white text-slate-900 transition-all"
+                  className="w-full pl-8.5 pr-7 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium placeholder-slate-400 focus:outline-none text-slate-800 transition-all"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                 />
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -694,7 +797,7 @@ export default function Sidebar({
                                 handleSelectProductPOS(p);
                                 setMobileMenuOpen(false);
                               }}
-                              className="bg-slate-900 text-white px-2 py-0.5 rounded text-[10px] font-medium shrink-0 cursor-pointer"
+                              className="bg-emerald-600 text-white px-2 py-0.5 rounded text-[11px] font-semibold shrink-0 cursor-pointer"
                             >
                               POS
                             </button>
@@ -709,8 +812,8 @@ export default function Sidebar({
                             }}
                             className="p-1.5 rounded-lg hover:bg-slate-50 cursor-pointer flex justify-between items-center"
                           >
-                            <span className="font-medium text-blue-600 truncate">{c.fullName}</span>
-                            <span className="text-[10px] text-slate-400">{sw ? 'Mteja' : 'Customer'}</span>
+                            <span className="font-medium text-slate-800 truncate">{c.fullName}</span>
+                            <span className="text-[11px] text-slate-500">{sw ? 'Mteja' : 'Customer'}</span>
                           </div>
                         ))}
                         {searchResults.invoices.map(inv => (
@@ -722,8 +825,8 @@ export default function Sidebar({
                             }}
                             className="p-1.5 rounded-lg hover:bg-slate-50 cursor-pointer flex justify-between items-center"
                           >
-                            <span className="font-mono text-slate-700 font-medium">{inv.invoiceNumber}</span>
-                            <span className="text-[10px] text-slate-500 font-mono">
+                            <span className="font-mono text-slate-800 font-medium">{inv.invoiceNumber}</span>
+                            <span className="text-[11px] text-slate-500 font-mono">
                               TZS {inv.grandTotal.toLocaleString()}
                             </span>
                           </div>
@@ -736,7 +839,7 @@ export default function Sidebar({
             </div>
 
             {/* Collapsible Navigation Groups (Matches Desktop Sidebar 1:1) */}
-            <div className="flex-1 min-h-0 overflow-y-auto py-3.5 px-3 space-y-4 custom-scrollbar">
+            <div className="flex-1 min-h-0 overflow-y-auto py-3 px-3 space-y-4 custom-scrollbar">
               {groups.map((group, groupIdx) => {
                 const isGroupCollapsed = Boolean(collapsedGroups[group.key]);
                 return (
@@ -744,15 +847,15 @@ export default function Sidebar({
                     <button
                       type="button"
                       onClick={() => toggleGroup(group.key)}
-                      className="w-full flex items-center justify-between px-2.5 mb-1.5 group/header cursor-pointer select-none"
+                      className="w-full flex items-center justify-between px-2.5 py-1 group/header cursor-pointer select-none"
                     >
-                      <span className="text-[10px] font-extrabold tracking-widest text-slate-400 uppercase group-hover/header:text-slate-600 transition-colors">
+                      <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase group-hover/header:text-slate-600 transition-colors">
                         {group.title}
                       </span>
-                      <div className="flex items-center gap-1">
-                        <span className="text-[9px] font-semibold text-slate-300">{group.items.length}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-slate-400">{group.items.length}</span>
                         <ChevronRight
-                          className={`h-3 w-3 text-slate-400 transition-transform duration-200 ${
+                          className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
                             isGroupCollapsed ? '' : 'rotate-90'
                           }`}
                         />
@@ -775,37 +878,31 @@ export default function Sidebar({
                               onClick={() => handleSelectTab(item.id, hasAuth, item.label)}
                               className={`w-full group/item relative rounded-xl flex items-center px-2.5 py-2 gap-2.5 transition-all duration-150 ${
                                 !hasAuth
-                                  ? 'opacity-35 cursor-not-allowed text-slate-400'
+                                  ? 'opacity-40 cursor-not-allowed text-slate-400'
                                   : active
                                     ? 'bg-slate-900 text-white shadow-sm'
-                                    : !allowedByTier
-                                      ? 'hover:bg-amber-50/80 text-slate-600 hover:text-slate-900'
-                                      : 'hover:bg-slate-100/90 text-slate-700 hover:text-slate-950'
+                                    : 'hover:bg-slate-50 text-slate-700 hover:text-slate-900'
                               }`}
                             >
-                              {active && (
-                                <span className="absolute left-0 top-2 bottom-2 w-1 bg-blue-400 rounded-r-full" />
-                              )}
-
                               <div
                                 className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                                   active
-                                    ? 'bg-white/15 text-white'
+                                    ? 'bg-white/10 text-white'
                                     : !allowedByTier
-                                      ? 'bg-amber-50 text-amber-700 group-hover/item:bg-amber-100'
-                                      : 'bg-slate-100 text-slate-600 group-hover/item:bg-white group-hover/item:text-slate-900 group-hover/item:shadow-2xs'
+                                      ? 'bg-amber-50 text-amber-600'
+                                      : 'bg-slate-100 text-slate-500 group-hover/item:bg-white group-hover/item:text-slate-800 group-hover/item:border group-hover/item:border-slate-200'
                                 }`}
                               >
                                 <Icon className="h-4 w-4 shrink-0" />
                               </div>
 
                               <div className="leading-tight text-left overflow-hidden flex-1 min-w-0">
-                                <span className={`text-xs block truncate ${active ? 'font-bold text-white' : 'font-semibold text-slate-800'}`}>
+                                <span className={`text-[13px] block truncate ${active ? 'font-bold text-white' : 'font-semibold text-slate-800'}`}>
                                   {item.label}
                                 </span>
                                 <span
-                                  className={`text-[10px] block truncate mt-0.5 ${
-                                    active ? 'text-slate-300 font-normal' : 'text-slate-400 font-normal group-hover/item:text-slate-500'
+                                  className={`text-[11px] block truncate mt-0.5 ${
+                                    active ? 'text-slate-300 font-normal' : 'text-slate-500 font-normal'
                                   }`}
                                 >
                                   {item.desc}
@@ -813,14 +910,14 @@ export default function Sidebar({
                               </div>
 
                               {!hasAuth ? (
-                                <Lock className="h-3 w-3 text-slate-400 shrink-0 ml-auto" />
+                                <Lock className="h-3.5 w-3.5 text-slate-400 shrink-0 ml-auto" />
                               ) : !allowedByTier ? (
-                                <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold uppercase shrink-0 ml-auto">
+                                <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-600 border border-amber-200 text-[10px] font-bold uppercase shrink-0 ml-auto">
                                   {reqTier === 'Professional' ? 'PRO' : 'ENT'}
                                 </span>
                               ) : item.id === 'inventory' && unlistedPendingCount > 0 ? (
                                 <span
-                                  className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9.5px] font-black shrink-0 ml-auto"
+                                  className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shrink-0 ml-auto"
                                   title={sw ? `${unlistedPendingCount} bidhaa zilizouzwa POS zinahitaji usajili wa Stoki` : `${unlistedPendingCount} unlisted POS item(s) waiting for Stock registration`}
                                 >
                                   {unlistedPendingCount}
@@ -837,7 +934,7 @@ export default function Sidebar({
             </div>
 
             {/* Compact Lower Workspace Controls (Identical 3-Row Desktop Footer) */}
-            <div className="p-2.5 border-t border-slate-200 bg-slate-50/90 shrink-0 space-y-2 relative">
+            <div className="p-2.5 border-t border-slate-200 bg-slate-50/80 shrink-0 space-y-2 relative">
               {/* Row 1: Cashier Shift Card + Quick PIN Lock + PIN */}
               <div className="flex items-center gap-1.5">
                 <button
@@ -845,22 +942,22 @@ export default function Sidebar({
                     setShowShiftModal(true);
                     setMobileMenuOpen(false);
                   }}
-                  className="flex-1 min-w-0 p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer shadow-2xs"
+                  className="flex-1 min-w-0 p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer"
                   title={sw ? 'Dhibiti Cashier na Zamu ya Sasa' : 'Manage Active Cashier & Shift'}
                 >
                   <div className="flex items-center gap-2 overflow-hidden">
                     <div
-                      className={`h-6 w-6 rounded-md flex items-center justify-center text-white font-bold text-[10px] shrink-0 ${
+                      className={`h-7 w-7 rounded-md flex items-center justify-center text-white font-bold text-xs shrink-0 ${
                         activeOperator ? 'bg-emerald-600' : 'bg-slate-400'
                       }`}
                     >
                       {activeOperator ? activeOperator.substring(0, 2).toUpperCase() : 'OP'}
                     </div>
                     <div className="leading-none overflow-hidden">
-                      <div className="text-[11px] font-bold text-slate-900 truncate">
+                      <div className="text-xs font-bold text-slate-900 truncate">
                         {activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')}
                       </div>
-                      <div className="text-[9.5px] font-medium text-slate-500 truncate mt-0.5">
+                      <div className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
                         {translateShiftDisplay(activeShift, sw)}
                       </div>
                     </div>
@@ -872,10 +969,10 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => applyRoleChange('Cashier')}
-                    className="px-2 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                    className="px-2.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
                     title={sw ? 'Funga mfumo uwe wa Cashier (utahitaji PIN ya Mmiliki kufungua)' : 'Lock terminal into Cashier Mode (requires Owner PIN to unlock)'}
                   >
-                    <Lock className="h-3 w-3 text-amber-600" />
+                    <Lock className="h-3.5 w-3.5 text-amber-600" />
                     <span>{sw ? 'Funga' : 'Lock'}</span>
                   </button>
                 ) : (
@@ -886,10 +983,10 @@ export default function Sidebar({
                       setPendingCashierSwitch(null);
                       setPinModalOpen(true);
                     }}
-                    className="px-2 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                    className="px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
                     title={sw ? 'Fungua hali ya Mmiliki / Meneja kwa PIN' : 'Unlock Owner / Manager mode with 4-digit PIN'}
                   >
-                    <KeyRound className="h-3 w-3 text-amber-400" />
+                    <KeyRound className="h-3.5 w-3.5" />
                     <span>{sw ? 'Fungua' : 'Unlock'}</span>
                   </button>
                 )}
@@ -901,7 +998,7 @@ export default function Sidebar({
                     setPendingCashierSwitch(null);
                     setPinModalOpen(true);
                   }}
-                  className="px-2 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold shrink-0 transition-colors cursor-pointer"
+                  className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold shrink-0 transition-colors cursor-pointer"
                   title={sw ? 'Dhibiti PIN ya Mmiliki' : 'Manage 4-digit Owner Security PIN'}
                 >
                   PIN
@@ -910,27 +1007,37 @@ export default function Sidebar({
 
               {/* Row 2: Compact 2-Column Role & Branch Selectors */}
               <div className="grid grid-cols-2 gap-1.5">
-                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                    <ShieldCheck className="h-2.5 w-2.5 text-slate-400" />
-                    {sw ? 'Cheo' : 'Role'}
-                  </span>
+                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
+                      <ShieldCheck className="h-3 w-3 text-slate-400" />
+                      {sw ? 'Cheo' : 'Role'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRoleChange(currentUser.role)}
+                      className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                      title={sw ? 'Onyesha wafanyakazi wa cheo hiki' : 'Show staff registered for this role'}
+                    >
+                      {sw ? 'Wafanyakazi' : 'Staff'}
+                    </button>
+                  </div>
                   <select
                     value={currentUser.role}
                     onChange={e => handleRoleChange(e.target.value as UserRole)}
-                    className="w-full bg-transparent text-[11px] font-bold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
+                    className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
                   >
                     {roles.map(r => (
                       <option key={r} value={r}>
-                        {r} {!isPrivilegedRole(currentUser.role) && isPrivilegedRole(r) ? '🔒' : ''}
+                        {r}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                    <Building2 className="h-2.5 w-2.5 text-slate-400" />
+                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
+                    <Building2 className="h-3 w-3 text-slate-400" />
                     {sw ? 'Tawi' : 'Branch'}
                   </span>
                   <select
@@ -945,7 +1052,7 @@ export default function Sidebar({
                       db.setCurrentBranch(nextVal);
                       setCurrentBranch(nextVal);
                     }}
-                    className="w-full bg-transparent text-[11px] font-bold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
+                    className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
                   >
                     <option value="branch-main">{sw ? 'Tawi Kuu (HQ)' : 'HQ / Main'}</option>
                     {branches
@@ -969,7 +1076,7 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => setLanguage('SW')}
-                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold cursor-pointer ${
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                       sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
                     title="Tumia Kiswahili 100%"
@@ -979,7 +1086,7 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => setLanguage('EN')}
-                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold cursor-pointer ${
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                       !sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
                     title="Switch to English"
@@ -995,7 +1102,7 @@ export default function Sidebar({
                       setMobileMenuOpen(false);
                       onOpenSubscription();
                     }}
-                    className="flex-1 py-1 px-2 rounded-md bg-white hover:bg-blue-50/70 border border-slate-200 hover:border-blue-300 flex items-center justify-center gap-1 text-[10px] font-bold text-slate-700 transition-colors cursor-pointer truncate"
+                    className="flex-1 py-1 px-2 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 flex items-center justify-center gap-1 text-[11px] font-semibold text-blue-700 transition-colors cursor-pointer truncate"
                     title={sw ? 'Dhibiti Kifurushi & Namba ya Usajili' : 'Manage Subscription Package & Enter Activation Code'}
                   >
                     <KeyRound className="h-3 w-3 text-blue-600 shrink-0" />
@@ -1009,10 +1116,10 @@ export default function Sidebar({
                     setMobileMenuOpen(false);
                     openQRGenerator();
                   }}
-                  className="py-1 px-2 flex items-center justify-center gap-1 rounded-md bg-white hover:bg-slate-100 text-slate-700 cursor-pointer transition-colors text-[10px] font-bold border border-slate-200 shrink-0"
+                  className="py-1 px-2 flex items-center justify-center gap-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors text-[11px] font-semibold border border-slate-200 shrink-0"
                   title={sw ? 'Studio ya QR Code' : 'Open QR Code & Label Studio'}
                 >
-                  <QrCode className="h-3 w-3 text-slate-600" />
+                  <QrCode className="h-3.5 w-3.5 text-slate-700" />
                   <span>QR</span>
                 </button>
 
@@ -1021,12 +1128,12 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => setShowNotifications(prev => !prev)}
-                    className="p-1.5 border border-slate-200 bg-white rounded-md relative text-slate-600 cursor-pointer hover:bg-slate-100"
+                    className="p-1.5 border border-slate-200 bg-white rounded-md relative text-slate-700 cursor-pointer hover:bg-slate-50"
                     title={sw ? 'Taarifa za Mfumo' : 'System Notifications'}
                   >
                     <Bell className="h-3.5 w-3.5" />
                     {unreadCount > 0 && (
-                      <span className="absolute -top-1 -right-1 bg-blue-600 text-white rounded-full text-[9px] w-4 h-4 flex items-center justify-center font-bold">
+                      <span className="absolute -top-1.5 -right-1.5 bg-blue-600 text-white rounded-full text-[10px] min-w-[16px] h-4 px-1 flex items-center justify-center font-bold border border-white">
                         {unreadCount}
                       </span>
                     )}
@@ -1043,7 +1150,7 @@ export default function Sidebar({
                             <button
                               type="button"
                               onClick={handleMarkRead}
-                              className="text-blue-600 hover:underline text-[11px] font-medium cursor-pointer"
+                              className="text-blue-600 hover:underline text-xs font-medium cursor-pointer"
                             >
                               {sw ? 'Soma zote' : 'Mark read'}
                             </button>
@@ -1069,7 +1176,7 @@ export default function Sidebar({
                               className={`p-2 rounded-lg border text-xs ${
                                 n.read
                                   ? 'bg-slate-50 border-slate-100 text-slate-600'
-                                  : 'bg-blue-50/60 border-blue-200 text-slate-900 font-medium'
+                                  : 'bg-blue-50 border-blue-200 text-slate-900 font-medium'
                               }`}
                             >
                               <div className="font-semibold text-slate-900">{n.title}</div>
@@ -1084,7 +1191,7 @@ export default function Sidebar({
               </div>
 
               <div className="pt-1 border-t border-slate-200/70 text-center">
-                <span className="text-[9.5px] font-semibold tracking-wider uppercase text-slate-400 block truncate">
+                <span className="text-[10px] font-semibold tracking-wider uppercase text-slate-400 block truncate">
                   Powered by <strong className="text-slate-700 font-bold">DEV TEK INNOVATION</strong>
                 </span>
               </div>
@@ -1097,12 +1204,12 @@ export default function Sidebar({
           3. DESKTOP VERTICAL PERSISTENT SIDEBAR
           ========================================================================= */}
       <aside
-        className={`hidden md:flex flex-col fixed top-0 left-0 bottom-0 h-screen min-h-screen border-r border-slate-200/90 bg-white shadow-2xs transition-all duration-200 ease-in-out z-40 ${
+        className={`hidden md:flex flex-col fixed top-0 left-0 bottom-0 h-screen min-h-screen border-r border-slate-200 bg-white shadow-2xs transition-all duration-200 ease-in-out z-40 ${
           isCollapsed ? 'w-18' : 'w-72'
         } overflow-visible justify-between select-none`}
       >
         {/* Top Section: Brand & Search */}
-        <div className="px-3.5 py-3.5 border-b border-slate-200/80 shrink-0 space-y-3 bg-gradient-to-b from-slate-50/70 to-white">
+        <div className="px-3.5 py-3.5 border-b border-slate-100 shrink-0 space-y-3 bg-white">
           {isCollapsed ? (
             <div className="flex flex-col items-center gap-2.5 py-0.5">
               {profile?.logoUrl ? (
@@ -1113,13 +1220,13 @@ export default function Sidebar({
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="h-9 w-9 bg-slate-900 rounded-xl flex items-center justify-center text-white font-black text-xs shadow-2xs">
-                  DK
+                <div className="h-9 w-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white shadow-2xs">
+                  <Store className="h-5 w-5" />
                 </div>
               )}
               <button
                 onClick={() => setIsCollapsed(false)}
-                className="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer border border-slate-200"
+                className="p-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer border border-slate-200"
                 title="Expand sidebar"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -1137,18 +1244,18 @@ export default function Sidebar({
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <div className="h-9 w-9 bg-slate-900 rounded-xl flex items-center justify-center text-white font-black text-xs shrink-0 shadow-2xs">
-                      DK
+                    <div className="h-9 w-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white shrink-0 shadow-2xs">
+                      <Store className="h-5 w-5" />
                     </div>
                   )}
                   <div className="leading-tight overflow-hidden">
-                    <h1 className="font-sans font-extrabold text-sm tracking-tight text-slate-900 flex items-center gap-1.5">
+                    <h1 className="font-sans font-bold text-sm tracking-tight text-slate-900 flex items-center gap-1.5">
                       <span>Duka OS</span>
-                      <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded-md border border-blue-200/80">
+                      <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
                         Enterprise
                       </span>
                     </h1>
-                    <span className="text-[11px] font-medium text-slate-500 block truncate mt-0.5">
+                    <span className="text-[11px] font-medium text-slate-500 block truncate mt-0.5 uppercase">
                       {profile?.name || 'Business Suite'}
                     </span>
                   </div>
@@ -1156,7 +1263,7 @@ export default function Sidebar({
 
                 <button
                   onClick={() => setIsCollapsed(true)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer border border-transparent hover:border-slate-200 shrink-0"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
                   title="Collapse sidebar"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -1169,7 +1276,7 @@ export default function Sidebar({
                 <input
                   type="text"
                   placeholder={sw ? 'Tafuta bidhaa, ankara, wateja...' : 'Search products, invoices, clients...'}
-                  className="w-full pl-8.5 pr-7 py-2 bg-slate-50/90 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white text-slate-900 transition-all"
+                  className="w-full pl-8.5 pr-7 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium placeholder-slate-400 focus:outline-none text-slate-800 transition-all"
                   value={searchQuery}
                   onChange={e => {
                     setSearchQuery(e.target.value);
@@ -1180,7 +1287,7 @@ export default function Sidebar({
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -1202,7 +1309,7 @@ export default function Sidebar({
                             <span className="font-medium truncate text-slate-800 max-w-[155px]">{p.name}</span>
                             <button
                               onClick={() => handleSelectProductPOS(p)}
-                              className="bg-slate-900 text-white px-2 py-0.5 rounded text-[10px] font-medium shrink-0 cursor-pointer"
+                              className="bg-emerald-600 text-white px-2 py-0.5 rounded text-[11px] font-semibold shrink-0 cursor-pointer"
                             >
                               POS
                             </button>
@@ -1214,8 +1321,8 @@ export default function Sidebar({
                             onClick={() => handleSelectCustomer(c)}
                             className="p-1.5 rounded-lg hover:bg-slate-50 cursor-pointer flex justify-between items-center"
                           >
-                            <span className="font-medium text-blue-600 truncate">{c.fullName}</span>
-                            <span className="text-[10px] text-slate-400">{sw ? 'Mteja' : 'Customer'}</span>
+                            <span className="font-medium text-slate-800 truncate">{c.fullName}</span>
+                            <span className="text-[11px] text-slate-500">{sw ? 'Mteja' : 'Customer'}</span>
                           </div>
                         ))}
                         {searchResults.invoices.map(inv => (
@@ -1224,8 +1331,8 @@ export default function Sidebar({
                             onClick={() => handleSelectInvoice(inv)}
                             className="p-1.5 rounded-lg hover:bg-slate-50 cursor-pointer flex justify-between items-center"
                           >
-                            <span className="font-mono text-slate-700 font-medium">{inv.invoiceNumber}</span>
-                            <span className="text-[10px] text-slate-500 font-mono">
+                            <span className="font-mono text-slate-800 font-medium">{inv.invoiceNumber}</span>
+                            <span className="text-[11px] text-slate-500 font-mono">
                               TZS {inv.grandTotal.toLocaleString()}
                             </span>
                           </div>
@@ -1239,8 +1346,8 @@ export default function Sidebar({
           )}
         </div>
 
-        {/* Tall, Spacious Navigation Links Container */}
-        <div className="flex-1 min-h-0 overflow-y-auto py-3.5 px-3 space-y-4 custom-scrollbar">
+        {/* Clean, Organized Navigation Groups */}
+        <div className="flex-1 min-h-0 overflow-y-auto py-3 px-3 space-y-4 custom-scrollbar">
           {groups.map((group, groupIdx) => {
             const isGroupCollapsed = Boolean(collapsedGroups[group.key]);
             return (
@@ -1249,15 +1356,15 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => toggleGroup(group.key)}
-                    className="w-full flex items-center justify-between px-2.5 mb-1.5 group/header cursor-pointer select-none"
+                    className="w-full flex items-center justify-between px-2.5 py-1 group/header cursor-pointer select-none"
                   >
-                    <span className="text-[10px] font-extrabold tracking-widest text-slate-400 uppercase group-hover/header:text-slate-600 transition-colors">
+                    <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase group-hover/header:text-slate-600 transition-colors">
                       {group.title}
                     </span>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[9px] font-semibold text-slate-300">{group.items.length}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-slate-400">{group.items.length}</span>
                       <ChevronRight
-                        className={`h-3 w-3 text-slate-400 transition-transform duration-200 ${
+                        className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
                           isGroupCollapsed ? '' : 'rotate-90'
                         }`}
                       />
@@ -1285,12 +1392,10 @@ export default function Sidebar({
                             !isCollapsed ? 'px-2.5 py-2 gap-2.5' : 'justify-center p-2.5'
                           } ${
                             !hasAuth
-                              ? 'opacity-35 cursor-not-allowed text-slate-400'
+                              ? 'opacity-40 cursor-not-allowed text-slate-400'
                               : active
                                 ? 'bg-slate-900 text-white shadow-sm'
-                                : !allowedByTier
-                                  ? 'hover:bg-amber-50/80 text-slate-600 hover:text-slate-900'
-                                  : 'hover:bg-slate-100/90 text-slate-700 hover:text-slate-950'
+                                : 'hover:bg-slate-50 text-slate-700 hover:text-slate-900'
                           }`}
                           title={
                             isCollapsed
@@ -1298,17 +1403,13 @@ export default function Sidebar({
                               : undefined
                           }
                         >
-                          {active && !isCollapsed && (
-                            <span className="absolute left-0 top-2 bottom-2 w-1 bg-blue-400 rounded-r-full" />
-                          )}
-
                           <div
                             className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                               active
-                                ? 'bg-white/15 text-white'
+                                ? 'bg-white/10 text-white'
                                 : !allowedByTier
-                                  ? 'bg-amber-50 text-amber-700 group-hover/item:bg-amber-100'
-                                  : 'bg-slate-100 text-slate-600 group-hover/item:bg-white group-hover/item:text-slate-900 group-hover/item:shadow-2xs'
+                                  ? 'bg-amber-50 text-amber-600'
+                                  : 'bg-slate-100 text-slate-500 group-hover/item:bg-white group-hover/item:text-slate-800 group-hover/item:border group-hover/item:border-slate-200'
                             }`}
                           >
                             <Icon className="h-4 w-4 shrink-0" />
@@ -1316,12 +1417,12 @@ export default function Sidebar({
 
                           {!isCollapsed && (
                             <div className="leading-tight text-left overflow-hidden flex-1 min-w-0">
-                              <span className={`text-xs block truncate ${active ? 'font-bold text-white' : 'font-semibold text-slate-800'}`}>
+                              <span className={`text-[13px] block truncate ${active ? 'font-bold text-white' : 'font-semibold text-slate-800'}`}>
                                 {item.label}
                               </span>
                               <span
-                                className={`text-[10px] block truncate mt-0.5 ${
-                                  active ? 'text-slate-300 font-normal' : 'text-slate-400 font-normal group-hover/item:text-slate-500'
+                                className={`text-[11px] block truncate mt-0.5 ${
+                                  active ? 'text-slate-300 font-normal' : 'text-slate-500 font-normal'
                                 }`}
                               >
                                 {item.desc}
@@ -1331,22 +1432,22 @@ export default function Sidebar({
 
                           {!hasAuth ? (
                             <Lock
-                              className={`h-3 w-3 text-slate-400 shrink-0 ${
+                              className={`h-3.5 w-3.5 text-slate-400 shrink-0 ${
                                 isCollapsed ? 'absolute bottom-1 right-1' : 'ml-auto'
                               }`}
                             />
                           ) : !allowedByTier ? (
                             !isCollapsed ? (
-                              <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold uppercase shrink-0 ml-auto">
+                              <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-600 border border-amber-200 text-[10px] font-bold uppercase shrink-0 ml-auto">
                                 {reqTier === 'Professional' ? 'PRO' : 'ENT'}
                               </span>
                             ) : (
-                              <Lock className="h-2.5 w-2.5 text-amber-600 shrink-0 absolute bottom-1 right-1" />
+                              <Lock className="h-3 w-3 text-amber-600 shrink-0 absolute bottom-1 right-1" />
                             )
                           ) : item.id === 'inventory' && unlistedPendingCount > 0 ? (
                             !isCollapsed ? (
                               <span
-                                className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9.5px] font-black shrink-0 ml-auto"
+                                className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shrink-0 ml-auto"
                                 title={sw ? `${unlistedPendingCount} bidhaa zilizouzwa POS zinahitaji usajili wa Stoki` : `${unlistedPendingCount} unlisted POS item(s) waiting for Stock registration`}
                               >
                                 {unlistedPendingCount}
@@ -1366,29 +1467,29 @@ export default function Sidebar({
         </div>
 
         {/* Compact, Streamlined Lower Workspace Controls */}
-        <div className="p-2.5 border-t border-slate-200 bg-slate-50/90 shrink-0 space-y-2">
+        <div className="p-2.5 border-t border-slate-200 bg-slate-50/80 shrink-0 space-y-2">
           {!isCollapsed ? (
             <>
               {/* Row 1: Cashier Shift Card + Quick PIN Lock */}
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => setShowShiftModal(true)}
-                  className="flex-1 min-w-0 p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer shadow-2xs"
+                  className="flex-1 min-w-0 p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer"
                   title={sw ? 'Dhibiti Cashier na Zamu ya Sasa' : 'Manage Active Cashier & Shift'}
                 >
                   <div className="flex items-center gap-2 overflow-hidden">
                     <div
-                      className={`h-6 w-6 rounded-md flex items-center justify-center text-white font-bold text-[10px] shrink-0 ${
+                      className={`h-7 w-7 rounded-md flex items-center justify-center text-white font-bold text-xs shrink-0 ${
                         activeOperator ? 'bg-emerald-600' : 'bg-slate-400'
                       }`}
                     >
                       {activeOperator ? activeOperator.substring(0, 2).toUpperCase() : 'OP'}
                     </div>
                     <div className="leading-none overflow-hidden">
-                      <div className="text-[11px] font-bold text-slate-900 truncate">
+                      <div className="text-xs font-bold text-slate-900 truncate">
                         {activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')}
                       </div>
-                      <div className="text-[9.5px] font-medium text-slate-500 truncate mt-0.5">
+                      <div className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
                         {translateShiftDisplay(activeShift, sw)}
                       </div>
                     </div>
@@ -1400,10 +1501,10 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => applyRoleChange('Cashier')}
-                    className="px-2 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                    className="px-2.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
                     title={sw ? 'Funga mfumo uwe wa Cashier (utahitaji PIN ya Mmiliki kufungua)' : 'Lock terminal into Cashier Mode (requires Owner PIN to unlock)'}
                   >
-                    <Lock className="h-3 w-3 text-amber-600" />
+                    <Lock className="h-3.5 w-3.5 text-amber-600" />
                     <span>{sw ? 'Funga' : 'Lock'}</span>
                   </button>
                 ) : (
@@ -1414,10 +1515,10 @@ export default function Sidebar({
                       setPendingCashierSwitch(null);
                       setPinModalOpen(true);
                     }}
-                    className="px-2 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                    className="px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
                     title={sw ? 'Fungua hali ya Mmiliki / Meneja kwa PIN' : 'Unlock Owner / Manager mode with 4-digit PIN'}
                   >
-                    <KeyRound className="h-3 w-3 text-amber-400" />
+                    <KeyRound className="h-3.5 w-3.5" />
                     <span>{sw ? 'Fungua' : 'Unlock'}</span>
                   </button>
                 )}
@@ -1429,7 +1530,7 @@ export default function Sidebar({
                     setPendingCashierSwitch(null);
                     setPinModalOpen(true);
                   }}
-                  className="px-2 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold shrink-0 transition-colors cursor-pointer"
+                  className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold shrink-0 transition-colors cursor-pointer"
                   title={sw ? 'Dhibiti PIN ya Mmiliki' : 'Manage 4-digit Owner Security PIN'}
                 >
                   PIN
@@ -1438,27 +1539,37 @@ export default function Sidebar({
 
               {/* Row 2: Compact 2-Column Role & Branch Selectors */}
               <div className="grid grid-cols-2 gap-1.5">
-                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                    <ShieldCheck className="h-2.5 w-2.5 text-slate-400" />
-                    {sw ? 'Cheo' : 'Role'}
-                  </span>
+                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
+                      <ShieldCheck className="h-3 w-3 text-slate-400" />
+                      {sw ? 'Cheo' : 'Role'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRoleChange(currentUser.role)}
+                      className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                      title={sw ? 'Onyesha wafanyakazi wa cheo hiki' : 'Show staff registered for this role'}
+                    >
+                      {sw ? 'Staff' : 'Staff'}
+                    </button>
+                  </div>
                   <select
                     value={currentUser.role}
                     onChange={e => handleRoleChange(e.target.value as UserRole)}
-                    className="w-full bg-transparent text-[11px] font-bold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
+                    className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
                   >
                     {roles.map(r => (
                       <option key={r} value={r}>
-                        {r} {!isPrivilegedRole(currentUser.role) && isPrivilegedRole(r) ? '🔒' : ''}
+                        {r}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                    <Building2 className="h-2.5 w-2.5 text-slate-400" />
+                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
+                    <Building2 className="h-3 w-3 text-slate-400" />
                     {sw ? 'Tawi' : 'Branch'}
                   </span>
                   <select
@@ -1472,7 +1583,7 @@ export default function Sidebar({
                       db.setCurrentBranch(nextVal);
                       setCurrentBranch(nextVal);
                     }}
-                    className="w-full bg-transparent text-[11px] font-bold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
+                    className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
                   >
                     <option value="branch-main">{sw ? 'Tawi Kuu (HQ)' : 'HQ / Main'}</option>
                     {branches
@@ -1496,7 +1607,7 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => setLanguage('SW')}
-                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold cursor-pointer ${
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                       sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
                     title="Tumia Kiswahili 100%"
@@ -1506,7 +1617,7 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => setLanguage('EN')}
-                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold cursor-pointer ${
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                       !sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
                     title="Switch to English"
@@ -1519,7 +1630,7 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={onOpenSubscription}
-                    className="flex-1 py-1 px-2 rounded-md bg-white hover:bg-blue-50/70 border border-slate-200 hover:border-blue-300 flex items-center justify-center gap-1 text-[10px] font-bold text-slate-700 transition-colors cursor-pointer truncate"
+                    className="flex-1 py-1 px-2 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 flex items-center justify-center gap-1 text-[11px] font-semibold text-blue-700 transition-colors cursor-pointer truncate"
                     title={sw ? 'Dhibiti Kifurushi & Namba ya Usajili' : 'Manage Subscription Package & Enter Activation Code'}
                   >
                     <KeyRound className="h-3 w-3 text-blue-600 shrink-0" />
@@ -1530,10 +1641,10 @@ export default function Sidebar({
                 <button
                   type="button"
                   onClick={() => openQRGenerator()}
-                  className="py-1 px-2 flex items-center justify-center gap-1 rounded-md bg-white hover:bg-slate-100 text-slate-700 cursor-pointer transition-colors text-[10px] font-bold border border-slate-200 shrink-0"
+                  className="py-1 px-2 flex items-center justify-center gap-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors text-[11px] font-semibold border border-slate-200 shrink-0"
                   title={sw ? 'Studio ya QR Code' : 'Open QR Code & Label Studio'}
                 >
-                  <QrCode className="h-3 w-3 text-slate-600" />
+                  <QrCode className="h-3.5 w-3.5 text-slate-700" />
                   <span>QR</span>
                 </button>
 
@@ -1542,12 +1653,12 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => setShowNotifications(prev => !prev)}
-                    className="p-1.5 border border-slate-200 bg-white rounded-md relative text-slate-600 cursor-pointer hover:bg-slate-100"
+                    className="p-1.5 border border-slate-200 bg-white rounded-md relative text-slate-700 cursor-pointer hover:bg-slate-50"
                     title={sw ? 'Taarifa za Mfumo' : 'System Notifications'}
                   >
                     <Bell className="h-3.5 w-3.5" />
                     {unreadCount > 0 && (
-                      <span className="absolute -top-1 -right-1 bg-blue-600 text-white rounded-full text-[9px] w-4 h-4 flex items-center justify-center font-bold">
+                      <span className="absolute -top-1.5 -right-1.5 bg-blue-600 text-white rounded-full text-[10px] min-w-[16px] h-4 px-1 flex items-center justify-center font-bold border border-white">
                         {unreadCount}
                       </span>
                     )}
@@ -1564,7 +1675,7 @@ export default function Sidebar({
                             <button
                               type="button"
                               onClick={handleMarkRead}
-                              className="text-blue-600 hover:underline text-[11px] font-medium cursor-pointer"
+                              className="text-blue-600 hover:underline text-xs font-medium cursor-pointer"
                             >
                               {sw ? 'Weka zote zimesomwa' : 'Mark all as read'}
                             </button>
@@ -1590,7 +1701,7 @@ export default function Sidebar({
                               className={`p-2 rounded-lg border text-xs ${
                                 n.read
                                   ? 'bg-slate-50 border-slate-100 text-slate-600'
-                                  : 'bg-blue-50/60 border-blue-200 text-slate-900 font-medium'
+                                  : 'bg-blue-50 border-blue-200 text-slate-900 font-medium'
                               }`}
                             >
                               <div className="font-semibold text-slate-900">{n.title}</div>
@@ -1605,7 +1716,7 @@ export default function Sidebar({
               </div>
 
               <div className="pt-1 border-t border-slate-200/70 text-center">
-                <span className="text-[9.5px] font-semibold tracking-wider uppercase text-slate-400 block truncate">
+                <span className="text-[10px] font-semibold tracking-wider uppercase text-slate-400 block truncate">
                   Powered by <strong className="text-slate-700 font-bold">DEV TEK INNOVATION</strong>
                 </span>
               </div>
@@ -1624,13 +1735,13 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={() => openQRGenerator()}
-                className="w-9 h-9 mx-auto flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 text-slate-700 cursor-pointer transition-colors border border-slate-200"
+                className="w-9 h-9 mx-auto flex items-center justify-center rounded-lg bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors border border-slate-200"
                 title={sw ? 'Studio ya QR Code' : 'QR Code & Label Studio'}
               >
                 <QrCode className="h-4 w-4 text-slate-700" />
               </button>
               <span
-                className="text-[8px] font-bold tracking-tight uppercase text-slate-400 text-center leading-none"
+                className="text-[10px] font-bold tracking-tight uppercase text-slate-500 text-center leading-none"
                 title="Powered by DEV TEK INNOVATION"
               >
                 DEV TEK
@@ -1656,7 +1767,7 @@ export default function Sidebar({
           <div className="bg-white rounded-xl max-w-sm w-full shadow-xl border border-slate-200 p-5 space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <UserCheck className="h-5 w-5 text-emerald-600" />
+                <UserCheck className="h-5 w-5 text-slate-900" />
                 <h3 className="font-bold text-sm text-slate-900">
                   {sw ? 'Usimamizi wa Cashier & Zamu (PIN)' : 'Cashier & Shift Management'}
                 </h3>
@@ -1676,12 +1787,12 @@ export default function Sidebar({
                 </label>
                 <div
                   className={`rounded-lg p-3 border flex items-center gap-3 ${
-                    activeOperator ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200'
+                    activeOperator ? 'bg-slate-100 border-slate-300' : 'bg-slate-50 border-slate-200'
                   }`}
                 >
                   <div
                     className={`h-9 w-9 rounded-lg flex items-center justify-center text-white font-bold text-xs shrink-0 select-none ${
-                      activeOperator ? 'bg-emerald-600' : 'bg-slate-400'
+                      activeOperator ? 'bg-slate-900' : 'bg-slate-400'
                     }`}
                   >
                     {activeOperator ? activeOperator.substring(0, 2).toUpperCase() : 'OP'}
@@ -1692,7 +1803,7 @@ export default function Sidebar({
                     </div>
                     <div
                       className={`text-[11px] font-medium mt-0.5 ${
-                        activeOperator ? 'text-emerald-700' : 'text-slate-500'
+                        activeOperator ? 'text-slate-900' : 'text-slate-500'
                       }`}
                     >
                       {activeOperator
@@ -1715,8 +1826,8 @@ export default function Sidebar({
                   <div
                     className={`p-2 rounded-lg text-[11px] font-semibold border ${
                       editCashierFeedback.type === 'ok'
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : 'bg-rose-50 border-rose-200 text-rose-700'
+                        ? 'bg-slate-100 border-slate-300 text-slate-900'
+                        : 'bg-slate-100 border-slate-400 text-slate-950 font-bold'
                     }`}
                   >
                     {editCashierFeedback.text}
@@ -1738,7 +1849,7 @@ export default function Sidebar({
                         <div
                           className={`flex items-center justify-between p-2 rounded-lg border text-xs font-semibold transition-colors ${
                             activeOperator === cashierOption.name
-                              ? 'bg-blue-50 border-blue-300 text-blue-800'
+                              ? 'bg-slate-100 border-slate-400 text-slate-900'
                               : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                           }`}
                         >
@@ -1752,7 +1863,7 @@ export default function Sidebar({
                               ({translateShiftDisplay(cashierOption.shift, sw)})
                             </span>
                             {cashierOption.pin && (
-                              <Lock className="h-3 w-3 text-amber-600 shrink-0" title="PIN Protected" />
+                              <Lock className="h-3 w-3 text-slate-700 shrink-0" title="PIN Protected" />
                             )}
                           </button>
                           <div className="flex items-center gap-0.5 shrink-0">
@@ -1762,7 +1873,7 @@ export default function Sidebar({
                                 e.stopPropagation();
                                 handleRequestEditCashierPin(index);
                               }}
-                              className="p-1 text-slate-500 hover:text-blue-700 rounded hover:bg-slate-200/70 cursor-pointer"
+                              className="p-1 text-slate-500 hover:text-slate-900 rounded hover:bg-slate-200/70 cursor-pointer"
                               title={sw ? 'Badili / Rejesha PIN ya Cashier' : 'Change / Reset Cashier PIN'}
                             >
                               <KeyRound className="h-3.5 w-3.5" />
@@ -1781,7 +1892,7 @@ export default function Sidebar({
                                   window.dispatchEvent(new Event('storage'));
                                 }
                               }}
-                              className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-slate-200/60 cursor-pointer"
+                              className="p-1 text-slate-400 hover:text-slate-900 rounded hover:bg-slate-200/60 cursor-pointer"
                               title={sw ? 'Ondoa Cashier' : 'Remove Cashier'}
                             >
                               <X className="h-3.5 w-3.5" />
@@ -1828,7 +1939,7 @@ export default function Sidebar({
                                 <button
                                   type="button"
                                   onClick={() => handleSaveCashierPin(index, undefined)}
-                                  className="py-1.5 px-2.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-300 text-rose-700 font-semibold text-[11px] cursor-pointer"
+                                  className="py-1.5 px-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-semibold text-[11px] cursor-pointer"
                                 >
                                   {sw ? 'Ondoa PIN' : 'Clear PIN'}
                                 </button>
@@ -1852,7 +1963,7 @@ export default function Sidebar({
                     <input
                       type="text"
                       placeholder={sw ? 'Jina kamili...' : 'Full name...'}
-                      className="flex-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      className="flex-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
                       value={customOperatorInput}
                       onChange={e => setCustomOperatorInput(e.target.value)}
                     />
@@ -1860,7 +1971,7 @@ export default function Sidebar({
                       type="password"
                       maxLength={4}
                       placeholder="PIN (4)"
-                      className="w-20 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono text-center text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      className="w-20 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono text-center text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
                       value={customPinInput}
                       onChange={e => setCustomPinInput(e.target.value.replace(/\D/g, ''))}
                       title={sw ? 'PIN ya siri ya tarakimu 4 kwa huyu cashier' : 'Optional 4-digit cashier PIN'}
@@ -1909,11 +2020,143 @@ export default function Sidebar({
         </div>
       )}
 
+      {/* =========================================================================
+          5. ROLE-BASED REGISTERED STAFF PICKER MODAL (ONLINE & OFFLINE PIN)
+          ========================================================================= */}
+      {roleStaffPicker && (
+        <div className="fixed inset-0 bg-slate-950/70 z-[9998] flex items-center justify-center p-4 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-white/10 flex items-center justify-center">
+                  <ShieldCheck className="h-5 w-5 text-slate-200" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm leading-tight">
+                    {sw
+                      ? `Chagua Mfanyakazi: ${roleStaffPicker.targetRole}`
+                      : `Select Staff: ${roleStaffPicker.targetRole}`}
+                  </h3>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    {sw
+                      ? `Orodha ya wafanyakazi wa ${roleStaffPicker.targetRole} (Inahitaji PIN kuingia)`
+                      : `Registered ${roleStaffPicker.targetRole} directory (PIN required online & offline)`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRoleStaffPicker(null)}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 text-xs">
+              {roleStaffPicker.candidates.length > 0 ? (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {roleStaffPicker.candidates.map((cand, idx) => (
+                    <button
+                      key={`${cand.name}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        setPendingRole(roleStaffPicker.targetRole);
+                        setPendingStaffAccount(cand);
+                        setPendingCashierSwitch(null);
+                        setPendingCashierPinResetIdx(null);
+                        setRoleStaffPicker(null);
+                        setPinModalOpen(true);
+                      }}
+                      className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300 transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="h-9 w-9 rounded-lg bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                          {cand.name.substring(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 truncate">{cand.name}</div>
+                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                            {cand.role}
+                            {cand.phone ? ` · ${cand.phone}` : ''}
+                            {cand.shift ? ` · ${translateShiftDisplay(cand.shift, sw)}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 shrink-0 border ${
+                          cand.pin
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-slate-100 text-slate-800 border-slate-300'
+                        }`}
+                      >
+                        <Lock className="h-3 w-3" />
+                        <span>{cand.pin ? (sw ? 'PIN Binafsi' : 'Staff PIN') : (sw ? 'PIN Kuu' : 'Owner PIN')}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-2">
+                  <p className="font-semibold text-slate-700">
+                    {sw
+                      ? `Hakuna mfanyakazi aliyesajiliwa na cheo cha "${roleStaffPicker.targetRole}" kwenye Orodha ya Wafanyakazi.`
+                      : `No registered staff found under role "${roleStaffPicker.targetRole}" in the Employee Directory.`}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {sw
+                      ? 'Unaweza kuingia kwa kutumia PIN Kuu ya Mmiliki au uwasajili wafanyakazi chini ya Wazabuni & Wafanyakazi.'
+                      : 'You can continue with the Owner Master PIN or register employees under Suppliers & Staff.'}
+                  </p>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetRole = roleStaffPicker.targetRole;
+                    setPendingRole(targetRole);
+                    setPendingStaffAccount(null);
+                    setPendingCashierSwitch(null);
+                    setPendingCashierPinResetIdx(null);
+                    setRoleStaffPicker(null);
+                    setPinModalOpen(true);
+                  }}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>
+                    {sw
+                      ? `Ingia kama ${roleStaffPicker.targetRole} (PIN ya Mmiliki)`
+                      : `Enter as ${roleStaffPicker.targetRole} (Owner PIN)`}
+                  </span>
+                </button>
+                {isPrivilegedRole(currentUser.role) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoleStaffPicker(null);
+                      setMobileMenuOpen(false);
+                      setActiveTab('suppliers');
+                    }}
+                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs cursor-pointer"
+                  >
+                    {sw ? '+ Sajili Wafanyakazi' : '+ Register Staff'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <OwnerPinModal
         isOpen={pinModalOpen}
         onClose={() => {
           setPinModalOpen(false);
           setPendingRole(null);
+          setPendingStaffAccount(null);
           setPendingCashierSwitch(null);
           setPendingCashierPinResetIdx(null);
         }}
@@ -1925,15 +2168,18 @@ export default function Sidebar({
           } else if (pendingCashierSwitch) {
             handleConfirmShift(pendingCashierSwitch.name, pendingCashierSwitch.shift);
           } else if (pendingRole) {
-            applyRoleChange(pendingRole);
+            applyRoleChange(pendingRole, pendingStaffAccount);
           }
           setPinModalOpen(false);
           setPendingRole(null);
+          setPendingStaffAccount(null);
           setPendingCashierSwitch(null);
           setPendingCashierPinResetIdx(null);
         }}
         language={language}
-        expectedPin={pendingCashierSwitch?.pin}
+        expectedPin={pendingCashierSwitch?.pin || pendingStaffAccount?.pin}
+        staffName={pendingCashierSwitch?.name || pendingStaffAccount?.name}
+        staffRole={pendingStaffAccount?.role || (pendingCashierSwitch ? 'Cashier' : pendingRole || undefined)}
         actionTitle={
           pendingCashierPinResetIdx !== null
             ? sw
@@ -1943,6 +2189,10 @@ export default function Sidebar({
             ? sw
               ? `Fungua Zamu ya ${pendingCashierSwitch.name}`
               : `Unlock Shift: ${pendingCashierSwitch.name}`
+            : pendingStaffAccount
+            ? sw
+              ? `Ingia: ${pendingStaffAccount.name} (${pendingStaffAccount.role})`
+              : `Staff Login: ${pendingStaffAccount.name} (${pendingStaffAccount.role})`
             : pendingRole
             ? sw
               ? `Badili Cheo kwenda ${pendingRole}`
@@ -1951,7 +2201,7 @@ export default function Sidebar({
             ? 'Thibitisha au Badili PIN ya Mmiliki'
             : 'Verify or Change 4-Digit Owner Security PIN'
         }
-        userEmail={currentUser.email}
+        userEmail={pendingStaffAccount?.email || currentUser.email}
       />
     </>
   );

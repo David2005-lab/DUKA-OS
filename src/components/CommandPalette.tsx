@@ -343,7 +343,7 @@ export default function CommandPalette({
                     close();
                   }}
                   className={`w-full text-left p-2.5 rounded-xl flex items-center justify-between transition-colors outline-none select-none cursor-pointer ${
-                    isSelected ? 'bg-slate-900 text-white' : 'hover:bg-slate-100 text-slate-700'
+                    isSelected ? 'bg-slate-900 text-white' : 'hover:bg-slate-50 text-slate-700'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -352,8 +352,8 @@ export default function CommandPalette({
                         isSelected
                           ? 'bg-white/15 text-white'
                           : isItemActive
-                            ? 'bg-blue-50 text-blue-600'
-                            : 'bg-slate-100 text-slate-500'
+                            ? 'bg-emerald-50 text-emerald-600'
+                            : 'bg-slate-100 text-slate-700'
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -369,8 +369,8 @@ export default function CommandPalette({
                         </span>
                         {isItemActive && (
                           <span
-                            className={`text-[9px] font-semibold px-1.5 py-0.2 rounded ${
-                              isSelected ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700'
+                            className={`text-[10px] font-semibold px-1.5 py-0.2 rounded ${
+                              isSelected ? 'bg-emerald-500 text-white' : 'bg-emerald-50 text-emerald-700'
                             }`}
                           >
                             {isSw ? 'Hapa' : 'Current'}
@@ -407,7 +407,7 @@ export default function CommandPalette({
         <div className="p-3 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-500 flex items-center justify-between">
           <span>Duka OS Enterprise Suite</span>
           <span>
-            {isSw ? 'Wadhifa:' : 'Active Role:'} <strong className="text-slate-800">{currentUser.role}</strong>
+            {isSw ? 'Wadhifa:' : 'Active Role:'} <strong className="text-slate-900">{currentUser.role}</strong>
           </span>
         </div>
       </div>

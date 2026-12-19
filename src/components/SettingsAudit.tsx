@@ -118,13 +118,18 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
   useEffect(() => {
     loadSettingsData();
 
-    // Re-load on local storage changes (e.g. from POS or Invoicing / print preview)
-    const handleStorageRefresh = () => {
+    // Re-load on local storage or live IndexedDB/localStorage db-update changes (logins, POS, invoices, print)
+    const handleLiveRefresh = () => {
+      setLogs(db.getLogs());
       setQrLogs(db.getQRLogs());
       setPrintLogs(db.getPrintLogs());
     };
-    window.addEventListener('storage', handleStorageRefresh);
-    return () => window.removeEventListener('storage', handleStorageRefresh);
+    window.addEventListener('storage', handleLiveRefresh);
+    window.addEventListener('db-update', handleLiveRefresh);
+    return () => {
+      window.removeEventListener('storage', handleLiveRefresh);
+      window.removeEventListener('db-update', handleLiveRefresh);
+    };
   }, []);
 
   const handleSaveProfile = (e: React.FormEvent) => {
@@ -271,7 +276,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
             <p className="text-xs text-slate-500 mt-0.5">Configure business registration details, brand logo, QR verification studio, and system audit trails.</p>
           </div>
         </div>
-        <span className="text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-1 rounded-md border border-emerald-200 shrink-0">
+        <span className="text-xs font-medium text-slate-900 bg-slate-100 px-3 py-1 rounded-md border border-slate-300 shrink-0">
           System Configuration Active
         </span>
       </div>
@@ -282,10 +287,10 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
         <form onSubmit={handleSaveProfile} className="lg:col-span-7 bg-white dark:bg-slate-950 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-5 shadow-sm text-xs">
           
           <div className="flex justify-between items-center border-b pb-1">
-            <span className="font-extrabold text-[10.5px] text-indigo-700 uppercase tracking-widest block">
+            <span className="font-extrabold text-[10.5px] text-slate-900 dark:text-slate-100 uppercase tracking-widest block">
               {language === 'SW' ? 'Maelezo Kamili ya Biashara na Leseni' : 'Business Registration & Profiling Matrix'}
             </span>
-            <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 dark:bg-emerald-950/20 px-2 py-0.5 rounded">
+            <span className="text-[10px] text-slate-800 font-bold bg-slate-100 dark:bg-slate-800 dark:text-slate-200 px-2 py-0.5 rounded">
               {language === 'SW' ? 'Uhakiki: Amilifu' : 'Status: Secured'}
             </span>
           </div>
@@ -316,7 +321,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                 />
                 <label
                   htmlFor="logo-upload-selector"
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3 py-1.5 rounded-lg cursor-pointer text-[10.5px] transition-colors shadow-sm"
+                  className="bg-slate-900 hover:bg-slate-800 text-white font-extrabold px-3 py-1.5 rounded-lg cursor-pointer text-[10.5px] transition-colors shadow-sm"
                 >
                   {language === 'SW' ? 'Chagua Picha 📁' : 'Choose Logo File 📁'}
                 </label>
@@ -324,7 +329,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                   <button
                     type="button"
                     onClick={handleClearLogo}
-                    className="text-[10px] text-red-500 font-bold hover:underline"
+                    className="text-[10px] text-slate-700 font-bold hover:underline"
                   >
                     {language === 'SW' ? 'Ondoa Nembo' : 'Clear Brand Logo'}
                   </button>
@@ -425,7 +430,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                 required
                 value={profile.whatsapp}
                 onChange={(e) => setProfile({ ...profile, whatsapp: e.target.value })}
-                className="w-full bg-slate-50 dark:bg-slate-900 border p-2 mt-1 rounded-lg font-mono font-bold text-emerald-600 dark:text-emerald-400"
+                className="w-full bg-slate-50 dark:bg-slate-900 border p-2 mt-1 rounded-lg font-mono font-bold text-slate-900 dark:text-slate-100"
                 placeholder="+255 x-xxxx-xxxx"
               />
             </div>
@@ -484,6 +489,57 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
               />
             </div>
 
+            {/* LIPA NAMBA / MERCHANT MOBILE MONEY */}
+            <div className="md:col-span-2 border-t pt-3 mt-1">
+              <span className="font-extrabold text-[9.5px] text-slate-800 dark:text-slate-200 uppercase tracking-widest block mb-2">
+                {language === 'SW'
+                  ? 'Lipa Namba / Malipo ya Simu (M-Pesa, Mixx by Yas / TigoPesa, Airtel Money)'
+                  : 'Merchant Lipa Namba / Mobile Money Payment Details'}
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="font-bold text-slate-600 dark:text-slate-400 block">
+                    {language === 'SW' ? 'Mtandao / Njia' : 'Payment Network'}
+                  </label>
+                  <select
+                    value={profile.lipaNetwork || 'M-Pesa'}
+                    onChange={(e) => setProfile({ ...profile, lipaNetwork: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-slate-900 border p-2 mt-1 rounded-lg font-semibold text-slate-800 dark:text-slate-200"
+                  >
+                    <option value="M-Pesa">Vodacom M-Pesa Lipa Namba</option>
+                    <option value="TigoPesa / Mixx by Yas">TigoPesa / Mixx by Yas Lipa</option>
+                    <option value="Airtel Money">Airtel Money Lipa Namba</option>
+                    <option value="Halopesa">Halopesa Lipa Namba</option>
+                    <option value="AzamPesa / Bank Lipa">AzamPesa / NMB / CRDB Lipa</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-600 dark:text-slate-400 block">
+                    {language === 'SW' ? 'Lipa Namba / Till' : 'Lipa Namba / Till No.'}
+                  </label>
+                  <input
+                    type="text"
+                    value={profile.lipaNamba || ''}
+                    onChange={(e) => setProfile({ ...profile, lipaNamba: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-slate-900 border p-2 mt-1 rounded-lg font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums"
+                    placeholder="e.g. 5544332"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-600 dark:text-slate-400 block">
+                    {language === 'SW' ? 'Jina la Akaunti ya Malipo' : 'Account / Till Name'}
+                  </label>
+                  <input
+                    type="text"
+                    value={profile.lipaAccountName || ''}
+                    onChange={(e) => setProfile({ ...profile, lipaAccountName: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-slate-900 border p-2 mt-1 rounded-lg font-semibold text-slate-800 dark:text-slate-200"
+                    placeholder={profile.name || 'DUKA OS ENTERPRISES'}
+                  />
+                </div>
+              </div>
+            </div>
+
             <div className="md:col-span-2">
               <label className="font-bold text-slate-700 dark:text-slate-300 block">{language === 'SW' ? 'Slogan au Maelezo ya Biashara' : 'Business Slogan / Core Focus Note'}</label>
               <input
@@ -501,7 +557,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                 type="text"
                 value={profile.companyStamp}
                 onChange={(e) => setProfile({ ...profile, companyStamp: e.target.value })}
-                className="w-full bg-slate-50 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900/50 p-2.5 mt-1 rounded-lg font-serif italic text-sm text-indigo-700 dark:text-indigo-405"
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 p-2.5 mt-1 rounded-lg font-serif italic text-sm text-slate-900 dark:text-slate-100"
                 placeholder="E.g. CERTIFIED CHIEF COMPLIANCE CONTROLLER SEAL SmartBusiness Ltd"
               />
             </div>
@@ -512,7 +568,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
               <button
                 onClick={handleWipeDatabase}
                 type="button"
-                className="text-[#dc2626] border border-red-500/15 hover:bg-red-200/10 p-2 rounded-lg text-[10px] font-bold"
+                className="text-slate-700 border border-slate-300 hover:bg-slate-100 p-2 rounded-lg text-[10px] font-bold"
               >
                 {language === 'SW' ? 'Futa Data Zote za Mfumo' : 'Wipe localStorage datasets'}
               </button>
@@ -520,7 +576,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
               <button
                 onClick={() => window.dispatchEvent(new Event('start-guided-tour'))}
                 type="button"
-                className="text-indigo-600 dark:text-indigo-400 border border-indigo-500/15 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30 p-2 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all"
+                className="text-slate-800 dark:text-slate-200 border border-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 p-2 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all"
               >
                 <HelpCircle className="h-3 w-3" />
                 <span>{language === 'SW' ? 'Mwongozo wa Mfumo' : 'Replay System Tour'}</span>
@@ -529,7 +585,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
 
             <button
               type="submit"
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-lg leading-none flex items-center gap-1.5 shadow"
+              className="bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 px-6 rounded-lg leading-none flex items-center gap-1.5 shadow"
             >
               <Save className="h-4 w-4" />
               <span>{language === 'SW' ? 'Hifadhi Maana' : 'Commit Configuration Setup'}</span>
@@ -546,7 +602,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
               onClick={() => setActiveTab('audit')}
               className={`flex items-center gap-1.5 px-3 py-2 border-b-2 text-[10px] uppercase tracking-wider font-extrabold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'audit'
-                  ? 'border-indigo-600 text-indigo-700 dark:text-indigo-400 font-bold'
+                  ? 'border-slate-900 text-slate-900 dark:border-slate-100 dark:text-slate-100 font-bold'
                   : 'border-transparent text-slate-405 hover:text-slate-600 dark:hover:text-slate-300 font-medium'
               }`}
             >
@@ -559,11 +615,11 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
               onClick={() => setActiveTab('qr')}
               className={`flex items-center gap-1.5 px-3 py-2 border-b-2 text-[10px] uppercase tracking-wider font-extrabold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'qr'
-                  ? 'border-indigo-600 text-indigo-700 dark:text-indigo-400 font-bold'
+                  ? 'border-slate-900 text-slate-900 dark:border-slate-100 dark:text-slate-100 font-bold'
                   : 'border-transparent text-slate-405 hover:text-slate-600 dark:hover:text-slate-300 font-medium'
               }`}
             >
-              <QrCode className="h-3.5 w-3.5 text-indigo-505" />
+              <QrCode className="h-3.5 w-3.5 text-slate-700" />
               <span>{language === 'SW' ? 'Logi za QR Code' : 'QR Diagnostic Log'}</span>
             </button>
 
@@ -572,11 +628,11 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
               onClick={() => setActiveTab('generator')}
               className={`flex items-center gap-1.5 px-3 py-2 border-b-2 text-[10px] uppercase tracking-wider font-extrabold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'generator'
-                  ? 'border-emerald-500 text-emerald-650 dark:text-emerald-400 font-bold'
+                  ? 'border-slate-900 text-slate-900 dark:border-slate-100 dark:text-slate-100 font-bold'
                   : 'border-transparent text-slate-405 hover:text-slate-600 dark:hover:text-slate-300 font-medium'
               }`}
             >
-              <QrCode className="h-3.5 w-3.5 text-emerald-500 animate-pulse" />
+              <QrCode className="h-3.5 w-3.5 text-slate-800 animate-pulse" />
               <span>{language === 'SW' ? 'KISALISHA QR' : 'QR GENERATOR'}</span>
             </button>
 
@@ -585,11 +641,11 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
               onClick={() => setActiveTab('print')}
               className={`flex items-center gap-1.5 px-3 py-2 border-b-2 text-[10px] uppercase tracking-wider font-extrabold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'print'
-                  ? 'border-indigo-600 text-indigo-700 dark:text-indigo-400 font-bold'
+                  ? 'border-slate-900 text-slate-900 dark:border-slate-100 dark:text-slate-100 font-bold'
                   : 'border-transparent text-slate-405 hover:text-slate-600 dark:hover:text-slate-300 font-medium'
               }`}
             >
-              <Printer className="h-3.5 w-3.5 text-emerald-600" />
+              <Printer className="h-3.5 w-3.5 text-slate-800" />
               <span>{language === 'SW' ? 'Kumbukumbu za Chapa' : 'Print History'}</span>
             </button>
           </div>
@@ -603,26 +659,61 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                     : 'All inventory adjustments, POS sales, quotation broadcasts, and stamp alterations trigger persistent ledger registry actions.'}
                 </p>
 
+                {/* Quick Filter Tabs for Supervisor / Admin / Manager */}
+                <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                  {[
+                    { id: 'All', label: language === 'SW' ? `Zote (${logs.length})` : `All (${logs.length})` },
+                    {
+                      id: 'LOGIN',
+                      label:
+                        language === 'SW'
+                          ? `Kuingia & Wafanyakazi (${logs.filter(l => l.action === 'LOGIN').length})`
+                          : `Login Activity (${logs.filter(l => l.action === 'LOGIN').length})`
+                    },
+                    { id: 'CREATE', label: language === 'SW' ? 'Mpya' : 'Created' },
+                    { id: 'UPDATE', label: language === 'SW' ? 'Mabadiliko' : 'Updated' },
+                    { id: 'DELETE', label: language === 'SW' ? 'Zilizofutwa' : 'Deleted' }
+                  ].map(chip => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setSelectedLogAction(chip.id)}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                        selectedLogAction === chip.id
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+
                 {/* Search audit box and Filter controls */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pb-1 bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-lg border dark:border-slate-800">
                   <div>
-                    <label className="text-[9px] font-black uppercase text-slate-400 block mb-0.5">Search Audit Logs</label>
+                    <label className="text-[9px] font-black uppercase text-slate-400 block mb-0.5">
+                      {language === 'SW' ? 'Tafuta Shughuli / Mfanyakazi' : 'Search Audit & Login Logs'}
+                    </label>
                     <input 
                       type="text" 
-                      placeholder="e.g. customer, delete, invoice..."
+                      placeholder={language === 'SW' ? 'Mfano: Jina la mfanyakazi, cashier, mauzo...' : 'e.g. staff name, login, invoice...'}
                       className="w-full bg-white dark:bg-slate-950 border p-1 rounded font-medium text-[10px]"
                       value={searchLogsQuery}
                       onChange={(e) => setSearchLogsQuery(e.target.value)}
                     />
                   </div>
                   <div>
-                    <label className="text-[9px] font-black uppercase text-slate-400 block mb-0.5">Action Type</label>
+                    <label className="text-[9px] font-black uppercase text-slate-400 block mb-0.5">
+                      {language === 'SW' ? 'Aina ya Kitendo' : 'Action Type'}
+                    </label>
                     <select 
                       className="w-full bg-white dark:bg-slate-950 border p-1 rounded text-[10px] font-bold"
                       value={selectedLogAction}
                       onChange={(e) => setSelectedLogAction(e.target.value)}
                     >
-                      <option value="All">All Action Types</option>
+                      <option value="All">{language === 'SW' ? 'Aina Zote' : 'All Action Types'}</option>
+                      <option value="LOGIN">{language === 'SW' ? 'LOGIN (Kuingia & Zamu)' : 'LOGIN (Staff Sessions & PIN)'}</option>
                       <option value="CREATE">CREATE</option>
                       <option value="UPDATE">UPDATE</option>
                       <option value="DELETE">DELETE</option>
@@ -641,21 +732,28 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                       <div key={log.id} className="p-3 bg-slate-50 dark:bg-slate-900/60 border dark:border-slate-800 rounded-lg space-y-1 relative">
                         <div className="flex justify-between items-center">
                           <span className={`px-2 py-0.5 rounded text-[8.5px] font-black uppercase text-center ${
-                            log.action === 'CREATE' ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-400 border border-emerald-500/10' : 
-                            log.action === 'UPDATE' ? 'bg-indigo-50 text-indigo-850 dark:bg-indigo-950/20 dark:text-indigo-405 border border-indigo-500/10' :
-                            log.action === 'DELETE' ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/20 dark:text-rose-450 border border-rose-500/10' :
-                            'bg-amber-50 text-amber-805 dark:bg-amber-950/20 dark:text-amber-400 border border-amber-500/10'
+                            log.action === 'LOGIN' ? 'bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-200 border border-slate-300' :
+                            log.action === 'CREATE' ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 border border-slate-900' : 
+                            log.action === 'UPDATE' ? 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200 border border-slate-300' :
+                            log.action === 'DELETE' ? 'bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100 border border-slate-400' :
+                            'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300'
                           }`}>
                             {log.action}
                           </span>
-                          <span className="text-[9.5px] text-slate-405 font-mono">{log.timestamp.substring(11, 19)} PST</span>
+                          <span className="text-[9.5px] text-slate-500 font-mono">
+                            {new Date(log.timestamp).toLocaleString()}
+                          </span>
                         </div>
 
                         <p className="font-extrabold text-slate-800 dark:text-slate-200 leading-normal text-[10.5px]">
                           {log.details}
                         </p>
-                        <div className="text-[9px] text-slate-400 text-right pt-1.5 border-t border-dashed dark:border-slate-850/50">
-                          {language === 'SW' ? 'Maelezo:' : 'Log Account:'} <strong className="text-slate-600 dark:text-slate-350">{log.user || 'System Cashier Node'}</strong>
+                        <div className="text-[9px] text-slate-500 flex items-center justify-between pt-1.5 border-t border-dashed dark:border-slate-850/50">
+                          <span className="font-semibold text-slate-400">{log.entity}</span>
+                          <span>
+                            {language === 'SW' ? 'Aliyefanya:' : 'Actor:'}{' '}
+                            <strong className="text-slate-700 dark:text-slate-200">{log.user || 'System Cashier Node'}</strong>
+                          </span>
                         </div>
                       </div>
                     ))}
@@ -667,13 +765,13 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
             {activeTab === 'qr' && (
               <>
                 {/* QR Code Diagnostics Screen */}
-                <div className="p-3 bg-indigo-50/25 dark:bg-indigo-950/20 rounded-xl border border-indigo-100/50 dark:border-indigo-900/30">
+                <div className="p-3 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
                   <div className="flex gap-2 items-start">
-                    <ShieldAlert className="h-4.5 w-4.5 text-indigo-600 shrink-0 mt-0.5 animate-bounce" />
+                    <ShieldAlert className="h-4.5 w-4.5 text-slate-800 shrink-0 mt-0.5 animate-bounce" />
                     <div>
                       <strong className="text-slate-800 dark:text-slate-200 block text-[10.5px]">Redirect Diagnostics Ledger</strong>
                       <span className="text-[9.5px] text-slate-550 dark:text-slate-400 block mt-0.5 leading-relaxed">
-                        To debug if verification redirects point to the default <code className="bg-white px-1 font-mono rounded dark:bg-slate-900 text-rose-600">dukaos.com</code> endpoint, you can inspect their real encoded values compiled in this device's memory.
+                        To debug if verification redirects point to the default <code className="bg-white px-1 font-mono rounded dark:bg-slate-900 text-slate-900">dukaos.com</code> endpoint, you can inspect their real encoded values compiled in this device's memory.
                       </span>
                     </div>
                   </div>
@@ -701,9 +799,9 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                       <div key={log.id} className="p-3 bg-slate-50 dark:bg-slate-900/60 border dark:border-slate-800 rounded-lg space-y-1.5 relative">
                         <div className="flex justify-between items-center">
                           <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border ${
-                            log.type === 'invoice' ? 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-950/25 dark:text-indigo-405' :
-                            log.type === 'receipt' ? 'bg-emerald-50 text-emerald-800 border-emerald-250 dark:bg-emerald-950/25 dark:text-emerald-405' :
-                            'bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-950/25 dark:text-violet-405'
+                            log.type === 'invoice' ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900' :
+                            log.type === 'receipt' ? 'bg-slate-200 text-slate-900 border-slate-300 dark:bg-slate-800 dark:text-slate-200' :
+                            'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300'
                           }`}>
                             {log.type}
                           </span>
@@ -726,7 +824,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                         <div>
                           <span className="text-slate-405 block uppercase text-[8px] font-black mb-1">Generated URL :</span>
                           <div className="flex items-center gap-1.5 bg-white dark:bg-slate-950 p-1.5 rounded border dark:border-slate-800">
-                            <span className="font-mono text-[9px] text-indigo-700 dark:text-indigo-400 break-all select-all flex-1 leading-normal">
+                            <span className="font-mono text-[9px] text-slate-800 dark:text-slate-200 break-all select-all flex-1 leading-normal">
                               {log.url}
                             </span>
                             <button
@@ -736,7 +834,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                               title="Copy URL"
                             >
                               {copiedLogId === log.id ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                <Check className="h-3.5 w-3.5 text-slate-900" />
                               ) : (
                                 <Clipboard className="h-3.5 w-3.5" />
                               )}
@@ -745,7 +843,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                               href={log.url}
                               target="_blank"
                               rel="noreferrer"
-                              className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-indigo-505 transition-colors shrink-0"
+                              className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-slate-700 transition-colors shrink-0"
                               title="Open Url in new tab"
                             >
                               <ExternalLink className="h-3.5 w-3.5" />
@@ -767,9 +865,9 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
             {activeTab === 'print' && (
               <>
                 {/* Print History Audit Trail */}
-                <div className="p-3 bg-emerald-50/25 dark:bg-emerald-950/20 rounded-xl border border-emerald-100/50 dark:border-emerald-900/30">
+                <div className="p-3 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
                   <div className="flex gap-2 items-start">
-                    <Printer className="h-4.5 w-4.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Printer className="h-4.5 w-4.5 text-slate-800 shrink-0 mt-0.5" />
                     <div>
                       <strong className="text-slate-800 dark:text-slate-200 block text-[10.5px]">
                         {language === 'SW' ? 'Logi za Kichapishi' : 'Print History Audits'}
@@ -806,12 +904,12 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                 ) : (
                   <div className="space-y-3">
                     {filteredPrintLogs.map((log) => (
-                      <div key={log.id} className="p-3 bg-slate-50 dark:bg-slate-900/60 border dark:border-slate-800 rounded-lg space-y-1.5 relative hover:border-emerald-500/20 transition-all">
+                      <div key={log.id} className="p-3 bg-slate-50 dark:bg-slate-900/60 border dark:border-slate-800 rounded-lg space-y-1.5 relative hover:border-slate-400 transition-all">
                         <div className="flex justify-between items-center">
                           <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border flex items-center gap-1 ${
                             log.printerType === 'Thermal' 
-                              ? 'bg-rose-50 text-rose-850 border-rose-250 dark:bg-rose-950/25 dark:text-rose-400' 
-                              : 'bg-indigo-50 text-indigo-850 border-indigo-250 dark:bg-indigo-950/25 dark:text-indigo-400'
+                              ? 'bg-slate-200 text-slate-900 border-slate-300 dark:bg-slate-800 dark:text-slate-200' 
+                              : 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900'
                           }`}>
                             <Printer className="h-2.5 w-2.5 shrink-0" />
                             <span>{log.printerType}</span>
@@ -829,11 +927,11 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                         <div className="grid grid-cols-2 gap-1.5 text-[9.5px] border-b border-dashed pb-1.5 dark:border-slate-800">
                           <div>
                             <span className="text-slate-405 block uppercase text-[8px] font-black">Document Ref / ID :</span>
-                            <span className="font-bold text-emerald-600 dark:text-emerald-400 font-mono truncate block">{log.documentId}</span>
+                            <span className="font-bold text-slate-900 dark:text-slate-100 font-mono truncate block">{log.documentId}</span>
                           </div>
                           <div>
                             <span className="text-slate-405 block uppercase text-[8px] font-black">Ink Saver :</span>
-                            <span className={`font-bold ${log.inkSaver ? 'text-emerald-600' : 'text-slate-400'} block`}>
+                            <span className={`font-bold ${log.inkSaver ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400'} block`}>
                               {log.inkSaver ? (language === 'SW' ? 'Eco Amilifu' : 'Eco Mode Active') : (language === 'SW' ? 'Haijawashwa' : 'Inactive')}
                             </span>
                           </div>
@@ -852,8 +950,8 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
 
             {activeTab === 'generator' && (
               <div className="space-y-4 animate-fade-in text-[11px]">
-                <div className="p-3 bg-emerald-50/30 dark:bg-emerald-950/20 rounded-xl border border-emerald-500/10 flex gap-2 items-start">
-                  <BadgeAlert className="h-4.5 w-4.5 text-emerald-500 shrink-0 mt-0.5" />
+                <div className="p-3 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 flex gap-2 items-start">
+                  <BadgeAlert className="h-4.5 w-4.5 text-slate-800 shrink-0 mt-0.5" />
                   <div>
                     <strong className="text-slate-800 dark:text-slate-200 block text-[10.5px]">
                       {language === 'SW' ? 'Kizalisha QR vya Uhakiki Maalum' : 'Interactive Receipt & Invoice QR Authenticator'}
@@ -889,7 +987,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                           }}
                           className={`p-2 rounded-lg border text-[10px] font-bold text-center capitalize transition-all cursor-pointer ${
                             genDocType === type
-                              ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                              ? 'bg-slate-900 border-slate-900 text-white shadow-sm'
                               : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-850 hover:bg-slate-50'
                           }`}
                         >
@@ -963,7 +1061,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                           onClick={() => setGenQrMode('url')}
                           className={`p-2 rounded-lg border text-[9.5px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all text-center cursor-pointer ${
                             genQrMode === 'url'
-                              ? 'bg-emerald-500/10 border-emerald-500 text-emerald-800 dark:text-emerald-400 font-extrabold'
+                              ? 'bg-slate-100 border-slate-900 text-slate-900 dark:bg-slate-800 dark:text-slate-100 font-extrabold'
                               : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-850 text-slate-400'
                           }`}
                         >
@@ -975,7 +1073,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                           onClick={() => setGenQrMode('text')}
                           className={`p-2 rounded-lg border text-[9.5px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all text-center cursor-pointer ${
                             genQrMode === 'text'
-                              ? 'bg-emerald-500/10 border-emerald-500 text-emerald-800 dark:text-emerald-400 font-extrabold'
+                              ? 'bg-slate-100 border-slate-900 text-slate-900 dark:bg-slate-800 dark:text-slate-100 font-extrabold'
                               : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-850 text-slate-400'
                           }`}
                         >
@@ -988,7 +1086,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                 </div>
 
                 {/* Display interactive generated QR Frame */}
-                <div className="border border-indigo-100 dark:border-slate-800 rounded-xl p-4 bg-white dark:bg-slate-950/80 shadow-xs flex flex-col sm:flex-row items-center gap-4">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-white dark:bg-slate-950/80 shadow-xs flex flex-col sm:flex-row items-center gap-4">
                   {/* Real-time Dynamic QR code element */}
                   <div className="bg-white p-2.5 rounded-xl border border-slate-250 shrink-0 shadow-xs flex items-center justify-center">
                     <QRCodeSVG
@@ -1004,7 +1102,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
 
                   <div className="flex-1 space-y-2 text-left self-stretch flex flex-col justify-between">
                     <div>
-                      <span className="text-[8px] font-bold uppercase py-0.5 px-2 bg-indigo-50 dark:bg-indigo-950/45 text-indigo-755 dark:text-indigo-400 rounded-lg inline-block tracking-wider">
+                      <span className="text-[8px] font-bold uppercase py-0.5 px-2 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg inline-block tracking-wider">
                         {language === 'SW' ? 'KUSHIRIKI SALAMA' : 'SECURE COMPLIANCE QR'}
                       </span>
                       <strong className="block text-slate-850 dark:text-slate-200 text-[11px] font-extrabold mt-1 truncate">
@@ -1029,7 +1127,7 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                       <button
                         type="button"
                         onClick={handleDownloadQR}
-                        className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[9.5px] rounded-lg cursor-pointer transition-all flex items-center gap-1 uppercase leading-none"
+                        className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[9.5px] rounded-lg cursor-pointer transition-all flex items-center gap-1 uppercase leading-none"
                       >
                         <Download className="h-3 w-3" />
                         <span>{language === 'SW' ? 'Pakua' : 'Download SVG'}</span>

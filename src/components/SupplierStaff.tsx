@@ -17,7 +17,9 @@ import {
   FileText, 
   Clock, 
   UsersRound, 
-  Briefcase 
+  Briefcase,
+  KeyRound,
+  Lock
 } from 'lucide-react';
 import { Supplier, PurchaseOrder, Employee, Product, Branch } from '../types';
 import { db } from '../db';
@@ -81,6 +83,9 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
   const [empEmail, setEmpEmail] = useState('');
   const [empPhone, setEmpPhone] = useState('');
   const [empSalary, setEmpSalary] = useState(0);
+  const [empPin, setEmpPin] = useState('');
+  const [editingPinEmpId, setEditingPinEmpId] = useState<string | null>(null);
+  const [editPinValue, setEditPinValue] = useState('');
 
   // Forms states : Replenish Purchase Order
   const [selectedSupplier, setSelectedSupplier] = useState('');
@@ -136,26 +141,80 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
   const handleSaveEmployee = (e: React.FormEvent) => {
     e.preventDefault();
     if (!empName || !empPhone) return;
+    const cleanPin = empPin.trim().replace(/\D/g, '');
+    if (cleanPin.length !== 4) {
+      alert(isSw ? 'Tafadhali weka PIN ya siri ya tarakimu 4 kwa mfanyakazi huyu (mf. 2580).' : 'Please set a 4-digit security PIN for this employee (e.g. 2580).');
+      return;
+    }
 
-    db.addEmployee({
+    const newEmployee: Employee = {
       id: `emp-${Date.now()}`,
-      name: empName,
+      name: empName.trim(),
       role: empRole,
-      email: empEmail || `${empName.toLowerCase().replace(' ', '')}@enterprise-erp.com`,
-      phone: empPhone,
+      email: empEmail.trim() || `${empName.trim().toLowerCase().replace(/\s+/g, '')}@enterprise-erp.com`,
+      phone: empPhone.trim(),
       salary: empSalary,
+      pin: cleanPin,
+      active: true,
       attendance: {},
       leaveRequests: [],
       photoUrl: ''
-    }, userEmail);
+    };
+    db.addEmployee(newEmployee, userEmail);
+
+    // Sync Cashier / Salesperson roster so POS & Sidebar pick up the new worker immediately
+    if (empRole === 'Cashier' || empRole === 'Salesperson') {
+      try {
+        const savedRoster = JSON.parse(localStorage.getItem('SmartERP_CashierRoster') || '[]') as { name: string; shift: string; pin?: string }[];
+        const exists = savedRoster.some(r => r.name.trim().toLowerCase() === newEmployee.name.toLowerCase());
+        const nextRoster = exists
+          ? savedRoster.map(r => r.name.trim().toLowerCase() === newEmployee.name.toLowerCase() ? { ...r, pin: cleanPin } : r)
+          : [...savedRoster, { name: newEmployee.name, shift: 'Morning Shift', pin: cleanPin }];
+        localStorage.setItem('SmartERP_CashierRoster', JSON.stringify(nextRoster));
+      } catch {
+        // non-fatal
+      }
+    }
 
     setEmpName('');
     setEmpRole('Storekeeper');
     setEmpEmail('');
     setEmpPhone('');
     setEmpSalary(0);
+    setEmpPin('');
     setShowAddEmployee(false);
     loadAllData();
+    setStatusNotice(
+      isSw
+        ? `Mfanyakazi ${newEmployee.name} (${newEmployee.role}) amesajiliwa na kulindwa kwa PIN.`
+        : `Staff member ${newEmployee.name} (${newEmployee.role}) registered and protected with 4-digit PIN.`
+    );
+    setTimeout(() => setStatusNotice(null), 4000);
+  };
+
+  const handleUpdateEmployeePin = (emp: Employee) => {
+    const cleanPin = editPinValue.trim().replace(/\D/g, '');
+    if (cleanPin.length !== 4) {
+      alert(isSw ? 'PIN lazima iwe tarakimu 4 za namba pekee.' : 'PIN must be exactly 4 numeric digits.');
+      return;
+    }
+    db.updateEmployee({ ...emp, pin: cleanPin }, userEmail);
+    try {
+      const savedRoster = JSON.parse(localStorage.getItem('SmartERP_CashierRoster') || '[]') as { name: string; shift: string; pin?: string }[];
+      const updatedRoster = savedRoster.map(r =>
+        r.name.trim().toLowerCase() === emp.name.trim().toLowerCase() ? { ...r, pin: cleanPin } : r
+      );
+      localStorage.setItem('SmartERP_CashierRoster', JSON.stringify(updatedRoster));
+    } catch {
+      // ignore
+    }
+    setEditingPinEmpId(null);
+    setEditPinValue('');
+    loadAllData();
+    setStatusNotice(
+      isSw ? `PIN mpya ya ${emp.name} imehifadhiwa.` : `New 4-digit PIN saved for ${emp.name}.`
+    );
+    setTimeout(() => setStatusNotice(null), 3500);
   };
 
   // Add items inside replenishment builder
@@ -273,7 +332,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
       </div>
 
       {statusNotice && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between">
+        <div className="bg-slate-100 border border-slate-300 text-slate-900 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between">
           <span>{statusNotice}</span>
           <button type="button" onClick={() => setStatusNotice(null)} className="font-bold cursor-pointer">
             ✕
@@ -298,7 +357,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
               onClick={() => setShowReplenishForm(!showReplenishForm)}
               className="bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-2xs transition-colors cursor-pointer"
             >
-              <NotebookPen className="h-4 w-4 text-blue-600" />
+              <NotebookPen className="h-4 w-4 text-slate-700" />
               <span>{isSw ? 'Toa Oda ya Kuongeza Stoki (PO)' : 'Issue Restock Purchase Order (PO)'}</span>
             </button>
           </div>
@@ -336,7 +395,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                 <input type="text" value={supAddr} onChange={(e) => setSupAddr(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg" />
               </div>
               <div className="md:col-span-3 flex justify-end">
-                <button type="submit" className="bg-indigo-650 hover:bg-indigo-700 text-white p-2 px-6 font-bold rounded-lg cursor-pointer">
+                <button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white p-2 px-6 font-bold rounded-lg cursor-pointer">
                   {isSw ? 'Hifadhi Msambazaji' : 'Initialize Supplier agreement'}
                 </button>
               </div>
@@ -358,7 +417,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="font-bold text-slate-600 block">{isSw ? 'Tawi Linalopokea' : 'Delivery Branch'}</label>
-                  <strong className="text-sm border-b pb-1 font-sans text-indigo-700 dark:text-indigo-400 block mt-1 uppercase">
+                  <strong className="text-sm border-b pb-1 font-sans text-slate-900 dark:text-slate-100 block mt-1 uppercase">
                     {branches.find(b => b.id === currentBranch)?.name || (isSw ? 'Tawi Kuu (HQ)' : 'HQ / Main Branch Depot')}
                   </strong>
                 </div>
@@ -470,7 +529,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
               <button
                 type="submit"
-                className="bg-indigo-650 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-lg shadow cursor-pointer"
+                className="bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 px-6 rounded-lg shadow cursor-pointer"
               >
                 {isSw ? 'Saini na Tuma Oda ya Ununuzi' : 'Sign & Dispatch Purchase Order'}
               </button>
@@ -501,9 +560,9 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                       <p className="text-slate-450 text-[10.5px] mt-0.5">{s.companyName || (isSw ? 'Msambazaji' : 'Retailer Partner')} - {s.phone}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <div className="flex gap-0.5 text-amber-500">
+                      <div className="flex gap-0.5 text-slate-700">
                         {Array.from({ length: s.rating || 5 }).map((_, i) => (
-                          <Star key={i} className="h-3 w-3 fill-amber-500" />
+                          <Star key={i} className="h-3 w-3 fill-slate-700" />
                         ))}
                       </div>
                       {confirmDeleteSupplierId === s.id ? (
@@ -515,7 +574,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                               setSuppliers(db.getSuppliers());
                               setConfirmDeleteSupplierId(null);
                             }}
-                            className="px-2 py-0.5 bg-rose-600 text-white text-[10px] font-bold rounded cursor-pointer"
+                            className="px-2 py-0.5 bg-slate-900 text-white text-[10px] font-bold rounded cursor-pointer"
                           >
                             {isSw ? 'Futa' : 'Confirm'}
                           </button>
@@ -530,7 +589,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                       ) : (
                         <button
                           onClick={() => setConfirmDeleteSupplierId(s.id)}
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 dark:hover:bg-rose-950/20 transition cursor-pointer"
+                          className="p-1 text-slate-400 hover:text-slate-900 rounded hover:bg-slate-200 dark:hover:bg-slate-800 transition cursor-pointer"
                           title={isSw ? 'Futa msambazaji' : 'Delete'}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -560,19 +619,19 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                             <span className="font-mono font-black text-slate-900 dark:text-white">{po.poNumber}</span>
                             <p className="text-[10px] text-slate-405 mt-0.5">
                               {isSw ? 'Msambazaji:' : 'Supplier:'} {sup?.name || (isSw ? 'Msambazaji' : 'Bulk vendor')} - {isSw ? 'Jumla:' : 'Total:'}{' '}
-                              <span className="font-bold text-indigo-750 font-mono">TZS {po.grandTotal.toLocaleString()}</span>
+                              <span className="font-bold text-slate-900 font-mono">TZS {po.grandTotal.toLocaleString()}</span>
                             </p>
                           </div>
                           {po.status === 'Sent' ? (
                             <button
                               onClick={() => handleGoodsReceived(po.id)}
-                              className="bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-bold py-1 px-3 rounded flex items-center gap-1 leading-none shadow-sm cursor-pointer"
+                              className="bg-slate-200 hover:bg-slate-300 text-slate-900 text-[10px] font-bold py-1 px-3 rounded flex items-center gap-1 leading-none shadow-sm cursor-pointer"
                             >
                               <FileCheck className="h-3.5 w-3.5" />
                               <span>{isSw ? 'Thibitisha Mzigo Umefika' : 'Confirm Received'}</span>
                             </button>
                           ) : (
-                            <span className="text-[10px] font-black font-mono text-green-700 bg-green-50 px-2 py-1 rounded">
+                            <span className="text-[10px] font-black font-mono text-slate-900 bg-slate-200 px-2 py-1 rounded border border-slate-300">
                               {isSw ? 'MZIGO UMEPOKELEWA' : 'GOODS RECEIVED OK'}
                             </span>
                           )}
@@ -597,7 +656,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
             </span>
             <button
               onClick={() => setShowAddEmployee(!showAddEmployee)}
-              className="bg-indigo-650 hover:bg-indigo-700 text-white text-xs font-black px-4 py-2 rounded-lg flex items-center gap-1 leading-none shadow cursor-pointer"
+              className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-black px-4 py-2 rounded-lg flex items-center gap-1 leading-none shadow cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>{isSw ? 'Sajili Mfanyakazi' : 'Add Staff Profile'}</span>
@@ -635,10 +694,29 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
               </div>
               <div>
                 <label className="font-bold text-slate-600">{isSw ? 'Mshahara wa Mwezi (TZS)' : 'Agreed Base Salary (TZS / Month)'}</label>
-                <input type="number" value={empSalary || ''} onChange={(e) => setEmpSalary(Number(e.target.value))} className="w-full bg-slate-50 border p-2.5 mt-1 rounded-lg font-mono font-bold text-emerald-850" />
+                <input type="number" value={empSalary || ''} onChange={(e) => setEmpSalary(Number(e.target.value))} className="w-full bg-slate-50 border p-2.5 mt-1 rounded-lg font-mono font-bold text-slate-900" />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600 flex items-center gap-1">
+                  <KeyRound className="h-3.5 w-3.5 text-slate-700" />
+                  <span>{isSw ? 'PIN ya Kuingia (Tarakimu 4) *' : 'Personal Login PIN (4 Digits) *'}</span>
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  required
+                  value={empPin}
+                  onChange={(e) => setEmpPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  className="w-full bg-slate-50 border p-2.5 mt-1 rounded-lg font-mono font-bold tracking-widest text-center"
+                  placeholder="••••"
+                />
+                <span className="text-[10px] text-slate-400 mt-0.5 block">
+                  {isSw ? 'Atatumia PIN hii kuingia kwenye cheo chake mtandaoni & offline.' : 'Used to unlock their role & account both online & offline.'}
+                </span>
               </div>
               <div className="lg:col-span-3 flex justify-end">
-                <button type="submit" className="bg-indigo-650 hover:bg-indigo-700 text-white p-2.5 px-6 font-bold rounded-lg shadow cursor-pointer">
+                <button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white p-2.5 px-6 font-bold rounded-lg shadow cursor-pointer">
                   {isSw ? 'Sajili Mfanyakazi & Funga Ruhusa' : 'Onboard Employee & Lock Permissions'}
                 </button>
               </div>
@@ -685,9 +763,57 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                         const checked = em.attendance[today];
                         return (
                           <tr key={em.id}>
-                            {staffColCtrl.isVisible('employee') && <td className="p-2 font-bold">{em.name}</td>}
+                            {staffColCtrl.isVisible('employee') && (
+                              <td className="p-2">
+                                <div className="font-bold text-slate-900">{em.name}</div>
+                                <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px]">
+                                  <span className="text-slate-400 font-mono">{em.phone}</span>
+                                  <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded font-semibold ${em.pin ? 'bg-slate-200 text-slate-900 border border-slate-300' : 'bg-slate-100 text-slate-700 border border-dashed border-slate-400'}`}>
+                                    <Lock className="h-2.5 w-2.5" />
+                                    {em.pin ? (isSw ? 'PIN Imewekwa' : 'PIN Set') : (isSw ? 'Hana PIN' : 'No PIN')}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingPinEmpId(editingPinEmpId === em.id ? null : em.id);
+                                      setEditPinValue('');
+                                    }}
+                                    className="text-slate-800 hover:underline font-bold cursor-pointer"
+                                  >
+                                    {em.pin ? (isSw ? 'Badili PIN' : 'Edit PIN') : (isSw ? 'Weka PIN' : 'Set PIN')}
+                                  </button>
+                                </div>
+                                {editingPinEmpId === em.id && (
+                                  <div className="mt-1.5 flex items-center gap-1.5">
+                                    <input
+                                      type="password"
+                                      inputMode="numeric"
+                                      maxLength={4}
+                                      value={editPinValue}
+                                      onChange={e => setEditPinValue(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                      placeholder="PIN (4)"
+                                      className="w-20 bg-slate-50 border border-slate-300 rounded px-2 py-1 text-[11px] font-mono text-center"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUpdateEmployeePin(em)}
+                                      className="px-2 py-1 bg-slate-900 text-white rounded text-[10px] font-bold cursor-pointer"
+                                    >
+                                      {isSw ? 'Hifadhi' : 'Save'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => { setEditingPinEmpId(null); setEditPinValue(''); }}
+                                      className="px-1.5 py-1 text-slate-500 text-[10px] cursor-pointer"
+                                    >
+                                      {isSw ? 'Ghairi' : 'Cancel'}
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                            )}
                             {staffColCtrl.isVisible('role') && (
-                              <td className="p-2"><span className="px-2 py-0.5 bg-indigo-50 text-indigo-900 border border-indigo-200/40 rounded font-black uppercase text-[9.5px]">{em.role}</span></td>
+                              <td className="p-2"><span className="px-2 py-0.5 bg-slate-100 text-slate-900 border border-slate-200 rounded font-black uppercase text-[9.5px]">{em.role}</span></td>
                             )}
                             {staffColCtrl.isVisible('salary') && (
                               <td className="p-2 text-right font-mono font-bold text-slate-700">TZS {em.salary.toLocaleString()}</td>
@@ -707,7 +833,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                                     onClick={() => handleMarkAttend(em.id, st.id)}
                                     className={`text-[9.5px] p-1 px-2 border rounded font-bold transition-all cursor-pointer ${
                                       checked === st.id
-                                        ? 'bg-indigo-600 text-white border-indigo-600'
+                                        ? 'bg-slate-900 text-white border-slate-900'
                                         : 'bg-white text-slate-600 hover:bg-slate-100'
                                     }`}
                                   >

@@ -1231,10 +1231,12 @@ export async function restoreWorkspaceFromCloud(
         !remoteName || remoteName === 'DUKA OS ENTERPRISE' || remoteName === 'SMART ERP ENTERPRISE';
 
       const mergedProfile =
-        mode === 'merge' && localIsCustom && remoteIsPlaceholder
-          ? { ...data.config, ...existingProf }
-          : mode === 'merge' && localIsCustom
-          ? { ...existingProf, ...data.config, logoUrl: data.config.logoUrl || existingProf.logoUrl }
+        mode === 'merge' && localIsCustom
+          ? {
+              ...data.config,
+              ...existingProf,
+              logoUrl: existingProf.logoUrl || data.config.logoUrl
+            }
           : data.config;
 
       const json = JSON.stringify(mergedProfile);
@@ -1243,6 +1245,7 @@ export async function restoreWorkspaceFromCloud(
     } else if (modId === 'license' && data.config && (data.config as unknown as LicenseInfo).key) {
       const cloudLic = data.config as unknown as LicenseInfo;
       const localLic = getActiveLicense();
+      const localLicenseDirty = getDirtyCloudModules().includes('license');
       const localIsPaidActive =
         Boolean(localLic.key) &&
         !localLic.isTrial &&
@@ -1253,6 +1256,12 @@ export async function restoreWorkspaceFromCloud(
         !cloudLic.isTrial &&
         !cloudLic.revoked &&
         !isLicenseExpired(cloudLic);
+
+      if (mode === 'merge' && localLicenseDirty && localIsPaidActive) {
+        localAheadDetected = true;
+        markDirtyCloudModuleByStorageKey(storageKey);
+        return;
+      }
 
       // Never let a cloud Trial / expired / older license downgrade a valid active paid local license
       const sameKey =
@@ -2636,6 +2645,9 @@ export interface PublicStoreCatalog {
   contactPhone: string;
   whatsappNumber: string;
   tinNumber: string;
+  lipaNamba?: string;
+  lipaNetwork?: string;
+  lipaAccountName?: string;
   branchId: string;
   branchName: string;
   branchPhone: string;
@@ -2675,6 +2687,8 @@ export interface PublicStoreOrder {
   customerPhone: string;
   fulfillmentMode: 'pickup' | 'delivery';
   deliveryAddress: string;
+  paymentNetwork?: string;
+  paymentReference?: string;
   note: string;
   items: PublicStoreOrderItem[];
   totalAmount: number;
@@ -2692,6 +2706,8 @@ export interface PublicOrderTracker {
   branchName: string;
   status: PublicOrderStatus;
   sellerComment: string;
+  paymentNetwork?: string;
+  paymentReference?: string;
   itemsCount: number;
   totalAmount: number;
   items?: PublicStoreOrderItem[];
@@ -2908,6 +2924,9 @@ export async function publishPublicStoreCatalog(
     contactPhone: branchSpecificPhone.slice(0, 40),
     whatsappNumber: (profile.whatsapp || branchSpecificPhone || '').trim().slice(0, 40),
     tinNumber: (profile.tinNumber || '').trim().slice(0, 40),
+    lipaNamba: (profile.lipaNamba || '').trim().slice(0, 60),
+    lipaNetwork: (profile.lipaNetwork || '').trim().slice(0, 60),
+    lipaAccountName: (profile.lipaAccountName || '').trim().slice(0, 120),
     branchId: branchKey.slice(0, 128),
     branchName: (branchObj?.name || 'Main Branch').trim().slice(0, 120),
     branchPhone: (branchObj?.phone || branchSpecificPhone).trim().slice(0, 40),
@@ -3002,6 +3021,8 @@ export async function submitPublicStoreOrder(
     customerPhone: string;
     fulfillmentMode: 'pickup' | 'delivery';
     deliveryAddress: string;
+    paymentNetwork?: string;
+    paymentReference?: string;
     note?: string;
     items: PublicStoreOrderItem[];
     totalAmount: number;
@@ -3037,6 +3058,8 @@ export async function submitPublicStoreOrder(
 
   const cleanPhoneRaw = (input.customerPhone || '').trim().slice(0, 40);
   const safeCustomerPhone = cleanPhoneRaw.length >= 3 ? cleanPhoneRaw : `${cleanPhoneRaw}000`.slice(0, 3);
+  const cleanPayNetwork = (input.paymentNetwork || '').trim().slice(0, 60);
+  const cleanPayRef = (input.paymentReference || '').trim().slice(0, 80);
 
   const payload: PublicStoreOrder = {
     id: orderId,
@@ -3050,6 +3073,8 @@ export async function submitPublicStoreOrder(
     customerPhone: safeCustomerPhone,
     fulfillmentMode: input.fulfillmentMode,
     deliveryAddress: (input.deliveryAddress || '').trim().slice(0, 240),
+    ...(cleanPayNetwork ? { paymentNetwork: cleanPayNetwork } : {}),
+    ...(cleanPayRef ? { paymentReference: cleanPayRef } : {}),
     note: (input.note || '').trim().slice(0, 300),
     items: sanitizedItems,
     totalAmount: totalClean,
@@ -3066,6 +3091,8 @@ export async function submitPublicStoreOrder(
     branchName: branchNameClean,
     status: 'Pending' as PublicOrderStatus,
     sellerComment: '',
+    ...(cleanPayNetwork ? { paymentNetwork: cleanPayNetwork } : {}),
+    ...(cleanPayRef ? { paymentReference: cleanPayRef } : {}),
     itemsCount: sanitizedItems.length,
     totalAmount: totalClean,
     items: trackerItems,

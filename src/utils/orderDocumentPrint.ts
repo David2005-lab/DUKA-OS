@@ -23,6 +23,9 @@ export interface OrderPrintShopMeta {
   website?: string;
   tinNumber?: string;
   logoUrl?: string;
+  lipaNamba?: string;
+  lipaNetwork?: string;
+  lipaAccountName?: string;
 }
 
 export interface OrderStatusPresentation {
@@ -44,10 +47,10 @@ export function getOrderStatusMeta(
       return {
         label: sw ? 'Oda Imepokelewa na Muuzaji' : 'Received by Seller',
         badgeText: sw ? 'IMEPOKELEWA' : 'RECEIVED',
-        badgeClasses: 'bg-sky-50 text-sky-800 border-sky-200',
-        bannerClasses: 'bg-sky-50 border-sky-200 text-sky-950',
-        rgb: [2, 132, 199],
-        bgRgb: [224, 242, 254],
+        badgeClasses: 'bg-slate-100 text-slate-800 border-slate-300',
+        bannerClasses: 'bg-slate-50 border-slate-300 text-slate-900',
+        rgb: [30, 41, 59],
+        bgRgb: [241, 245, 249],
         description: sw
           ? 'Muuzaji ameona na kupokea oda yako. Anaendelea kuiandaa.'
           : 'The shop has received your order and is reviewing items.'
@@ -56,10 +59,10 @@ export function getOrderStatusMeta(
       return {
         label: sw ? 'Oda Imethibitishwa' : 'Order Confirmed',
         badgeText: sw ? 'IMETHIBITISHWA' : 'CONFIRMED',
-        badgeClasses: 'bg-blue-50 text-blue-800 border-blue-200',
-        bannerClasses: 'bg-blue-50 border-blue-200 text-blue-950',
-        rgb: [37, 99, 235],
-        bgRgb: [219, 234, 254],
+        badgeClasses: 'bg-slate-200 text-slate-900 border-slate-400',
+        bannerClasses: 'bg-slate-100 border-slate-300 text-slate-900',
+        rgb: [15, 23, 42],
+        bgRgb: [226, 232, 240],
         description: sw
           ? 'Bidhaa zako zimethibitishwa na ziko tayari kwa hatua inayofuata.'
           : 'Your selected items are confirmed and reserved.'
@@ -68,10 +71,10 @@ export function getOrderStatusMeta(
       return {
         label: sw ? 'Oda Imekamilika' : 'Order Completed',
         badgeText: sw ? 'IMEKAMILIKA' : 'COMPLETED',
-        badgeClasses: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-        bannerClasses: 'bg-emerald-50 border-emerald-200 text-emerald-950',
-        rgb: [5, 150, 105],
-        bgRgb: [209, 250, 229],
+        badgeClasses: 'bg-slate-900 text-white border-slate-900',
+        bannerClasses: 'bg-slate-900 border-slate-900 text-white',
+        rgb: [255, 255, 255],
+        bgRgb: [15, 23, 42],
         description: sw
           ? 'Oda hii imekamilika kikamilifu. Asante kwa kununua nasi!'
           : 'This order is completed. Thank you for shopping with us!'
@@ -80,10 +83,10 @@ export function getOrderStatusMeta(
       return {
         label: sw ? 'Oda Imekataliwa' : 'Order Rejected',
         badgeText: sw ? 'IMEKATALIWA' : 'REJECTED',
-        badgeClasses: 'bg-rose-50 text-rose-800 border-rose-200',
-        bannerClasses: 'bg-rose-50 border-rose-200 text-rose-950',
-        rgb: [225, 29, 72],
-        bgRgb: [255, 228, 230],
+        badgeClasses: 'bg-white text-slate-950 border-slate-900',
+        bannerClasses: 'bg-slate-100 border-slate-800 text-slate-950',
+        rgb: [15, 23, 42],
+        bgRgb: [226, 232, 240],
         description: sw
           ? 'Samahani, oda hii haijakubaliwa. Angalia maoni ya muuzaji hapa chini.'
           : 'Sorry, this order was rejected. Check the seller comment below.'
@@ -103,10 +106,10 @@ export function getOrderStatusMeta(
       return {
         label: sw ? 'Inasubiri Kupokelewa' : 'Pending Review',
         badgeText: sw ? 'INASUBIRI' : 'PENDING',
-        badgeClasses: 'bg-amber-50 text-amber-800 border-amber-200',
-        bannerClasses: 'bg-amber-50 border-amber-200 text-amber-950',
-        rgb: [217, 119, 6],
-        bgRgb: [254, 243, 199],
+        badgeClasses: 'bg-slate-50 text-slate-800 border-slate-300 border-dashed',
+        bannerClasses: 'bg-slate-50 border-slate-300 text-slate-900',
+        rgb: [51, 65, 85],
+        bgRgb: [241, 245, 249],
         description: sw
           ? 'Oda yako imetumwa dukani. Utapokea taarifa hapa punde ikipokelewa.'
           : 'Your order is queued at the shop. Updates will appear here live.'
@@ -345,7 +348,7 @@ export async function downloadOrderA4Pdf(
   doc.text(sw ? 'RISITI YA ODA' : 'ORDER RECEIPT', right, 13, { align: 'right' });
 
   doc.setFontSize(10.5);
-  doc.setTextColor(52, 211, 153);
+  doc.setTextColor(226, 232, 240);
   doc.text(`#${order.orderNumber}`, right, 20.5, { align: 'right' });
 
   // Status badge pill
@@ -359,9 +362,11 @@ export async function downloadOrderA4Pdf(
   let y = 42;
 
   // Order & Customer Metadata Card
+  const hasPayInfo = Boolean(order.paymentReference || order.paymentNetwork || shopMeta.lipaNamba);
+  const metaCardH = hasPayInfo ? 38 : 30;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(left, y, contentW, 30, 2.5, 2.5, 'FD');
+  doc.roundedRect(left, y, contentW, metaCardH, 2.5, 2.5, 'FD');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
@@ -385,6 +390,20 @@ export async function downloadOrderA4Pdf(
       : `${sw ? 'Kupeleka:' : 'Delivery:'} ${order.deliveryAddress || '-'}`;
   doc.text(methodText.slice(0, 52), left + 4, y + 23.5);
 
+  if (order.paymentReference || order.paymentNetwork) {
+    const payLine = [
+      order.paymentNetwork || (sw ? 'Simu' : 'Mobile'),
+      order.paymentReference ? `Ref: ${order.paymentReference}` : ''
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text(`${sw ? 'Malipo:' : 'Payment:'} ${payLine}`.slice(0, 52), left + 4, y + 30);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(51, 65, 85);
+  }
+
   const createdStr = order.createdAtClient
     ? new Date(order.createdAtClient).toLocaleString()
     : new Date().toLocaleString();
@@ -393,20 +412,28 @@ export async function downloadOrderA4Pdf(
   if (order.note) {
     doc.text(`${sw ? 'Maelezo:' : 'Note:'} ${order.note}`.slice(0, 48), left + 100, y + 23.5);
   }
+  if (shopMeta.lipaNamba) {
+    const lipaLine = `${shopMeta.lipaNetwork || 'Lipa Namba'}: ${shopMeta.lipaNamba}${
+      shopMeta.lipaAccountName ? ` (${shopMeta.lipaAccountName})` : ''
+    }`;
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text(lipaLine.slice(0, 48), left + 100, y + 30);
+  }
 
-  y += 35;
+  y += metaCardH + 5;
 
   // Seller Comment Callout Box (always prominent if provided)
   if (order.sellerComment && order.sellerComment.trim()) {
     const commentLines = doc.splitTextToSize(order.sellerComment.trim(), contentW - 10) as string[];
     const boxH = Math.max(15, 9 + commentLines.length * 4.5);
-    doc.setFillColor(239, 246, 255);
-    doc.setDrawColor(147, 197, 253);
+    doc.setFillColor(241, 245, 249);
+    doc.setDrawColor(148, 163, 184);
     doc.roundedRect(left, y, contentW, boxH, 2.2, 2.2, 'FD');
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
-    doc.setTextColor(30, 64, 175);
+    doc.setTextColor(15, 23, 42);
     doc.text(sw ? 'MAONI YA MUUZAJI:' : 'SELLER COMMENT:', left + 4, y + 5.5);
 
     doc.setFont('helvetica', 'normal');
@@ -520,7 +547,7 @@ export async function downloadOrderA4Pdf(
   doc.text(sw ? 'JUMLA KUU YA ODA' : 'GRAND ORDER TOTAL', right - 77, y + 22);
 
   doc.setFontSize(13.5);
-  doc.setTextColor(52, 211, 153);
+  doc.setTextColor(255, 255, 255);
   doc.text(`TZS ${Number(order.totalAmount || 0).toLocaleString()}`, right - 5, y + 30, {
     align: 'right'
   });
@@ -581,6 +608,7 @@ export function printOrderThermalSlip(
         ${shopMeta.address || shopMeta.region ? `<div style="font-size:10px;">${escapeHtml([shopMeta.address, shopMeta.region].filter(Boolean).join(', '))}</div>` : ''}
         ${shopMeta.phone ? `<div style="font-size:10px;">Tel: ${escapeHtml(shopMeta.phone)}</div>` : ''}
         ${shopMeta.tinNumber ? `<div style="font-size:9.5px;">TIN: ${escapeHtml(shopMeta.tinNumber)}</div>` : ''}
+        ${shopMeta.lipaNamba ? `<div style="font-size:10px;font-weight:800;margin-top:2px;">${escapeHtml(shopMeta.lipaNetwork || 'LIPA NAMBA')}: ${escapeHtml(shopMeta.lipaNamba)}${shopMeta.lipaAccountName ? ` (${escapeHtml(shopMeta.lipaAccountName)})` : ''}</div>` : ''}
       </div>
 
       <div style="text-align:center;margin-bottom:8px;">
@@ -602,6 +630,8 @@ export function printOrderThermalSlip(
               : 'Shop Pickup'
             : order.deliveryAddress || 'Delivery'
         )}</div>
+        ${order.paymentNetwork ? `<div><strong>${sw ? 'Mtandao:' : 'Network:'}</strong> ${escapeHtml(order.paymentNetwork)}</div>` : ''}
+        ${order.paymentReference ? `<div><strong>${sw ? 'Muamala (Ref):' : 'Transaction ID:'}</strong> ${escapeHtml(order.paymentReference)}</div>` : ''}
         ${order.note ? `<div><strong>${sw ? 'Maelezo:' : 'Note:'}</strong> ${escapeHtml(order.note)}</div>` : ''}
       </div>
 
@@ -659,6 +689,9 @@ export async function downloadQrCounterPosterPdf(opts: {
   email?: string;
   website?: string;
   tinNumber?: string;
+  lipaNamba?: string;
+  lipaNetwork?: string;
+  lipaAccountName?: string;
   qrUrl: string;
   sw?: boolean;
 }): Promise<void> {
@@ -685,7 +718,7 @@ export async function downloadQrCounterPosterPdf(opts: {
   doc.roundedRect(12, 12, pageWidth - 24, 56, 6, 6, 'F');
   doc.rect(12, 50, pageWidth - 24, 18, 'F');
 
-  doc.setTextColor(52, 211, 153);
+  doc.setTextColor(203, 213, 225);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.text(
@@ -704,7 +737,7 @@ export async function downloadQrCounterPosterPdf(opts: {
 
   // Branch Pill inside Header
   const branchText = (opts.branchName || (sw ? 'Tawi Kuu' : 'Main Branch')).slice(0, 42);
-  doc.setFillColor(37, 99, 235);
+  doc.setFillColor(51, 65, 85);
   doc.roundedRect(pageWidth / 2 - 42, 46, 84, 9, 4.5, 4.5, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(10);
@@ -785,7 +818,7 @@ export async function downloadQrCounterPosterPdf(opts: {
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
-    doc.setTextColor(37, 99, 235);
+    doc.setTextColor(15, 23, 42);
     doc.text(title, cx + cardW / 2, stepY + 8, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
@@ -814,6 +847,9 @@ export async function downloadQrCounterPosterPdf(opts: {
   doc.setFontSize(8);
   doc.setTextColor(203, 213, 225);
   const contactBot = [
+    opts.lipaNamba
+      ? `${opts.lipaNetwork || 'Lipa Namba'}: ${opts.lipaNamba}${opts.lipaAccountName ? ` (${opts.lipaAccountName})` : ''}`
+      : '',
     opts.manager ? `${sw ? 'Msimamizi' : 'Manager'}: ${opts.manager}` : '',
     opts.email || '',
     opts.website || '',

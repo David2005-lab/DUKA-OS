@@ -282,24 +282,24 @@ export default function QuickUploadHub({
   };
 
   return (
-    <div className="widget-card p-6 space-y-4 text-xs">
+    <div className="widget-card p-5 space-y-4 text-xs">
       {/* Header */}
       <div className="flex justify-between items-center border-b border-slate-100 pb-3">
         <div>
           <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
             <UploadCloud className="h-4 w-4 text-blue-600" />
-            <span>{isSw ? 'Pakia Nembo, Bidhaa au Picha kwa Haraka' : 'Quick Data & Asset Import'}</span>
+            <span>{isSw ? 'Pakia Nembo, Bidhaa au Picha' : 'Quick Data & Asset Import'}</span>
           </h2>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {isSw
-              ? 'Pakia nembo ya duka lako, orodha ya bidhaa (CSV), au picha za bidhaa'
-              : 'Upload your business logo, bulk inventory CSV, or product images'}
+              ? 'Pakia nembo ya duka, orodha ya bidhaa (CSV), au picha'
+              : 'Upload your business logo, bulk CSV inventory, or product photos'}
           </p>
         </div>
       </div>
 
       {/* Mode Selector Tabs */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg">
+      <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 border border-slate-200 rounded-lg">
         <button
           type="button"
           onClick={() => {
@@ -308,12 +308,12 @@ export default function QuickUploadHub({
           }}
           className={`py-1.5 rounded-md font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
             activeMode === 'logo'
-              ? 'bg-white text-slate-900 shadow-2xs'
+              ? 'bg-white text-slate-900 border border-slate-200 shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{isSw ? 'Nembo ya Duka' : 'Brand Logo'}</span>
+          <ImageIcon className={`h-3.5 w-3.5 shrink-0 ${activeMode === 'logo' ? 'text-blue-600' : ''}`} />
+          <span className="truncate">{isSw ? 'Nembo' : 'Brand Logo'}</span>
         </button>
 
         <button
@@ -324,11 +324,11 @@ export default function QuickUploadHub({
           }}
           className={`py-1.5 rounded-md font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
             activeMode === 'excel'
-              ? 'bg-white text-slate-900 shadow-2xs'
+              ? 'bg-white text-slate-900 border border-slate-200 shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+          <FileSpreadsheet className={`h-3.5 w-3.5 shrink-0 ${activeMode === 'excel' ? 'text-emerald-600' : ''}`} />
           <span className="truncate">{isSw ? 'Orodha CSV' : 'Inventory CSV'}</span>
         </button>
 
@@ -340,12 +340,12 @@ export default function QuickUploadHub({
           }}
           className={`py-1.5 rounded-md font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
             activeMode === 'product_pic'
-              ? 'bg-white text-slate-900 shadow-2xs'
+              ? 'bg-white text-slate-900 border border-slate-200 shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{isSw ? 'Picha ya Bidhaa' : 'Product Photo'}</span>
+          <ImageIcon className={`h-3.5 w-3.5 shrink-0 ${activeMode === 'product_pic' ? 'text-indigo-600' : ''}`} />
+          <span className="truncate">{isSw ? 'Picha' : 'Product Photo'}</span>
         </button>
       </div>
 
@@ -357,8 +357,8 @@ export default function QuickUploadHub({
         onClick={() => fileInputRef.current?.click()}
         className={`h-36 rounded-xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center cursor-pointer transition-all ${
           isDragging
-            ? 'border-blue-600 bg-blue-50/60 scale-[1.01]'
-            : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 hover:bg-slate-100/50'
+            ? 'border-blue-500 bg-blue-50/70 scale-[1.01]'
+            : 'border-slate-200 bg-slate-50/60 hover:border-blue-300 hover:bg-blue-50/30'
         }`}
       >
         <input
@@ -377,9 +377,9 @@ export default function QuickUploadHub({
               alt="Uploaded File Preview"
               referrerPolicy="no-referrer"
             />
-            <div className="absolute inset-0 bg-slate-900/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded">
+            <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded">
               <Trash2
-                className="h-5 w-5 text-white hover:text-rose-300"
+                className="h-5 w-5 text-white hover:text-red-300"
                 onClick={e => {
                   e.stopPropagation();
                   clearCurrentFileState();
@@ -395,7 +395,7 @@ export default function QuickUploadHub({
             <div>
               <strong className="text-xs text-slate-900 block max-w-[250px] truncate">{fileName}</strong>
               {importCount > 0 && (
-                <span className="text-[11px] text-emerald-700 font-semibold block">
+                <span className="text-xs text-emerald-600 font-semibold block">
                   {isSw ? `Bidhaa ${importCount} zimeingizwa kwenye stoki` : `Imported ${importCount} products into inventory`}
                 </span>
               )}
@@ -403,25 +403,25 @@ export default function QuickUploadHub({
           </div>
         ) : (
           <div className="space-y-2">
-            <div className="mx-auto h-9 w-9 text-slate-500 bg-white rounded-lg border border-slate-200 flex items-center justify-center">
+            <div className="mx-auto h-9 w-9 text-blue-600 bg-white rounded-lg border border-slate-200 flex items-center justify-center">
               <UploadCloud className="h-5 w-5" />
             </div>
             <div>
-              <strong className="text-xs font-semibold block text-slate-800">
+              <strong className="text-xs font-semibold block text-slate-900">
                 {isSw ? 'Buruta na dondosha faili hapa, au bonyeza kuchagua' : 'Drag and drop a file here, or click to browse'}
               </strong>
-              <span className="text-[11px] text-slate-500 block mt-0.5">
+              <span className="text-xs text-slate-500 block mt-0.5">
                 {isSw
                   ? activeMode === 'logo'
-                    ? 'PNG, JPG, au SVG kwa nembo ya biashara (uzito max 1.5 MB)'
+                    ? 'PNG, JPG, au SVG kwa nembo (max 1.5 MB)'
                     : activeMode === 'excel'
                       ? 'Pakia orodha ya bidhaa (.csv au .json)'
                       : 'Pakia picha ya bidhaa (PNG au JPG)'
                   : activeMode === 'logo'
-                    ? 'PNG, JPG, or SVG for your business logo (max 1.5 MB)'
+                    ? 'PNG, JPG, or SVG for business logo (max 1.5 MB)'
                     : activeMode === 'excel'
                       ? 'Upload a .csv or .json inventory spreadsheet'
-                      : 'Upload a product showcase image (PNG or JPG)'}
+                      : 'Upload a product image (PNG or JPG)'}
               </span>
             </div>
           </div>
@@ -430,15 +430,15 @@ export default function QuickUploadHub({
 
       {/* Template helper when CSV mode is active */}
       {activeMode === 'excel' && (
-        <div className="flex justify-between items-center bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-700 font-medium">
-            <FileCode className="h-4 w-4 text-blue-600 shrink-0" />
-            <span>{isSw ? 'Unahitaji mfano wa faili la CSV la bidhaa?' : 'Need a pre-formatted inventory CSV template?'}</span>
+        <div className="flex justify-between items-center bg-slate-50 p-2.5 rounded-lg border border-slate-200 gap-2">
+          <div className="flex items-center gap-1.5 text-xs text-slate-700 font-medium">
+            <FileCode className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span>{isSw ? 'Unahitaji mfano wa faili la CSV?' : 'Need an inventory CSV template?'}</span>
           </div>
           <button
             type="button"
             onClick={downloadSampleCSV}
-            className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-md font-semibold text-[11px] cursor-pointer transition-colors whitespace-nowrap"
+            className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-md font-semibold text-xs cursor-pointer transition-colors whitespace-nowrap"
           >
             {isSw ? 'Pakua Mfano' : 'Download Template'}
           </button>
@@ -447,8 +447,8 @@ export default function QuickUploadHub({
 
       {/* Clean Import Activity Status */}
       {logs.length > 0 && (
-        <div className="bg-slate-50 text-slate-600 p-3 rounded-lg text-[11px] border border-slate-200 space-y-1">
-          <div className="flex justify-between items-center text-slate-500 font-semibold border-b border-slate-200/70 pb-1">
+        <div className="bg-slate-50 text-slate-700 p-3 rounded-lg text-xs border border-slate-200 space-y-1">
+          <div className="flex justify-between items-center text-slate-900 font-semibold border-b border-slate-200/70 pb-1">
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
               <span>{isSw ? 'Shughuli za Upakiaji' : 'Import Activity'}</span>
@@ -460,9 +460,9 @@ export default function QuickUploadHub({
                 key={idx}
                 className={`truncate block leading-snug ${
                   log.includes('Success') || log.includes('Imefaulu')
-                    ? 'text-emerald-700 font-medium'
+                    ? 'text-emerald-700 font-semibold'
                     : log.includes('Error') || log.includes('Hitilafu')
-                      ? 'text-rose-600 font-medium'
+                      ? 'text-red-700 bg-red-50 px-1 rounded font-bold'
                       : 'text-slate-600'
                 }`}
               >

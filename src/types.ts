@@ -30,6 +30,9 @@ export interface BusinessConfig {
   website: string;
   description: string;
   logoUrl: string; // Base64 encoded or default asset
+  lipaNamba?: string;
+  lipaNetwork?: string;
+  lipaAccountName?: string;
   unlimitedBranches: boolean;
   companyStamp: string; // Signature or base64 stamp text
   qrCodeSeed: string; // Used to authenticate PDF / Receipt invoices
@@ -52,6 +55,8 @@ export interface Employee {
   email: string;
   phone: string;
   salary: number;
+  pin?: string;
+  active?: boolean;
   attendance: {
     [date: string]: 'Present' | 'Absent' | 'Leave' | 'Late';
   };

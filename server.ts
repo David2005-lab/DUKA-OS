@@ -6,17 +6,11 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
-import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI } from '@google/genai';
-import dotenv from 'dotenv';
-import nodemailer from 'nodemailer';
-
-dotenv.config();
 
 let mailTransporter: any = null;
 let cachedSmtpSignature = '';
 
-function getMailTransporter() {
+async function getMailTransporter() {
   const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
   const port = parseInt(process.env.SMTP_PORT || '465');
   const user = (process.env.SMTP_USER || '').trim();
@@ -32,6 +26,7 @@ function getMailTransporter() {
 
   const sig = `${host}:${port}:${user}:${pass.length}`;
   if (!mailTransporter || cachedSmtpSignature !== sig) {
+    const { default: nodemailer } = await import('nodemailer');
     mailTransporter = nodemailer.createTransport({
       host,
       port,
@@ -46,28 +41,38 @@ function getMailTransporter() {
   return mailTransporter;
 }
 
-async function startServer() {
-  const app = express();
-  const PORT = 3000;
-
-  app.use(express.json({ limit: '50mb' }));
-
-  // Initialize Gemini Client
-  let ai: GoogleGenAI | null = null;
+let cachedAiClient: any = null;
+async function getAiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (apiKey) {
-    ai = new GoogleGenAI({
-      apiKey: apiKey,
+  if (!apiKey) return null;
+  if (!cachedAiClient) {
+    const { GoogleGenAI } = await import('@google/genai');
+    cachedAiClient = new GoogleGenAI({
+      apiKey,
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
         },
       },
     });
-    console.log('Gemini API initialized successfully.');
-  } else {
-    console.warn('GEMINI_API_KEY is not set in environment or secrets.');
   }
+  return cachedAiClient;
+}
+
+async function startServer() {
+  if (fs.existsSync(path.join(process.cwd(), '.env'))) {
+    try {
+      const dotenv = await import('dotenv');
+      dotenv.config({ quiet: true } as any);
+    } catch {
+      // ignore missing dotenv
+    }
+  }
+
+  const app = express();
+  const PORT = Number(process.env.PORT) || 3000;
+
+  app.use(express.json({ limit: '50mb' }));
 
   const serverStartedAt = new Date().toISOString();
 
@@ -122,7 +127,7 @@ async function startServer() {
       });
     }
 
-    const transporter = getMailTransporter();
+    const transporter = await getMailTransporter();
 
     if (!transporter) {
       return res.status(503).json({
@@ -237,6 +242,7 @@ async function startServer() {
   app.post('/api/analytics', async (req, res) => {
     const { products, transactions, invoices, businessName, language } = req.body;
 
+    const ai = await getAiClient();
     if (!ai) {
       return res.status(503).json({
         error: language === 'SW' 
@@ -331,22 +337,70 @@ ${JSON.stringify((invoices || []).map((iv: any) => ({
   });
 
   const distPath = path.join(process.cwd(), 'dist');
-  const distIndexExists = fs.existsSync(path.join(distPath, 'index.html'));
-  const isProduction = process.env.NODE_ENV === 'production' || 
-                       (distIndexExists && process.env.npm_lifecycle_event !== 'dev');
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  let viteServer: any = null;
 
   // Integrate Vite for development mode, otherwise serve dist files in production
   if (!isProduction) {
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: false,
-        watch: null,
-      },
-      appType: 'spa',
+    // Clear any stale dev/workbox service worker previously registered by browsers
+    app.get(['/dev-sw.js', '/sw.js'], (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.send(
+        "self.addEventListener('install',()=>self.skipWaiting());" +
+          "self.addEventListener('activate',e=>e.waitUntil((async()=>{const k=await caches.keys();await Promise.all(k.map(n=>caches.delete(n)));await self.registration.unregister();})()));"
+      );
     });
-    app.use(vite.middlewares);
-    console.log('Dev: Mounted Vite middleware.');
+
+    app.get('/manifest.json', (_req, res) => {
+      res.json({
+        id: '/',
+        short_name: 'DUKA OS',
+        name: 'DUKA OS - Enterprise ERP & Smart POS Suite',
+        start_url: '/?source=pwa',
+        scope: '/',
+        display: 'standalone',
+        background_color: '#ffffff',
+        theme_color: '#2563eb',
+        icons: [
+          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' }
+        ]
+      });
+    });
+
+    const vitePromise = import('vite')
+      .then(({ createServer: createViteServer }) =>
+        createViteServer({
+          server: {
+            middlewareMode: true,
+            allowedHosts: true,
+            hmr: false,
+            ws: false,
+            watch: null,
+          },
+          appType: 'spa',
+        })
+      )
+      .then((vite) => {
+        viteServer = vite;
+        console.log('Dev: Mounted Vite middleware.');
+        return vite;
+      })
+      .catch((err) => {
+        console.error('Dev: Vite initialization failed:', err);
+        throw err;
+      });
+
+    app.use(async (req, res, next) => {
+      try {
+        const vite = viteServer ?? (await vitePromise);
+        return vite.middlewares(req, res, next);
+      } catch (err) {
+        return next(err);
+      }
+    });
   } else {
     app.use(
       express.static(distPath, {
@@ -376,9 +430,36 @@ ${JSON.stringify((invoices || []).map((iv: any) => ({
     console.log('Production: Serving built client files from dist/.');
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Smart Business ERP Server running on port ${PORT}`);
   });
+
+  httpServer.on('error', (err) => {
+    console.error('HTTP server error:', err);
+    process.exit(1);
+  });
+
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    try {
+      httpServer.closeAllConnections?.();
+    } catch {
+      // ignore
+    }
+    httpServer.close(() => {
+      if (viteServer) {
+        void viteServer.close().finally(() => process.exit(0));
+      } else {
+        process.exit(0);
+      }
+    });
+    setTimeout(() => process.exit(0), 1000).unref();
+  };
+
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }
 
 startServer();

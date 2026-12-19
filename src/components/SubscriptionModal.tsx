@@ -79,7 +79,8 @@ import {
   syncTrustedServerTime,
   sha256Hex,
   GeneratedLicenseRecord,
-  LicenseAuditEntry
+  LicenseAuditEntry,
+  getPackageTotalTzs as _getPackageTotalTzs
 } from '../utils/licenseManager';
 import LiveLicenseCountdown from './LiveLicenseCountdown';
 import { db } from '../db';
@@ -222,10 +223,11 @@ export default function SubscriptionModal({
   const [reqSubmittedMsg, setReqSubmittedMsg] = useState('');
 
   const getPackageTotalTzs = (tier: LicenseTier, period: '1' | '3' | '6' | '12' | 'LIFETIME'): number => {
-    const monthly = tier === 'Starter' ? 45000 : tier === 'Professional' ? 95000 : 180000;
-    if (period === 'LIFETIME') return monthly * 18;
-    if (period === '12') return monthly * 10; // 2 months free on annual plan
-    return monthly * Number(period);
+    return _getPackageTotalTzs(tier, period).price;
+  };
+
+  const getPackageDiscountLabel = (tier: LicenseTier, period: '1' | '3' | '6' | '12' | 'LIFETIME'): string | undefined => {
+    return _getPackageTotalTzs(tier, period).discountLabel;
   };
 
   const handleEmergencyJsonExport = () => {
@@ -458,7 +460,12 @@ export default function SubscriptionModal({
     saveActiveLicense(result.license);
     onLicenseChange(result.license);
     markDirtyCloudModuleByStorageKey('SmartERP_ActiveLicense_v1');
-    void syncLocalToVaultNow();
+    await syncLocalToVaultNow();
+    await captureOfflineRecoverySnapshot(
+      'auto',
+      `Baada ya Leseni: ${result.license.tier} (${result.license.clientName})`,
+      true
+    );
     if (
       firebaseAuth.currentUser?.emailVerified &&
       typeof navigator !== 'undefined' &&
@@ -890,7 +897,8 @@ export default function SubscriptionModal({
     saveActiveLicense(info);
     onLicenseChange(info);
     markDirtyCloudModuleByStorageKey('SmartERP_ActiveLicense_v1');
-    void syncLocalToVaultNow();
+    await syncLocalToVaultNow();
+    await captureOfflineRecoverySnapshot('auto', `Baada ya Leseni: ${tier}`, true);
     if (
       firebaseAuth.currentUser?.emailVerified &&
       typeof navigator !== 'undefined' &&
@@ -912,7 +920,7 @@ export default function SubscriptionModal({
   const renderStatusBadge = (status: LicenseStatus) => {
     if (status === 'Revoked') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-rose-50 text-rose-700 border border-rose-200">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-white text-slate-900 border border-slate-900">
           <Ban className="h-3 w-3" />
           <span>Revoked</span>
         </span>
@@ -920,14 +928,14 @@ export default function SubscriptionModal({
     }
     if (status === 'Expired') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-100 text-slate-800 border border-slate-400 border-dashed">
           <AlertTriangle className="h-3 w-3" />
           <span>Expired</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-900 text-white border border-slate-900">
         <CheckCircle2 className="h-3 w-3" />
         <span>Active</span>
       </span>
@@ -966,9 +974,9 @@ export default function SubscriptionModal({
       activePct,
       expiredPct,
       statusChartData: [
-        { name: 'Active', count: activeCount, color: '#10b981' },
-        { name: 'Expired', count: expiredCount, color: '#f59e0b' },
-        { name: 'Revoked', count: revokedCount, color: '#f43f5e' }
+        { name: 'Active', count: activeCount, color: '#0f172a' },
+        { name: 'Expired', count: expiredCount, color: '#64748b' },
+        { name: 'Revoked', count: revokedCount, color: '#cbd5e1' }
       ]
     };
   })();
@@ -1058,7 +1066,7 @@ export default function SubscriptionModal({
         {/* Top Modal Header */}
         <div className="p-5 bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-white shadow-sm shrink-0">
               <KeyRound className="h-5 w-5" />
             </div>
             <div>
@@ -1066,7 +1074,7 @@ export default function SubscriptionModal({
                 <h2 className="text-base font-bold tracking-tight text-white">
                   {isSw ? 'Vifurushi vya Usajili & Kifunguo cha Leseni' : 'Subscription Packages & License Activation'}
                 </h2>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30">
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">
                   Powered by DEV TEK INNOVATION
                 </span>
               </div>
@@ -1106,7 +1114,7 @@ export default function SubscriptionModal({
             {renderStatusBadge(currentEffectiveStatus)}
 
             {activeLicense.isTrial && !expired && (
-              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold uppercase tracking-wider">
+              <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-900 border border-slate-300 text-[10px] font-bold uppercase tracking-wider">
                 {isSw ? 'Majaribio ya Siku 7' : '7-Day Free Trial'}
               </span>
             )}
@@ -1125,17 +1133,17 @@ export default function SubscriptionModal({
             </span>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
-            <HardDrive className="h-3.5 w-3.5 text-emerald-600" />
+          <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-800 bg-slate-100 border border-slate-300 px-2.5 py-1 rounded-md">
+            <HardDrive className="h-3.5 w-3.5 text-slate-700" />
             <span>{isSw ? 'Inafanya Kazi Mtandaoni & Offline' : 'Works Online & Offline'}</span>
           </div>
         </div>
 
         {/* Locked Module Alert Banner */}
         {lockedFeatureName && requiredTier && (
-          <div className="bg-amber-50 border-b border-amber-200 px-5 py-3 flex items-center justify-between gap-3 text-xs text-amber-900 shrink-0">
+          <div className="bg-slate-100 border-b border-slate-300 px-5 py-3 flex items-center justify-between gap-3 text-xs text-slate-900 shrink-0">
             <div className="flex items-center gap-2.5">
-              <Lock className="h-4 w-4 text-amber-600 shrink-0" />
+              <Lock className="h-4 w-4 text-slate-700 shrink-0" />
               <span>
                 {isSw ? (
                   <>Moduli ya <strong>{lockedFeatureName}</strong> inahitaji kifurushi cha <strong>{TIER_CONFIGS[requiredTier].name}</strong> (au zaidi). Weka kifunguo cha mteja kupandisha daraja.</>
@@ -1147,7 +1155,7 @@ export default function SubscriptionModal({
             <button
               type="button"
               onClick={() => setActiveView('activate')}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shrink-0 cursor-pointer transition-colors"
+              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shrink-0 cursor-pointer transition-colors"
             >
               {isSw ? 'Weka Kifunguo' : 'Enter Activation Code'}
             </button>
@@ -1156,9 +1164,9 @@ export default function SubscriptionModal({
 
         {/* Expired, Clock Tampering, or Revoked Lock Alert Banner */}
         {expired && (
-          <div className="bg-rose-50 border-b border-rose-200 px-5 py-3 flex items-center justify-between gap-3 text-xs text-rose-900 shrink-0">
+          <div className="bg-slate-100 border-b border-slate-300 px-5 py-3 flex items-center justify-between gap-3 text-xs text-slate-900 shrink-0">
             <div className="flex items-center gap-2.5">
-              <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+              <AlertTriangle className="h-4 w-4 text-slate-900 shrink-0" />
               <span>
                 <strong>
                   {isClockTampered()
@@ -1186,9 +1194,9 @@ export default function SubscriptionModal({
             <button
               type="button"
               onClick={handleEmergencyJsonExport}
-              className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-100 border border-rose-300 text-rose-900 font-bold text-[11px] flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-[11px] flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
             >
-              <Download className="h-3.5 w-3.5 text-rose-700" />
+              <Download className="h-3.5 w-3.5 text-slate-700" />
               <span>{isSw ? 'Pakua Backup (.JSON)' : 'Download Backup (.JSON)'}</span>
             </button>
           </div>
@@ -1227,11 +1235,11 @@ export default function SubscriptionModal({
             onClick={() => setActiveView('generator')}
             className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ml-auto ${
               activeView === 'generator'
-                ? 'border-blue-600 text-blue-600'
+                ? 'border-slate-900 text-slate-900'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <Sparkles className="h-3.5 w-3.5 text-blue-600" />
+            <Sparkles className="h-3.5 w-3.5 text-slate-800" />
             <span>{isSw ? 'Jenereta ya Msimamizi' : 'Pro Master Key Generator'}</span>
           </button>
         </div>
@@ -1243,15 +1251,15 @@ export default function SubscriptionModal({
           }`}
         >
           {activationSuccess && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-2">
+            <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-semibold">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-slate-900 shrink-0" />
                 <span>{activationSuccess}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setActivationSuccess('')}
-                className="text-emerald-700 hover:text-emerald-900 font-bold px-1.5 cursor-pointer"
+                className="text-slate-700 hover:text-slate-900 font-bold px-1.5 cursor-pointer"
               >
                 ✕
               </button>
@@ -1276,7 +1284,7 @@ export default function SubscriptionModal({
                         isPaidCurrent
                           ? 'border-slate-900 bg-slate-50/70 ring-1 ring-slate-900 shadow-sm'
                           : isTrialCurrent
-                          ? 'border-amber-300 bg-amber-50/30 ring-1 ring-amber-200'
+                          ? 'border-slate-400 bg-slate-50 ring-1 ring-slate-300'
                           : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                     >
@@ -1286,12 +1294,12 @@ export default function SubscriptionModal({
                             {cfg.name}
                           </span>
                           {isPaidCurrent && (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-white bg-slate-900 px-2 py-0.5 rounded border border-slate-900">
                               {isSw ? 'Kifurushi Hai' : 'Active Plan'}
                             </span>
                           )}
                           {isTrialCurrent && (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-900 bg-slate-200 px-2 py-0.5 rounded border border-slate-300">
                               {isSw ? 'Majaribio Siku 7' : '7-Day Trial'}
                             </span>
                           )}
@@ -1309,7 +1317,7 @@ export default function SubscriptionModal({
                           <ul className="space-y-1.5">
                             {cfg.features.map((feat, idx) => (
                               <li key={idx} className="flex items-start gap-2 text-slate-700 text-[11px]">
-                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                                <CheckCircle2 className="h-3.5 w-3.5 text-slate-700 shrink-0 mt-0.5" />
                                 <span>{feat}</span>
                               </li>
                             ))}
@@ -1338,9 +1346,9 @@ export default function SubscriptionModal({
                           href={buildDevTekRenewalWhatsAppUrl(activeLicense, db.getProfile()?.name, cfg.id)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="w-full py-1.5 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors"
+                          className="w-full py-1.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors"
                         >
-                          <Send className="h-3 w-3 text-emerald-600" />
+                          <Send className="h-3 w-3 text-slate-700" />
                           <span>{isSw ? `Omba Kifunguo cha ${cfg.id} WhatsApp` : `Request ${cfg.id} Key on WhatsApp`}</span>
                         </a>
                       </div>
@@ -1353,7 +1361,7 @@ export default function SubscriptionModal({
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <div className="p-2 rounded-lg bg-white border border-slate-200 text-slate-700 shrink-0">
-                    <Wifi className="h-4 w-4 text-emerald-600" />
+                    <Wifi className="h-4 w-4 text-slate-800" />
                   </div>
                   <div>
                     <h4 className="font-bold text-slate-900 text-xs">
@@ -1402,14 +1410,14 @@ export default function SubscriptionModal({
                       value={activationInput}
                       onChange={e => setActivationInput(e.target.value)}
                       placeholder="DUKAOS-XXXX-XXXX-XXXX"
-                      className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2.5 font-mono text-xs text-slate-900 uppercase focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2.5 font-mono text-xs text-slate-900 uppercase focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
                       required
                     />
                   </div>
 
                   {activationError && (
-                    <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                    <div className="p-3 rounded-lg bg-slate-100 border border-slate-400 text-slate-900 text-[11px] font-medium flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-slate-900" />
                       <span>{activationError}</span>
                     </div>
                   )}
@@ -1419,7 +1427,7 @@ export default function SubscriptionModal({
                       type="button"
                       disabled={isVerifyingCloud}
                       onClick={() => void handleVerifyCurrentLicenseOnline()}
-                      className="w-full sm:w-auto px-3.5 py-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
+                      className="w-full sm:w-auto px-3.5 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${isVerifyingCloud ? 'animate-spin' : ''}`} />
                       <span>
@@ -1444,7 +1452,7 @@ export default function SubscriptionModal({
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 shrink-0">
+                    <div className="p-2 rounded-lg bg-slate-900 border border-slate-900 text-white shrink-0">
                       <Smartphone className="h-4 w-4" />
                     </div>
                     <div>
@@ -1464,15 +1472,22 @@ export default function SubscriptionModal({
                     <span className="text-[10px] font-semibold text-slate-500 block">
                       {isSw ? 'Jumla ya Malipo:' : 'Estimated Total:'}
                     </span>
-                    <strong className="font-mono text-sm font-black text-emerald-700 tabular-nums">
-                      TZS {getPackageTotalTzs(reqTier, reqMonths).toLocaleString()}
-                    </strong>
+                    <div className="flex items-center gap-1.5 justify-end">
+                      {getPackageDiscountLabel(reqTier, reqMonths) && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">
+                          {getPackageDiscountLabel(reqTier, reqMonths)}
+                        </span>
+                      )}
+                      <strong className="font-mono text-sm font-black text-slate-900 tabular-nums">
+                        TZS {getPackageTotalTzs(reqTier, reqMonths).toLocaleString()}
+                      </strong>
+                    </div>
                   </div>
                 </div>
 
                 {reqSubmittedMsg && (
-                  <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                  <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-[11px] font-semibold flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-slate-900 shrink-0" />
                     <span>{reqSubmittedMsg}</span>
                   </div>
                 )}
@@ -1487,9 +1502,9 @@ export default function SubscriptionModal({
                       onChange={e => setReqTier(e.target.value as LicenseTier)}
                       className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-900"
                     >
-                      <option value="Starter">Starter (TZS 45,000/mo)</option>
-                      <option value="Professional">Professional (TZS 95,000/mo)</option>
-                      <option value="Enterprise">Enterprise (TZS 180,000/mo)</option>
+                      <option value="Starter">Starter (TZS 30,000/mo)</option>
+                      <option value="Professional">Professional (TZS 75,000/mo)</option>
+                      <option value="Enterprise">Enterprise (TZS 150,000/mo)</option>
                     </select>
                   </div>
 
@@ -1503,9 +1518,9 @@ export default function SubscriptionModal({
                       className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-900"
                     >
                       <option value="1">{isSw ? 'Mwezi 1' : '1 Month'}</option>
-                      <option value="3">{isSw ? 'Miezi 3' : '3 Months'}</option>
-                      <option value="6">{isSw ? 'Miezi 6' : '6 Months'}</option>
-                      <option value="12">{isSw ? 'Mwaka 1 (Miezi 2 Bure)' : '1 Year (2 Months Free)'}</option>
+                      <option value="3">{isSw ? 'Miezi 3 (Okoa 5%)' : '3 Months (Save 5%)'}</option>
+                      <option value="6">{isSw ? 'Miezi 6 (Okoa 10%)' : '6 Months (Save 10%)'}</option>
+                      <option value="12">{isSw ? 'Mwaka 1 (Okoa 15%)' : '1 Year (Save 15%)'}</option>
                       <option value="LIFETIME">{isSw ? 'Maisha (Lifetime)' : 'Lifetime Access'}</option>
                     </select>
                   </div>
@@ -1541,7 +1556,7 @@ export default function SubscriptionModal({
                   <button
                     type="button"
                     onClick={() => handleSubmitSelfServicePayment('whatsapp')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors shadow-2xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold transition-colors shadow-2xs cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>
@@ -1555,14 +1570,14 @@ export default function SubscriptionModal({
                     onClick={() => handleSubmitSelfServicePayment('email')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-semibold transition-colors cursor-pointer"
                   >
-                    <Mail className="h-3.5 w-3.5 text-blue-600" />
+                    <Mail className="h-3.5 w-3.5 text-slate-700" />
                     <span>{isSw ? 'Tuma kwa Email' : 'Send via Email'}</span>
                   </button>
                   <a
                     href="tel:+255620617098"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-800 hover:border-blue-400 hover:text-blue-700 font-semibold transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-800 hover:border-slate-900 hover:text-slate-900 font-semibold transition-colors"
                   >
-                    <Phone className="h-3.5 w-3.5 text-emerald-600" />
+                    <Phone className="h-3.5 w-3.5 text-slate-700" />
                     <span>+255620617098</span>
                   </a>
                 </div>
@@ -1579,7 +1594,7 @@ export default function SubscriptionModal({
                 <div className="min-h-[60vh] flex items-center justify-center py-6">
                   <div className="max-w-lg w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-7 space-y-4 shadow-sm">
                     <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
+                      <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-900 shrink-0">
                         <Lock className="h-5 w-5" />
                       </div>
                       <div>
@@ -1606,7 +1621,7 @@ export default function SubscriptionModal({
                             onChange={e => setAdminAccessInput(e.target.value)}
                             placeholder={isSw ? 'Weka Kifunguo cha Msimamizi' : 'Enter Administrator Access Key'}
                             autoComplete="off"
-                            className="w-full bg-slate-50 border border-slate-300 rounded-lg pl-3 pr-9 py-2.5 font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                            className="w-full bg-slate-50 border border-slate-300 rounded-lg pl-3 pr-9 py-2.5 font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
                             required
                           />
                           <button
@@ -1630,8 +1645,8 @@ export default function SubscriptionModal({
                       </div>
 
                       {adminAccessError && (
-                        <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold flex items-start gap-2">
-                          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+                        <div className="p-3 rounded-lg bg-slate-100 border border-slate-400 text-slate-900 text-[11px] font-semibold flex items-start gap-2">
+                          <AlertTriangle className="h-4 w-4 shrink-0 text-slate-900 mt-0.5" />
                           <span>{adminAccessError}</span>
                         </div>
                       )}
@@ -1650,7 +1665,7 @@ export default function SubscriptionModal({
                   {/* Top Admin Session Status Bar */}
                   <div className="bg-slate-900 text-white rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-white animate-pulse" />
                       <span className="font-bold text-xs">Pro Master Key Generator | Administrator Session Active</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1660,7 +1675,7 @@ export default function SubscriptionModal({
                           onClose();
                           window.dispatchEvent(new CustomEvent('open-promo-posters'));
                         }}
-                        className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                        className="px-3 py-1 rounded-lg bg-white hover:bg-slate-200 text-slate-900 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <Sparkles className="h-3 w-3" />
                         <span>{isSw ? 'Studio ya Poster za Matangazo' : 'Open Promo Poster Kit'}</span>
@@ -1677,15 +1692,15 @@ export default function SubscriptionModal({
                   </div>
 
                   {genValidationError && (
-                    <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center justify-between gap-2">
+                    <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-400 text-slate-900 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 font-semibold">
-                        <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                        <AlertTriangle className="h-4 w-4 text-slate-900 shrink-0" />
                         <span>{genValidationError}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setGenValidationError('')}
-                        className="text-rose-700 hover:text-rose-900 font-bold px-1.5 cursor-pointer"
+                        className="text-slate-700 hover:text-slate-900 font-bold px-1.5 cursor-pointer"
                       >
                         ✕
                       </button>
@@ -1693,15 +1708,15 @@ export default function SubscriptionModal({
                   )}
 
                   {genSuccessMessage && (
-                    <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-2">
+                    <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 font-semibold">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        <CheckCircle2 className="h-4 w-4 text-slate-900 shrink-0" />
                         <span>{genSuccessMessage}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setGenSuccessMessage('')}
-                        className="text-emerald-700 hover:text-emerald-900 font-bold px-1.5 cursor-pointer"
+                        className="text-slate-700 hover:text-slate-900 font-bold px-1.5 cursor-pointer"
                       >
                         ✕
                       </button>
@@ -1718,14 +1733,14 @@ export default function SubscriptionModal({
                       <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                         <div>
                           <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
-                            <Sparkles className="h-4 w-4 text-blue-600" />
+                            <Sparkles className="h-4 w-4 text-slate-800" />
                             <span>Customer Activation Key Generator</span>
                           </h3>
                           <p className="text-[11px] text-slate-500">
                             Generate a unique, cryptographically random customer activation key (DUKAOS-XXXX-XXXX-XXXX).
                           </p>
                         </div>
-                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-300">
                           Authorized Admin
                         </span>
                       </div>
@@ -1744,7 +1759,7 @@ export default function SubscriptionModal({
                               if (genValidationError) setGenValidationError('');
                             }}
                             placeholder="e.g. Kariakoo Hardware & Traders Ltd"
-                            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
                           />
                         </div>
 
@@ -1816,16 +1831,16 @@ export default function SubscriptionModal({
                     {/* Right Column: Generated Key Result & Quick Terminal Preview */}
                     <div className="lg:col-span-5 space-y-4">
                       {latestGenerated ? (
-                        <div className="bg-blue-50/60 border border-blue-200 rounded-xl p-4 space-y-3.5">
+                        <div className="bg-slate-50 border border-slate-300 rounded-xl p-4 space-y-3.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-800">
                               Generated Customer Activation Key
                             </span>
                             {renderStatusBadge(getLicenseEffectiveStatus(latestGenerated))}
                           </div>
 
                           {/* Key Box with Reveal/Hide and Copy Controls */}
-                          <div className="p-3 bg-white border border-blue-200 rounded-lg flex items-center justify-between gap-2">
+                          <div className="p-3 bg-white border border-slate-300 rounded-lg flex items-center justify-between gap-2">
                             <span className="font-mono font-bold text-xs text-slate-900 tracking-wider select-all break-all">
                               {isLatestKeyRevealed ? latestGenerated.key : maskActivationKey(latestGenerated.key)}
                             </span>
@@ -1841,11 +1856,11 @@ export default function SubscriptionModal({
                               <button
                                 type="button"
                                 onClick={() => handleCopyKey(latestGenerated.key, latestGenerated.id)}
-                                className="p-1.5 rounded-md hover:bg-slate-100 text-blue-600 cursor-pointer"
+                                className="p-1.5 rounded-md hover:bg-slate-100 text-slate-900 cursor-pointer"
                                 title="Copy Activation Key"
                               >
                                 {copiedKeyId === latestGenerated.id ? (
-                                  <Check className="h-4 w-4 text-emerald-600" />
+                                  <Check className="h-4 w-4 text-slate-900" />
                                 ) : (
                                   <Copy className="h-4 w-4" />
                                 )}
@@ -1854,7 +1869,7 @@ export default function SubscriptionModal({
                           </div>
 
                           {/* Complete Metadata Summary Alongside the Generated Key */}
-                          <div className="bg-white/90 border border-blue-100 rounded-lg p-3 space-y-1.5 text-[11px]">
+                          <div className="bg-white/90 border border-slate-200 rounded-lg p-3 space-y-1.5 text-[11px]">
                             <div className="flex justify-between gap-2">
                               <span className="text-slate-500">Customer Name:</span>
                               <strong className="text-slate-900 text-right">{latestGenerated.clientName}</strong>
@@ -1889,7 +1904,7 @@ export default function SubscriptionModal({
                             >
                               {copiedKeyId === latestGenerated.id ? (
                                 <>
-                                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                  <Check className="h-3.5 w-3.5 text-slate-900" />
                                   <span>Copied!</span>
                                 </>
                               ) : (
@@ -1903,7 +1918,7 @@ export default function SubscriptionModal({
                             <button
                               type="button"
                               onClick={() => handleSendWhatsAppKey(latestGenerated)}
-                              className="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                              className="flex-1 py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                             >
                               <Send className="h-3.5 w-3.5" />
                               <span>Send WhatsApp</span>
@@ -1975,7 +1990,7 @@ export default function SubscriptionModal({
                     <div className="bg-slate-50 border border-slate-300 rounded-xl p-4 space-y-3 animate-fade-in">
                       <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
                         <div className="flex items-center gap-2">
-                          <FileSearch className="h-4 w-4 text-blue-600" />
+                          <FileSearch className="h-4 w-4 text-slate-800" />
                           <h4 className="font-bold text-xs text-slate-900">
                             License Details Inspector — {selectedLicenseForReview.clientName}
                           </h4>
@@ -2043,7 +2058,7 @@ export default function SubscriptionModal({
                             <button
                               type="button"
                               onClick={() => handleRevokeLicense(selectedLicenseForReview.id)}
-                              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs flex items-center gap-1 cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-900 text-slate-900 font-semibold text-xs flex items-center gap-1 cursor-pointer"
                             >
                               <Ban className="h-3.5 w-3.5" />
                               <span>Revoke License</span>
@@ -2052,7 +2067,7 @@ export default function SubscriptionModal({
                             <button
                               type="button"
                               onClick={() => handleReactivateLicense(selectedLicenseForReview.id)}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1 cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center gap-1 cursor-pointer"
                             >
                               <RefreshCw className="h-3.5 w-3.5" />
                               <span>Re-activate License</span>
@@ -2069,7 +2084,7 @@ export default function SubscriptionModal({
                   <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-2xs">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                       <div className="flex items-center gap-2">
-                        <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+                        <div className="h-8 w-8 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-800">
                           <BarChart3 className="h-4 w-4" />
                         </div>
                         <div>
@@ -2088,61 +2103,61 @@ export default function SubscriptionModal({
 
                     {/* Top KPI Summary Cards: Active vs. Expired & 30-Day Totals */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 flex flex-col justify-between">
-                        <div className="flex items-center justify-between text-emerald-700">
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-300 flex flex-col justify-between">
+                        <div className="flex items-center justify-between text-slate-800">
                           <span className="text-[10px] font-bold uppercase tracking-wider">Active Licenses</span>
-                          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                          <CheckCircle2 className="h-4 w-4 text-slate-900" />
                         </div>
                         <div className="mt-2 flex items-baseline justify-between">
-                          <span className="text-xl font-extrabold text-emerald-950">
+                          <span className="text-xl font-extrabold text-slate-950">
                             {licenseSummaryStats.activeCount}
                           </span>
-                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-bold text-slate-800 bg-slate-200 px-1.5 py-0.5 rounded">
                             {licenseSummaryStats.activePct}% of total
                           </span>
                         </div>
                       </div>
 
-                      <div className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200 flex flex-col justify-between">
-                        <div className="flex items-center justify-between text-amber-800">
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                        <div className="flex items-center justify-between text-slate-700">
                           <span className="text-[10px] font-bold uppercase tracking-wider">Expired Licenses</span>
-                          <AlertTriangle className="h-4 w-4 text-amber-600" />
+                          <AlertTriangle className="h-4 w-4 text-slate-700" />
                         </div>
                         <div className="mt-2 flex items-baseline justify-between">
-                          <span className="text-xl font-extrabold text-amber-950">
+                          <span className="text-xl font-extrabold text-slate-950">
                             {licenseSummaryStats.expiredCount}
                           </span>
-                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100/80 px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded">
                             {licenseSummaryStats.expiredPct}% of total
                           </span>
                         </div>
                       </div>
 
-                      <div className="p-3.5 rounded-xl bg-rose-50/60 border border-rose-200 flex flex-col justify-between">
-                        <div className="flex items-center justify-between text-rose-700">
+                      <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-300 flex flex-col justify-between">
+                        <div className="flex items-center justify-between text-slate-800">
                           <span className="text-[10px] font-bold uppercase tracking-wider">Revoked Licenses</span>
-                          <Ban className="h-4 w-4 text-rose-600" />
+                          <Ban className="h-4 w-4 text-slate-900" />
                         </div>
                         <div className="mt-2 flex items-baseline justify-between">
-                          <span className="text-xl font-extrabold text-rose-950">
+                          <span className="text-xl font-extrabold text-slate-950">
                             {licenseSummaryStats.revokedCount}
                           </span>
-                          <span className="text-[10px] font-semibold text-rose-700">
+                          <span className="text-[10px] font-semibold text-slate-700">
                             {licenseSummaryStats.totalCount} total tracked
                           </span>
                         </div>
                       </div>
 
-                      <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 flex flex-col justify-between">
-                        <div className="flex items-center justify-between text-blue-700">
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-900 flex flex-col justify-between">
+                        <div className="flex items-center justify-between text-slate-300">
                           <span className="text-[10px] font-bold uppercase tracking-wider">30-Day Activations</span>
-                          <TrendingUp className="h-4 w-4 text-blue-600" />
+                          <TrendingUp className="h-4 w-4 text-white" />
                         </div>
                         <div className="mt-2 flex items-baseline justify-between">
-                          <span className="text-xl font-extrabold text-blue-950">
+                          <span className="text-xl font-extrabold text-white">
                             {totalActivationsLast30Days}
                           </span>
-                          <span className="text-[10px] font-semibold text-blue-700">
+                          <span className="text-[10px] font-semibold text-slate-300">
                             {totalIssuedLast30Days} keys issued
                           </span>
                         </div>
@@ -2204,20 +2219,20 @@ export default function SubscriptionModal({
                         {/* Proportional Progress Bar */}
                         <div className="mt-2 pt-2 border-t border-slate-200/80 space-y-1.5">
                           <div className="flex items-center justify-between text-[10px] font-semibold">
-                            <span className="text-emerald-700">
+                            <span className="text-slate-900">
                               Active: {licenseSummaryStats.activeCount} ({licenseSummaryStats.activePct}%)
                             </span>
-                            <span className="text-amber-700">
+                            <span className="text-slate-600">
                               Expired: {licenseSummaryStats.expiredCount} ({licenseSummaryStats.expiredPct}%)
                             </span>
                           </div>
                           <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden flex">
                             <div
-                              className="h-full bg-emerald-500 transition-all duration-300"
+                              className="h-full bg-slate-900 transition-all duration-300"
                               style={{ width: `${licenseSummaryStats.activePct}%` }}
                             />
                             <div
-                              className="h-full bg-amber-500 transition-all duration-300"
+                              className="h-full bg-slate-500 transition-all duration-300"
                               style={{ width: `${licenseSummaryStats.expiredPct}%` }}
                             />
                           </div>
@@ -2236,12 +2251,12 @@ export default function SubscriptionModal({
                             </span>
                           </div>
                           <div className="flex items-center gap-3 text-[10px] font-semibold">
-                            <span className="inline-flex items-center gap-1.5 text-emerald-700">
-                              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 inline-block" />
+                            <span className="inline-flex items-center gap-1.5 text-slate-900">
+                              <span className="h-2.5 w-2.5 rounded-full bg-slate-900 inline-block" />
                               <span>Activations</span>
                             </span>
-                            <span className="inline-flex items-center gap-1.5 text-blue-700">
-                              <span className="h-2.5 w-2.5 rounded-full bg-blue-500 inline-block" />
+                            <span className="inline-flex items-center gap-1.5 text-slate-600">
+                              <span className="h-2.5 w-2.5 rounded-full bg-slate-400 inline-block" />
                               <span>Keys Issued</span>
                             </span>
                           </div>
@@ -2255,12 +2270,12 @@ export default function SubscriptionModal({
                             >
                               <defs>
                                 <linearGradient id="licenseActivationsGrad" x1="0" y1="0" x2="0" y2="1">
-                                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
-                                  <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                                  <stop offset="5%" stopColor="#0f172a" stopOpacity={0.35} />
+                                  <stop offset="95%" stopColor="#0f172a" stopOpacity={0.02} />
                                 </linearGradient>
                                 <linearGradient id="licenseIssuedGrad" x1="0" y1="0" x2="0" y2="1">
-                                  <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.25} />
-                                  <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.02} />
+                                  <stop offset="5%" stopColor="#64748b" stopOpacity={0.25} />
+                                  <stop offset="95%" stopColor="#64748b" stopOpacity={0.02} />
                                 </linearGradient>
                               </defs>
                               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
@@ -2290,7 +2305,7 @@ export default function SubscriptionModal({
                                 type="monotone"
                                 dataKey="issued"
                                 name="Keys Issued"
-                                stroke="#3b82f6"
+                                stroke="#64748b"
                                 strokeWidth={2}
                                 fillOpacity={1}
                                 fill="url(#licenseIssuedGrad)"
@@ -2299,7 +2314,7 @@ export default function SubscriptionModal({
                                 type="monotone"
                                 dataKey="activations"
                                 name="License Activations"
-                                stroke="#10b981"
+                                stroke="#0f172a"
                                 strokeWidth={2.5}
                                 fillOpacity={1}
                                 fill="url(#licenseActivationsGrad)"
@@ -2577,7 +2592,7 @@ export default function SubscriptionModal({
                                                 <button
                                                   type="button"
                                                   onClick={() => handleOpenEditLicense(item)}
-                                                  className="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                                  className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                                                   title="Edit Tier, Expiry Date or Branches"
                                                 >
                                                   <Pencil className="h-3 w-3" />
@@ -2605,7 +2620,7 @@ export default function SubscriptionModal({
                                                           }
                                                         });
                                                       }}
-                                                      className="px-2 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                                      className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                                                       title={`Locked to "${activeBinding.boundShopLabel}". Click to release lock for device transfer.`}
                                                     >
                                                       <Lock className="h-3 w-3" />
@@ -2640,7 +2655,7 @@ export default function SubscriptionModal({
                                                     <button
                                                       type="button"
                                                       onClick={() => handleRevokeLicense(item.id)}
-                                                      className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold text-[11px] cursor-pointer"
+                                                      className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold text-[11px] cursor-pointer"
                                                     >
                                                       Confirm Revoke
                                                     </button>
@@ -2648,7 +2663,7 @@ export default function SubscriptionModal({
                                                     <button
                                                       type="button"
                                                       onClick={() => setConfirmRevokeId(item.id)}
-                                                      className="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-[11px] cursor-pointer"
+                                                      className="px-2 py-1 rounded bg-white hover:bg-slate-100 text-slate-900 border border-slate-400 font-semibold text-[11px] cursor-pointer"
                                                     >
                                                       Revoke
                                                     </button>
@@ -2658,7 +2673,7 @@ export default function SubscriptionModal({
                                                 <button
                                                   type="button"
                                                   onClick={() => handleReactivateLicense(item.id)}
-                                                  className="px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-[11px] cursor-pointer"
+                                                  className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white border border-slate-900 font-semibold text-[11px] cursor-pointer"
                                                 >
                                                   Re-activate
                                                 </button>
@@ -2676,8 +2691,8 @@ export default function SubscriptionModal({
                         ) : adminSubSection === 'emails' ? (
                           <div className="p-4 space-y-4">
                             {!currentAdminCloudSignedIn && (
-                              <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div className="text-[11px] text-blue-950">
+                              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="text-[11px] text-slate-900">
                                   <strong>Connect Admin Cloud Email</strong> to inspect live cloud backup emails, account counts, and phone numbers across all clients.
                                 </div>
                                 <button
@@ -2692,7 +2707,7 @@ export default function SubscriptionModal({
                                   }}
                                   className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
                                 >
-                                  <LogIn className="h-3.5 w-3.5 text-emerald-400" />
+                                  <LogIn className="h-3.5 w-3.5 text-white" />
                                   <span>Sign In Admin Cloud</span>
                                 </button>
                               </div>
@@ -2703,13 +2718,13 @@ export default function SubscriptionModal({
                                 <span className="text-[10px] font-bold uppercase text-slate-500">Emails Used</span>
                                 <div className="text-xl font-black text-slate-900 mt-0.5">{emailRows.length}</div>
                               </div>
-                              <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200">
-                                <span className="text-[10px] font-bold uppercase text-blue-700">Total Client Accounts</span>
-                                <div className="text-xl font-black text-blue-950 mt-0.5">{totalTrackedAccounts}</div>
+                              <div className="p-3 rounded-xl bg-slate-100 border border-slate-300">
+                                <span className="text-[10px] font-bold uppercase text-slate-700">Total Client Accounts</span>
+                                <div className="text-xl font-black text-slate-950 mt-0.5">{totalTrackedAccounts}</div>
                               </div>
-                              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                                <span className="text-[10px] font-bold uppercase text-emerald-700">Phone Numbers Linked</span>
-                                <div className="text-xl font-black text-emerald-950 mt-0.5">{totalPhoneNumbers}</div>
+                              <div className="p-3 rounded-xl bg-slate-900 border border-slate-900">
+                                <span className="text-[10px] font-bold uppercase text-slate-300">Phone Numbers Linked</span>
+                                <div className="text-xl font-black text-white mt-0.5">{totalPhoneNumbers}</div>
                               </div>
                             </div>
 
@@ -2733,7 +2748,7 @@ export default function SubscriptionModal({
                             </div>
 
                             {cloudDirError && (
-                              <div className="text-xs text-rose-600 font-semibold">{cloudDirError}</div>
+                              <div className="text-xs text-slate-900 font-semibold">{cloudDirError}</div>
                             )}
 
                             {emailRows.length === 0 ? (
@@ -2761,14 +2776,14 @@ export default function SubscriptionModal({
                                           {emailColCtrl.isVisible('email') && (
                                             <td className="py-2.5 px-3 font-semibold text-slate-900">
                                               <div className="flex items-center gap-1.5">
-                                                <Mail className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                                                <Mail className="h-3.5 w-3.5 text-slate-700 shrink-0" />
                                                 <span className="break-all">{row.email}</span>
                                               </div>
                                             </td>
                                           )}
                                           {emailColCtrl.isVisible('accounts') && (
                                             <td className="py-2.5 px-3">
-                                              <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-bold text-[11px]">
+                                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-900 border border-slate-300 font-bold text-[11px]">
                                                 {accCount} Account{accCount === 1 ? '' : 's'}
                                               </span>
                                               {row.branchCount > 0 && (
@@ -2843,10 +2858,10 @@ export default function SubscriptionModal({
                                         <span
                                           className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
                                             entry.action === 'KEY_GENERATED'
-                                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                              ? 'bg-slate-100 text-slate-900 border-slate-300'
                                               : entry.action === 'KEY_ACTIVATED'
-                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                                                ? 'bg-slate-900 text-white border-slate-900'
+                                                : 'bg-white text-slate-900 border-slate-900'
                                           }`}
                                         >
                                           {entry.action.replace('_', ' ')}
@@ -2880,7 +2895,7 @@ export default function SubscriptionModal({
         {/* Modal Footer */}
         <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
           <div className="flex items-center gap-1.5">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
+            <ShieldCheck className="h-4 w-4 text-slate-900" />
             <span>Cryptographic Offline & Online License Verification</span>
           </div>
           <div className="font-semibold uppercase tracking-wider text-slate-500">
@@ -2895,7 +2910,7 @@ export default function SubscriptionModal({
           <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600">
+                <div className="p-1.5 rounded-lg bg-slate-100 text-slate-900 border border-slate-200">
                   <Pencil className="h-4 w-4" />
                 </div>
                 <h3 className="text-sm font-bold text-slate-900">Edit Customer License</h3>
@@ -3016,7 +3031,7 @@ export default function SubscriptionModal({
                       onClick={() =>
                         setEditingLicense(prev => prev ? { ...prev, expiresAt: 'LIFETIME' } : prev)
                       }
-                      className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer"
+                      className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
                     >
                       Lifetime
                     </button>
@@ -3042,7 +3057,7 @@ export default function SubscriptionModal({
                 <button
                   type="submit"
                   disabled={isSavingEdit}
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold cursor-pointer"
                 >
                   {isSavingEdit ? 'Saving...' : 'Save Changes'}
                 </button>

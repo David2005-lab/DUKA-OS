@@ -70,12 +70,12 @@ export const exportLedgerToPDF = (
   const pageHeight = 297;
   let y = 18;
 
-  // Colors
+  // Colors (Monochrome Enterprise Slate)
   const colPrimary = [15, 23, 42];
   const colTextDark = [15, 23, 42];
   const colTextMuted = [100, 116, 139];
-  const colSuccess = [16, 185, 129];
-  const colDanger = [225, 29, 72];
+  const colSuccess = [15, 23, 42];
+  const colDanger = [51, 65, 85];
 
   // --- HEADER ---
   doc.setFont('helvetica', 'bold');
@@ -152,7 +152,7 @@ export const exportLedgerToPDF = (
   doc.setTextColor(colDanger[0], colDanger[1], colDanger[2]);
   doc.text(`TZS ${totalExpenses.toLocaleString()}`, leftMargin + colWidth + 4, y + 13);
 
-  doc.setTextColor(234, 88, 12);
+  doc.setTextColor(71, 85, 105);
   doc.text(`TZS ${totalRefunds.toLocaleString()}`, leftMargin + colWidth * 2 + 4, y + 13);
 
   if (netEarnings >= 0) {
@@ -234,7 +234,7 @@ export const exportLedgerToPDF = (
     } else if (tx.type === 'Expense') {
       doc.setTextColor(colDanger[0], colDanger[1], colDanger[2]);
     } else {
-      doc.setTextColor(234, 88, 12);
+      doc.setTextColor(71, 85, 105);
     }
     doc.text(tx.type, cType, y);
 
@@ -361,12 +361,12 @@ export const exportInventoryToPDF = (
   const pageHeight = 297;
   let y = 18;
 
-  // Colors
+  // Colors (Monochrome Enterprise Slate)
   const colPrimary = [15, 23, 42];
   const colTextDark = [15, 23, 42];
   const colTextMuted = [100, 116, 139];
-  const colSuccess = [16, 185, 129];
-  const colDanger = [225, 29, 72];
+  const colSuccess = [15, 23, 42];
+  const colDanger = [51, 65, 85];
 
   // --- HEADER ---
   doc.setFont('helvetica', 'bold');
@@ -609,10 +609,10 @@ export const exportKpiSummaryToPDF = (
 
   const colPrimary = [15, 23, 42]; // Slate 900
   const colTextMuted = [100, 116, 139]; // Slate 500
-  const colSuccess = [16, 185, 129]; // Emerald 600
-  const colBlue = [37, 99, 235]; // Blue 600
-  const colAmber = [217, 119, 6]; // Amber 600
-  const colDanger = [225, 29, 72]; // Rose 600
+  const colSuccess = [15, 23, 42]; // Slate 900
+  const colBlue = [51, 65, 85]; // Slate 700
+  const colAmber = [71, 85, 105]; // Slate 600
+  const colDanger = [30, 41, 59]; // Slate 800
 
   // --- HEADER ---
   doc.setFont('helvetica', 'bold');

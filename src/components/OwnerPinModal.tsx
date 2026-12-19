@@ -49,6 +49,8 @@ interface OwnerPinModalProps {
   onSuccess: () => void;
   language?: LanguageCode;
   expectedPin?: string;
+  staffName?: string;
+  staffRole?: string;
   actionTitle?: string;
   actionDescription?: string;
   allowChangePin?: boolean;
@@ -61,6 +63,8 @@ export default function OwnerPinModal({
   onSuccess,
   language = 'EN',
   expectedPin,
+  staffName,
+  staffRole,
   actionTitle,
   actionDescription,
   allowChangePin = true,
@@ -95,16 +99,61 @@ export default function OwnerPinModal({
       setRecoverNewPin('');
       setRecoverConfirmPin('');
     }
-  }, [isOpen]);
+  }, [isOpen, expectedPin, staffName, staffRole]);
+
+  // Support both hardware keyboard typing (0-9, Backspace, Delete, Escape, Enter) AND on-screen mouse/touch keypad
+  useEffect(() => {
+    if (!isOpen || mode !== 'verify') return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        setErrorMsg('');
+        setPinInput(prev => {
+          if (prev.length >= 4) return prev;
+          const next = prev + e.key;
+          if (next.length === 4) {
+            window.setTimeout(() => verifyEnteredPin(next), 90);
+          }
+          return next;
+        });
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        setErrorMsg('');
+        setPinInput(prev => prev.slice(0, -1));
+      } else if (e.key === 'Delete') {
+        e.preventDefault();
+        setErrorMsg('');
+        setPinInput('');
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'Enter' && pinInput.length === 4) {
+        e.preventDefault();
+        verifyEnteredPin(pinInput);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, mode, pinInput, expectedPin, staffName, staffRole, language]);
 
   if (!isOpen) return null;
 
   const resolvedTitle =
     actionTitle ||
-    (expectedPin
+    (staffName
       ? sw
-        ? 'Weka PIN ya Mfanyakazi (Cashier)'
-        : 'Cashier Security PIN Required'
+        ? `Ingiza PIN ya ${staffName}`
+        : `Enter PIN for ${staffName}`
+      : expectedPin
+      ? sw
+        ? 'Weka PIN ya Mfanyakazi'
+        : 'Staff Security PIN Required'
       : sw
       ? 'Weka PIN ya Mmiliki / Meneja'
       : 'Owner / Manager PIN Required');
@@ -113,11 +162,11 @@ export default function OwnerPinModal({
     actionDescription ||
     (expectedPin
       ? sw
-        ? 'Ingiza namba yako ya siri ya tarakimu 4 (au PIN Kuu ya Mmiliki) ili kufungua zamu yako ya POS.'
-        : 'Enter your 4-digit Cashier PIN (or Master Owner PIN) to activate your POS shift.'
+        ? `Ingiza PIN ya tarakimu 4${staffName ? ` ya ${staffName}` : ''}${staffRole ? ` (${staffRole})` : ''} au PIN Kuu ya Mmiliki kwa kubonyeza kibodi au skrini.`
+        : `Enter the 4-digit PIN${staffName ? ` for ${staffName}` : ''}${staffRole ? ` (${staffRole})` : ''} or Owner Master PIN using keyboard or on-screen keypad.`
       : sw
-      ? 'Ingiza namba ya siri ya tarakimu 4 ya Mmiliki au Meneja ili kuruhusu hatua hii.'
-      : 'Enter the 4-digit Owner/Manager Security PIN to authorize this protected action.');
+      ? 'Ingiza namba ya siri ya tarakimu 4 ya Mmiliki au Meneja (tumia kibodi au namba za skrini).'
+      : 'Enter the 4-digit Owner/Manager Security PIN using keyboard or on-screen keypad.');
 
   const getRecoveryFactors = () => {
     const profile = db.getProfile();
@@ -179,16 +228,28 @@ export default function OwnerPinModal({
       ? candidate === expectedPin || candidate === ownerPin
       : candidate === ownerPin;
 
+    const actorLabel = staffName ? `${staffName}${staffRole ? ` [${staffRole}]` : ''}` : userEmail;
     if (isMatch) {
-      db.logAudit('LOGIN', 'SecurityPIN', `Authorized protected action: ${resolvedTitle}`, userEmail);
+      db.logAudit(
+        'LOGIN',
+        'SecurityPIN',
+        `PIN Verified (${typeof navigator !== 'undefined' && navigator.onLine ? 'Online' : 'Offline'}): ${resolvedTitle} — ${actorLabel}`,
+        staffName || userEmail
+      );
       onSuccess();
       onClose();
     } else {
+      db.logAudit(
+        'LOGIN',
+        'SecurityPIN',
+        `FAILED PIN attempt (${typeof navigator !== 'undefined' && navigator.onLine ? 'Online' : 'Offline'}) for ${resolvedTitle}`,
+        staffName || userEmail
+      );
       setErrorMsg(
         expectedPin
           ? sw
-            ? 'PIN si sahihi. Ingiza PIN ya tarakimu 4 ya cashier au PIN kuu ya mmiliki.'
-            : 'Incorrect Cashier PIN. Enter your 4-digit Cashier PIN or Owner PIN.'
+            ? `PIN si sahihi. Ingiza PIN ya tarakimu 4 ya ${staffName || 'mfanyakazi'} au PIN kuu ya mmiliki.`
+            : `Incorrect PIN. Enter ${staffName || 'staff'} 4-digit PIN or Master Owner PIN.`
           : sw
           ? 'PIN ya Mmiliki si sahihi. PIN ya mwanzo ni 1234 kama bado hujabadilisha.'
           : 'Incorrect Owner PIN. Default PIN is 1234 unless changed by the Owner.'
@@ -324,7 +385,7 @@ export default function OwnerPinModal({
         {/* Header */}
         <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0">
+            <div className="h-9 w-9 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-white shrink-0">
               <Lock className="h-4.5 w-4.5" />
             </div>
             <div>
@@ -379,28 +440,56 @@ export default function OwnerPinModal({
           <div className="p-5 space-y-4 text-center">
             <p className="text-xs text-slate-600 leading-relaxed">{resolvedDesc}</p>
 
-            {/* 4-Dot PIN Indicator */}
-            <div className="flex items-center justify-center gap-3 py-2">
-              {[0, 1, 2, 3].map(idx => {
-                const filled = pinInput.length > idx;
-                return (
-                  <div
-                    key={idx}
-                    className={`h-11 w-11 rounded-xl border-2 flex items-center justify-center font-mono text-lg font-black transition-all ${
-                      filled
-                        ? 'border-slate-900 bg-slate-900 text-white scale-105'
-                        : 'border-slate-300 bg-slate-50 text-slate-300'
-                    }`}
-                  >
-                    {filled ? '●' : ''}
-                  </div>
-                );
-              })}
+            {/* Dual Input Hint + Hidden/Accessible Direct Keyboard Input */}
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600">
+              <KeyRound className="h-3 w-3 text-slate-500" />
+              <span>
+                {sw ? 'Andika namba kwenye kibodi au bofya vitufe hapa chini' : 'Type digits on keyboard or click keypad below'}
+              </span>
+            </div>
+
+            {/* 4-Dot PIN Indicator + clickable direct input support for mobile/desktop keyboards */}
+            <div className="flex flex-col items-center justify-center gap-2 py-1">
+              <div className="flex items-center justify-center gap-3">
+                {[0, 1, 2, 3].map(idx => {
+                  const filled = pinInput.length > idx;
+                  return (
+                    <div
+                      key={idx}
+                      className={`h-11 w-11 rounded-xl border-2 flex items-center justify-center font-mono text-lg font-black transition-all ${
+                        filled
+                          ? 'border-slate-900 bg-slate-900 text-white scale-105'
+                          : 'border-slate-300 bg-slate-50 text-slate-300'
+                      }`}
+                    >
+                      {filled ? '●' : ''}
+                    </div>
+                  );
+                })}
+              </div>
+              <input
+                type="password"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={4}
+                aria-label={sw ? 'Andika PIN ya tarakimu 4' : 'Enter 4-digit PIN'}
+                value={pinInput}
+                onChange={e => {
+                  const clean = e.target.value.replace(/\D/g, '').slice(0, 4);
+                  setErrorMsg('');
+                  setPinInput(clean);
+                  if (clean.length === 4) {
+                    window.setTimeout(() => verifyEnteredPin(clean), 90);
+                  }
+                }}
+                placeholder={sw ? 'Au andika hapa (0-9)...' : 'Or type 4-digit PIN here...'}
+                className="w-48 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 font-mono text-xs text-center text-slate-900 tracking-widest focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+              />
             </div>
 
             {errorMsg && (
-              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold flex items-center justify-center gap-1.5">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+              <div className="p-2.5 rounded-xl bg-slate-100 border border-slate-400 text-slate-900 text-[11px] font-semibold flex items-center justify-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-slate-900" />
                 <span>{errorMsg}</span>
               </div>
             )}
@@ -462,7 +551,7 @@ export default function OwnerPinModal({
                     setChangeSuccess('');
                     setMode('recover');
                   }}
-                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 underline underline-offset-2 cursor-pointer"
+                  className="text-[11px] font-semibold text-slate-700 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
                 >
                   {sw ? 'Umesahau PIN ya Mmiliki? Rejesha Hapa' : 'Forgot Owner PIN? Reset Here'}
                 </button>
@@ -483,7 +572,7 @@ export default function OwnerPinModal({
                     setChangeSuccess('');
                     setMode('recover');
                   }}
-                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
+                  className="text-[11px] font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
                 >
                   {sw ? 'Nimesahau PIN' : 'Forgot PIN?'}
                 </button>
@@ -530,15 +619,15 @@ export default function OwnerPinModal({
             </div>
 
             {errorMsg && (
-              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold flex items-center gap-1.5">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+              <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-400 text-slate-900 text-[11px] font-semibold flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-slate-900" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
             {changeSuccess && (
-              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-[11px] font-semibold flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-slate-900" />
                 <span>{changeSuccess}</span>
               </div>
             )}
@@ -555,7 +644,7 @@ export default function OwnerPinModal({
           <form onSubmit={handleRecoverPinSubmit} className="p-5 space-y-3.5 text-xs">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <div className="flex items-center gap-2 font-bold text-slate-900">
-                <ShieldCheck className="h-4 w-4 text-blue-600" />
+                <ShieldCheck className="h-4 w-4 text-slate-900" />
                 <span>{sw ? 'Rejesha PIN ya Mmiliki' : 'Recover Owner PIN'}</span>
               </div>
               <button
@@ -593,7 +682,7 @@ export default function OwnerPinModal({
                 value={recoveryProof}
                 onChange={e => setRecoveryProof(e.target.value)}
                 placeholder={sw ? 'mf. mmiliki@gmail.com au DUKAOS-...' : 'e.g. owner@gmail.com or DUKAOS-...'}
-                className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 focus:border-slate-900"
                 required
               />
             </div>
@@ -630,15 +719,15 @@ export default function OwnerPinModal({
             </div>
 
             {errorMsg && (
-              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold flex items-center gap-1.5">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+              <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-400 text-slate-900 text-[11px] font-semibold flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-slate-900" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
             {changeSuccess && (
-              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-[11px] font-semibold flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-slate-900" />
                 <span>{changeSuccess}</span>
               </div>
             )}

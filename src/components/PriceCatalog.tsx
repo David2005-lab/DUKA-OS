@@ -576,10 +576,10 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
       
       {/* Title block with elegant glass visual accent */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-sm relative overflow-hidden">
-        <div className="absolute right-0 top-0 h-full w-1/3 bg-radial-gradient from-blue-500/5 to-transparent pointer-events-none" />
+        <div className="absolute right-0 top-0 h-full w-1/3 bg-radial-gradient from-slate-500/5 to-transparent pointer-events-none" />
         <div className="space-y-1 relative z-10">
           <div className="flex items-center gap-2">
-            <div className="p-2 bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 rounded-xl">
+            <div className="p-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl">
               <Tag className="h-5 w-5" />
             </div>
             <h2 className="text-sm font-black uppercase tracking-tight text-slate-800 dark:text-white">
@@ -600,7 +600,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
               setQuotationNumber(`QTN-${Date.now().toString().substring(5)}`);
               setIsPdfModalOpen(true);
             }}
-            className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-black uppercase tracking-wider text-[10px] transition-colors shadow-sm"
+            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg font-black uppercase tracking-wider text-[10px] transition-colors shadow-sm"
           >
             <Printer className="h-3.5 w-3.5" />
             <span>{language === 'SW' ? 'Tengeneza PDF ya Bei 📄' : 'Generate Quote PDF 📄'}</span>
@@ -633,7 +633,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   <input
                     type="text"
                     placeholder={language === 'SW' ? 'Tafuta bidhaa kwa jina au SKU...' : 'Search product title, SKU, coding...'}
-                    className="w-full pl-9 pr-4 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-850 dark:text-slate-200"
+                    className="w-full pl-9 pr-4 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 text-slate-850 dark:text-slate-200"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
@@ -643,7 +643,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   onClick={() => {
                     db.logAudit('TRANSFER', 'CRM', `Searched price sheet for term: ${searchQuery}`, userEmail);
                   }}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[10px] uppercase leading-none px-4 rounded-xl flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-colors"
+                  className="bg-slate-900 hover:bg-slate-800 text-white font-black text-[10px] uppercase leading-none px-4 rounded-xl flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-colors"
                 >
                   <Search className="h-3 w-3" />
                   <span>{language === 'SW' ? 'Tafuta' : 'Search'}</span>
@@ -655,7 +655,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                 <select
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 font-extrabold"
+                  className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-slate-900 font-extrabold"
                 >
                   {categories.map((c) => (
                     <option key={c} value={c}>{c === 'All' ? (language === 'SW' ? 'Makundi Yote' : 'All Categories') : c}</option>
@@ -680,14 +680,14 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                 />
                 <button 
                   onClick={() => handleSelectAll(true)}
-                  className="text-indigo-605 text-indigo-600 dark:text-indigo-400 hover:underline"
+                  className="text-slate-900 dark:text-slate-100 hover:underline"
                 >
                   {language === 'SW' ? 'Chagua Zote' : 'Select All'}
                 </button>
                 <span className="text-slate-300">|</span>
                 <button 
                   onClick={() => handleSelectAll(false)}
-                  className="text-rose-650 hover:underline"
+                  className="text-slate-600 dark:text-slate-400 hover:underline"
                 >
                   {language === 'SW' ? 'Futa Chagua Zote' : 'Clear Selection'}
                 </button>
@@ -723,7 +723,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                           key={p.id} 
                           onClick={() => handleToggleProduct(p.id)}
                           className={`hover:bg-slate-50/65 dark:hover:bg-slate-900/40 cursor-pointer transition-colors ${
-                            isChecked ? 'bg-indigo-50/30 dark:bg-indigo-950/20' : ''
+                            isChecked ? 'bg-slate-100/80 dark:bg-slate-800/40' : ''
                           }`}
                         >
                           {priceColCtrl.isVisible('select') && (
@@ -732,7 +732,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                                 type="checkbox"
                                 checked={isChecked}
                                 onChange={() => handleToggleProduct(p.id)}
-                                className="h-3.5 w-3.5 text-indigo-600 border-slate-300 dark:border-slate-700 rounded cursor-pointer"
+                                className="h-3.5 w-3.5 accent-slate-900 text-slate-900 border-slate-300 dark:border-slate-700 rounded cursor-pointer"
                               />
                             </td>
                           )}
@@ -750,18 +750,18 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                             </td>
                           )}
                           {priceColCtrl.isVisible('wholesale') && (
-                            <td className="py-3 px-3 text-right font-mono font-black text-indigo-600 dark:text-indigo-400">
+                            <td className="py-3 px-3 text-right font-mono font-black text-slate-800 dark:text-slate-200">
                               {p.wholesalePrice.toLocaleString()}
                             </td>
                           )}
                           {priceColCtrl.isVisible('stock') && (
                             <td className="py-3 px-3 text-center font-bold">
                               {branchQty > 0 ? (
-                                <span className="text-emerald-600 dark:text-emerald-450 bg-emerald-50 dark:bg-emerald-950/20 px-2 py-0.5 rounded text-[9.5px]">
+                                <span className="text-slate-900 dark:text-slate-100 bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded text-[9.5px]">
                                   {branchQty} pcs
                                 </span>
                               ) : (
-                                <span className="text-rose-600 dark:text-rose-455 bg-rose-50 dark:bg-rose-950/15 px-2 py-0.5 rounded text-[9.5px]">
+                                <span className="text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-0.5 rounded text-[9.5px]">
                                   Out ❌
                                 </span>
                               )}
@@ -788,7 +788,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-2">
               <div>
                 <h3 className="text-xs font-black uppercase text-slate-800 dark:text-slate-200 flex items-center gap-1.5 leading-none">
-                  <Paperclip className="h-4 w-4 text-emerald-600" />
+                  <Paperclip className="h-4 w-4 text-slate-800 dark:text-slate-200" />
                   <span>{language === 'SW' ? 'Viambatanisho vya Bei & Vipeperushi' : 'Pricing Brochures & Attachments Registry'}</span>
                 </h3>
                 <p className="text-[10px] text-slate-400 mt-0.5">
@@ -806,7 +806,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                 />
                 <label
                   htmlFor="catalog-file-uploader"
-                  className="bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-400 py-1.5 px-3 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                  className="bg-slate-100 border border-slate-300 hover:bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-slate-100 py-1.5 px-3 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <Upload className="h-3 w-3" />
                   <span>{language === 'SW' ? 'Pakia Brosha 📁' : 'Upload Brochure 📁'}</span>
@@ -824,7 +824,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   <div key={a.id} className="p-3 bg-slate-50 dark:bg-slate-900 border dark:border-slate-800 rounded-xl flex items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <FileText className="h-4 w-4 text-red-500 shrink-0" />
+                        <FileText className="h-4 w-4 text-slate-700 dark:text-slate-300 shrink-0" />
                         <span className="font-extrabold text-slate-850 dark:text-slate-200 truncate block text-[10.5px]">
                           {a.name}
                         </span>
@@ -836,7 +836,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                       <button
                         type="button"
                         onClick={() => handleInjectAttachment(a.name)}
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white p-1 rounded font-bold text-[9px] px-1.5 tracking-wider uppercase leading-tight"
+                        className="bg-slate-900 hover:bg-slate-800 text-white p-1 rounded font-bold text-[9px] px-1.5 tracking-wider uppercase leading-tight"
                         title="Attach to customer message"
                       >
                         ⚡ Attach
@@ -845,7 +845,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                       <button
                         type="button"
                         onClick={() => handleDeleteAttachment(a.id, a.name)}
-                        className="text-red-500 hover:text-red-705 p-1"
+                        className="text-slate-500 hover:text-slate-900 dark:hover:text-white p-1"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -864,10 +864,10 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
             
             <div className="border-b border-slate-100 dark:border-slate-800 pb-2.5 flex items-center justify-between">
               <span className="font-black text-xs uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
-                <Send className="h-4 w-4 text-emerald-505" />
+                <Send className="h-4 w-4 text-slate-800 dark:text-slate-200" />
                 {language === 'SW' ? 'Chombo cha WhatsApp / Email' : 'Broadcaster Desk'}
               </span>
-              <span className="text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 px-2 py-0.5 rounded-full font-bold">
+              <span className="text-[10px] bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full font-bold">
                 {language === 'SW' ? `${getSelectedCount()} Imeteuliwa` : `${getSelectedCount()} Checked`}
               </span>
             </div>
@@ -883,7 +883,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   <input
                     type="text"
                     placeholder="e.g. David Fredrick"
-                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100 font-bold"
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 focus:ring-1 focus:ring-slate-900 text-slate-800 dark:text-slate-100 font-bold"
                     value={clientName}
                     onChange={(e) => setClientName(e.target.value)}
                   />
@@ -894,7 +894,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                     {language === 'SW' ? 'Orodha ya Bei' : 'Price Matrix Filter'}
                   </label>
                   <select
-                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 font-extrabold"
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-slate-900 font-extrabold"
                     value={pricingType}
                     onChange={(e) => setPricingType(e.target.value as any)}
                   >
@@ -914,7 +914,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   {(() => {
                     const clean = customerPhone.replace(/\D/g, '');
                     if (clean.startsWith('0')) {
-                      return <span className="text-[8.5px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-950/25 px-1.5 rounded">{language === 'SW' ? '🔑 Tanzania (255)' : '🔑 Local (255)'}</span>;
+                      return <span className="text-[8.5px] font-black text-slate-800 bg-slate-100 dark:bg-slate-800 dark:text-slate-200 px-1.5 rounded">{language === 'SW' ? '🔑 Tanzania (255)' : '🔑 Local (255)'}</span>;
                     }
                     return null;
                   })()}
@@ -926,7 +926,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                     <input
                       type="text"
                       placeholder="e.g. 0754 000 111 or +255 754 ..."
-                      className="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-1 focus:ring-blue-500 text-slate-850 dark:text-slate-150 font-mono font-bold"
+                      className="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-1 focus:ring-slate-900 text-slate-850 dark:text-slate-150 font-mono font-bold"
                       value={customerPhone}
                       onChange={(e) => {
                         setCustomerPhone(e.target.value);
@@ -937,14 +937,14 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   <button
                     onClick={handleSendWhatsApp}
                     type="button"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[10px] px-3.5 rounded-lg flex items-center shrink-0 uppercase tracking-wide gap-1 shadow-sm transition-colors"
+                    className="bg-slate-900 hover:bg-slate-800 text-white font-black text-[10px] px-3.5 rounded-lg flex items-center shrink-0 uppercase tracking-wide gap-1 shadow-sm transition-colors"
                   >
                     <span>{language === 'SW' ? 'Tuma WhatsApp' : 'Send WhatsApp'}</span>
                     <Send className="h-3 w-3" />
                   </button>
                 </div>
                 {phoneError && (
-                  <p className="text-red-500 font-bold text-[10px] mt-1">{phoneError}</p>
+                  <p className="text-slate-900 dark:text-slate-100 font-bold text-[10px] mt-1">{phoneError}</p>
                 )}
               </div>
 
@@ -959,7 +959,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                     <input
                       type="email"
                       placeholder="e.g. client@company.com"
-                      className="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-1 focus:ring-blue-500 text-slate-850 dark:text-slate-150 font-mono"
+                      className="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-1 focus:ring-slate-900 text-slate-850 dark:text-slate-150 font-mono"
                       value={customerEmail}
                       onChange={(e) => {
                         setCustomerEmail(e.target.value);
@@ -970,7 +970,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   <button
                     type="submit"
                     disabled={isSendingEmail}
-                    className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-[10px] px-3.5 rounded-lg flex items-center shrink-0 uppercase tracking-wide gap-1 transition-colors cursor-pointer"
+                    className="bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white font-black text-[10px] px-3.5 rounded-lg flex items-center shrink-0 uppercase tracking-wide gap-1 transition-colors cursor-pointer"
                   >
                     <span>
                       {isSendingEmail
@@ -984,7 +984,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                 {/* Gmail OAuth Connection Bar */}
                 <div className="pt-1.5 flex flex-wrap items-center justify-between gap-2">
                   {hasGmailAuth ? (
-                    <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-md inline-flex items-center gap-1">
+                    <span className="text-[10px] font-semibold text-slate-900 bg-slate-100 border border-slate-300 px-2 py-1 rounded-md inline-flex items-center gap-1">
                       <Check className="h-3 w-3" />
                       <span>
                         {language === 'SW'
@@ -1002,12 +1002,12 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                 </div>
 
                 {emailError && (
-                  <p className="text-red-600 bg-red-50 border border-red-200 rounded-lg p-2 font-bold text-[10px] mt-1">
+                  <p className="text-slate-900 bg-slate-100 border border-slate-900 rounded-lg p-2 font-bold text-[10px] mt-1">
                     {emailError}
                   </p>
                 )}
                 {emailSentStatus && (
-                  <div className="bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-400 p-2 rounded-lg border border-emerald-200 dark:border-emerald-800/50 flex items-center gap-1.5 font-bold text-[10.5px]">
+                  <div className="bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 p-2 rounded-lg border border-slate-300 dark:border-slate-700 flex items-center gap-1.5 font-bold text-[10.5px]">
                     <Check className="h-4 w-4" />
                     <span>
                       {language === 'SW'
@@ -1024,7 +1024,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                       <div className="flex items-center gap-2">
-                        <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
+                        <div className="p-1.5 rounded-lg bg-slate-100 text-slate-900">
                           <Mail className="h-4 w-4" />
                         </div>
                         <h3 className="text-sm font-bold text-slate-900">
@@ -1043,7 +1043,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                     <div className="space-y-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
                       <div>
                         <span className="font-bold text-slate-800">{language === 'SW' ? 'Kwa:' : 'To:'}</span>{' '}
-                        <span className="font-mono text-indigo-700">{pendingEmailConfirm.to}</span>
+                        <span className="font-mono text-slate-900">{pendingEmailConfirm.to}</span>
                       </div>
                       <div>
                         <span className="font-bold text-slate-800">{language === 'SW' ? 'Kutoka:' : 'From:'}</span>{' '}
@@ -1059,7 +1059,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                       </div>
                       <div>
                         <span className="font-bold text-slate-800">{language === 'SW' ? 'Kiambatanisho cha PDF:' : 'PDF Attachment:'}</span>{' '}
-                        <span className="font-mono font-bold text-rose-700">
+                        <span className="font-mono font-bold text-slate-900">
                           {`Price_Sheet_${pendingEmailConfirm.qRef.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`}
                         </span>
                       </div>
@@ -1078,7 +1078,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                           }}
                           className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
                             pendingEmailConfirm.via === 'gmail'
-                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              ? 'bg-slate-900 text-white border-slate-900'
                               : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                           }`}
                         >
@@ -1092,7 +1092,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                           }}
                           className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
                             pendingEmailConfirm.via === 'smtp'
-                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              ? 'bg-slate-900 text-white border-slate-900'
                               : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                           }`}
                         >
@@ -1102,8 +1102,8 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                     </div>
 
                     {pendingEmailConfirm.via === 'gmail' && !hasGmailAuth && (
-                      <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
-                        <p className="text-[11px] font-semibold text-blue-900">
+                      <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 space-y-2">
+                        <p className="text-[11px] font-semibold text-slate-900">
                           {language === 'SW'
                             ? 'Ingia kwa akaunti yako ya Google hapa chini ili kutuma barua pepe hii pamoja na PDF moja kwa moja:'
                             : 'Sign in with your Google account below to send this email and PDF directly from Gmail:'}
@@ -1117,7 +1117,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                     )}
 
                     {emailError && (
-                      <p className="text-red-600 bg-red-50 border border-red-200 rounded-lg p-2 font-bold text-[10px]">
+                      <p className="text-slate-900 bg-slate-100 border border-slate-900 rounded-lg p-2 font-bold text-[10px]">
                         {emailError}
                       </p>
                     )}
@@ -1134,7 +1134,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                         type="button"
                         disabled={isSendingEmail || (pendingEmailConfirm.via === 'gmail' && !hasGmailAuth)}
                         onClick={handleConfirmSendEmail}
-                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                       >
                         <Mail className="h-3.5 w-3.5" />
                         <span>
@@ -1162,7 +1162,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                           setIsMessageDirty(false);
                           setCustomMsg(compileMessageText());
                         }}
-                        className="text-[9.5px] text-amber-600 hover:underline font-bold"
+                        className="text-[9.5px] text-slate-700 hover:underline font-bold"
                       >
                         [Reset to Template]
                       </button>
@@ -1170,12 +1170,12 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                     <button
                       type="button"
                       onClick={handleCopyClipboard}
-                      className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold hover:underline flex items-center gap-1"
+                      className="text-[10px] text-slate-900 dark:text-slate-100 font-bold hover:underline flex items-center gap-1"
                     >
                       {copiedStatus ? (
                         <>
-                          <Check className="h-3.5 w-3.5 text-emerald-500" />
-                          <span className="text-emerald-600 font-bold">Copied!</span>
+                          <Check className="h-3.5 w-3.5 text-slate-900 dark:text-slate-100" />
+                          <span className="text-slate-900 dark:text-slate-100 font-bold">Copied!</span>
                         </>
                       ) : (
                         <>
@@ -1189,7 +1189,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
 
                 {/* TEXTAREA EDITOR - Allows manual edit before send */}
                 <textarea
-                  className="w-full h-80 bg-slate-900 border border-slate-800 rounded-xl p-3 font-mono text-[10.5px] text-slate-100 leading-relaxed focus:outline-none focus:ring-1 focus:ring-emerald-500 shadow-inner resize-y"
+                  className="w-full h-80 bg-slate-900 border border-slate-800 rounded-xl p-3 font-mono text-[10.5px] text-slate-100 leading-relaxed focus:outline-none focus:ring-1 focus:ring-slate-500 shadow-inner resize-y"
                   value={customMsg}
                   onChange={(e) => {
                     setCustomMsg(e.target.value);
@@ -1233,7 +1233,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
             {sentHistory.length > 0 && (
               <button 
                 onClick={() => setSentHistory([])}
-                className="text-[10px] text-red-500 font-bold hover:underline"
+                className="text-[10px] text-slate-700 font-bold hover:underline"
               >
                 {language === 'SW' ? 'Futa Historia Yote' : 'Clear Log History'}
               </button>
@@ -1265,16 +1265,16 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                     )}
                     {quoteHistColCtrl.isVisible('contact') && (
                       <td className="py-2.5 font-mono text-[11px]">
-                        {h.customerPhone !== '-' && <span className="block text-emerald-600 dark:text-emerald-450">📞 {h.customerPhone}</span>}
-                        {h.customerEmail !== '-' && <span className="block text-indigo-600 dark:text-indigo-400">✉️ {h.customerEmail}</span>}
+                        {h.customerPhone !== '-' && <span className="block text-slate-800 dark:text-slate-200">📞 {h.customerPhone}</span>}
+                        {h.customerEmail !== '-' && <span className="block text-slate-700 dark:text-slate-300">✉️ {h.customerEmail}</span>}
                       </td>
                     )}
                     {quoteHistColCtrl.isVisible('channel') && (
                       <td className="py-2.5 text-center">
                         <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
                           h.channel === 'WhatsApp' 
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/35 dark:text-emerald-450 border border-emerald-500/20' 
-                            : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/35 dark:text-indigo-450 border border-indigo-500/20'
+                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 border border-slate-900' 
+                            : 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100 border border-slate-300'
                         }`}>
                           {h.channel}
                         </span>
@@ -1305,7 +1305,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
             {/* Modal Actions Bar (No-Print) */}
             <div className="p-4 bg-slate-50 dark:bg-slate-950/50 border-b flex justify-between items-center print:hidden">
               <div className="flex items-center gap-2">
-                <FileCheck className="h-5 w-5 text-indigo-600" />
+                <FileCheck className="h-5 w-5 text-slate-900 dark:text-slate-100" />
                 <span className="font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wide">
                   {language === 'SW' ? 'Muhakiki wa Quotation & PDF' : 'Quotation Document Preview'}
                 </span>
@@ -1314,7 +1314,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
               <div className="flex items-center gap-2.5 font-bold">
                 <button
                   onClick={() => printElement('quotation-printable-canvas', `Quotation_${clientName.replace(/\s+/g, '_') || 'Customer'}`)}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[10.5px] uppercase tracking-wide px-4 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                  className="bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[10.5px] uppercase tracking-wide px-4 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                 >
                   <Printer className="h-4 w-4" />
                   <span>{language === 'SW' ? 'Chapa au Hifadhi PDF' : 'Print / Export PDF'}</span>
@@ -1326,7 +1326,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                     alert(language === 'SW' ? 'Ankara imeandaliwa na kuhifadhiwa kiusalama!' : 'Quotation workbook successfully registered and generated!');
                     setIsPdfModalOpen(false);
                   }}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10.5px] uppercase tracking-wide px-3 py-2 rounded-lg shadow-sm transition-colors cursor-pointer"
+                  className="bg-slate-800 hover:bg-slate-700 text-white font-extrabold text-[10.5px] uppercase tracking-wide px-3 py-2 rounded-lg shadow-sm transition-colors cursor-pointer"
                 >
                   {language === 'SW' ? 'Hifadhi Leda' : 'Log Save'}
                 </button>
@@ -1351,11 +1351,11 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   {profile?.logoUrl ? (
                     <img src={profile.logoUrl} className="h-14 w-auto object-contain mb-2 max-w-[160px]" alt="Logo" referrerPolicy="no-referrer" />
                   ) : (
-                    <div className="text-indigo-600 font-sans font-black tracking-tighter text-lg bg-indigo-50 px-3.5 py-2 border rounded-xl uppercase inline-block mb-2">
+                    <div className="text-slate-900 font-sans font-black tracking-tighter text-lg bg-slate-100 px-3.5 py-2 border border-slate-300 rounded-xl uppercase inline-block mb-2">
                       🏢 {profile?.name || 'DUKA OS Enterprise'}
                     </div>
                   )}
-                  <h1 className="text-xl font-black tracking-tight uppercase text-indigo-900">
+                  <h1 className="text-xl font-black tracking-tight uppercase text-slate-900">
                     {language === 'SW' ? 'MAKADIRIO YA BEI / QUOTATION' : 'OFFICIAL PRICING QUOTATION'}
                   </h1>
                   <span className="text-[10px] font-mono text-slate-500 uppercase tracking-widest block mt-0.5">
@@ -1438,9 +1438,9 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                 {/* Buyer Client Side */}
                 <div>
                   <span className="font-bold text-[9.5px] text-slate-400 uppercase tracking-widest block mb-1">Client Details:</span>
-                  <div className="space-y-1 bg-indigo-50/15 p-3 rounded-xl border border-indigo-50">
+                  <div className="space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     {clientName.trim() ? (
-                      <strong className="text-indigo-900 text-sm uppercase block">🎯 {clientName.trim()}</strong>
+                      <strong className="text-slate-900 text-sm uppercase block">🎯 {clientName.trim()}</strong>
                     ) : (
                       <em className="text-slate-400 block">Valued Walk-In Customer</em>
                     )}
@@ -1452,7 +1452,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                       {customerEmail.trim() && (
                         <div>✉️ Email Address: <span className="font-mono">{customerEmail}</span></div>
                       )}
-                      <div className="text-[9.5px] text-slate-400 pt-1.5 border-t border-indigo-100/40 mt-1.5">
+                      <div className="text-[9.5px] text-slate-400 pt-1.5 border-t border-slate-200 mt-1.5">
                         Quote Issued: <span className="font-bold font-mono text-slate-700">{new Date().toLocaleDateString()}</span>
                       </div>
                       <div className="text-[9.5px] text-slate-400">
@@ -1493,7 +1493,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                           <td className="py-3 px-3 text-right font-mono font-black text-slate-800">
                             {(pricingType === 'wholesale' ? (item.wholesalePrice || item.sellingPrice) : item.sellingPrice).toLocaleString()} TZS
                           </td>
-                          <td className="py-3 px-3 text-center font-extrabold font-mono text-emerald-600">
+                          <td className="py-3 px-3 text-center font-extrabold font-mono text-slate-900">
                             {branchQty > 0 ? `${branchQty} pcs` : 'Out of Stock ❌'}
                           </td>
                         </tr>
@@ -1518,7 +1518,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   </div>
                   
                   {profile?.companyStamp && (
-                    <div className="p-2.5 bg-indigo-50/10 border border-indigo-100 rounded-lg text-indigo-800 italic text-[10px] font-serif">
+                    <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 italic text-[10px] font-serif">
                       🔒 Official Seal: "{profile.companyStamp}"
                     </div>
                   )}
@@ -1570,7 +1570,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                   </div>
 
                   <div className="flex flex-col items-center justify-center text-center">
-                    <div className="border-4 border-double border-indigo-700 text-indigo-800 dark:border-indigo-500 dark:text-indigo-400 rounded-full h-28 w-28 p-2 flex flex-col justify-center items-center select-none font-bold scale-90">
+                    <div className="border-4 border-double border-slate-900 text-slate-900 dark:border-slate-200 dark:text-slate-100 rounded-full h-28 w-28 p-2 flex flex-col justify-center items-center select-none font-bold scale-90">
                       <span className="text-[7px] uppercase font-black font-sans shrink-0 truncate max-w-[80px]">{profile?.name ? profile.name.substring(0, 18) : 'DUKA OS'}</span>
                       <span className="text-[10px] uppercase font-black tracking-widest shrink-0 py-0.5">CERTIFIED</span>
                       <span className="text-[7px] italic shrink-0 leading-none">Smart ERP</span>

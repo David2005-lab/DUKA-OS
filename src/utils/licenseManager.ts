@@ -44,7 +44,7 @@ export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
     id: 'Starter',
     name: 'Starter Package',
     tagline: 'Essential POS & stock control for a single retail shop',
-    priceLabel: 'TZS 45,000 / month',
+    priceLabel: 'TZS 30,000 / month',
     maxBranches: 1,
     maxProducts: 250,
     allowBranchTransfers: false,
@@ -63,7 +63,7 @@ export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
     id: 'Professional',
     name: 'Professional Package',
     tagline: 'Full billing, CRM, accounting & multi-branch control for growing businesses',
-    priceLabel: 'TZS 95,000 / month',
+    priceLabel: 'TZS 75,000 / month',
     maxBranches: 3,
     maxProducts: 2500,
     allowBranchTransfers: true,
@@ -95,7 +95,7 @@ export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
     id: 'Enterprise',
     name: 'Enterprise Unlimited',
     tagline: 'Complete multi-branch ERP with Online Storefront & Business Intelligence',
-    priceLabel: 'TZS 180,000 / month',
+    priceLabel: 'TZS 150,000 / month',
     maxBranches: 999,
     maxProducts: 999999,
     allowBranchTransfers: true,
@@ -122,9 +122,34 @@ export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
       'Business Intelligence & Executive Analytics',
       'Priority DEV TEK INNOVATION Support & Custom Seals'
     ],
-    badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200'
   }
 };
+
+export function getPackageTotalTzs(
+  tier: LicenseTier,
+  period: '1' | '3' | '6' | '12' | 'LIFETIME'
+): { price: number; discountLabel?: string } {
+  if (tier === 'Starter') {
+    if (period === '3') return { price: 85500, discountLabel: 'Okoa 5%' };
+    if (period === '6') return { price: 162000, discountLabel: 'Okoa 10%' };
+    if (period === '12') return { price: 306000, discountLabel: 'Okoa 15%' };
+    if (period === 'LIFETIME') return { price: 540000 };
+    return { price: 30000 };
+  } else if (tier === 'Professional') {
+    if (period === '3') return { price: 213750, discountLabel: 'Okoa 5%' };
+    if (period === '6') return { price: 405000, discountLabel: 'Okoa 10%' };
+    if (period === '12') return { price: 765000, discountLabel: 'Okoa 15%' };
+    if (period === 'LIFETIME') return { price: 1350000 };
+    return { price: 75000 };
+  } else {
+    if (period === '3') return { price: 427500, discountLabel: 'Okoa 5%' };
+    if (period === '6') return { price: 810000, discountLabel: 'Okoa 10%' };
+    if (period === '12') return { price: 1530000, discountLabel: 'Okoa 15%' };
+    if (period === 'LIFETIME') return { price: 2700000 };
+    return { price: 150000 };
+  }
+}
 
 const STORAGE_KEY = 'SmartERP_ActiveLicense_v1';
 const GENERATED_HISTORY_KEY = 'SmartERP_DevTekGeneratedLicenses_v1';
@@ -1085,7 +1110,9 @@ export function getActiveLicense(): LicenseInfo {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed: LicenseInfo = JSON.parse(stored);
+      const isLegacyKeyPrefix = (parsed.key || '').trim().toUpperCase().startsWith('DEVTEK-');
       const isLegacyAutoPlaceholder =
+        isLegacyKeyPrefix &&
         !parsed.isTrial &&
         parsed.clientName === 'Duka OS Enterprise' &&
         (parsed.durationLabel === '365 Days (1 Year)' || !parsed.durationLabel) &&

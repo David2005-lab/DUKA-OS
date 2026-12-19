@@ -362,7 +362,7 @@ export default function ZReportModal({
         {/* Header */}
         <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400 shrink-0">
+            <div className="h-10 w-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-white shrink-0">
               <Receipt className="h-5 w-5" />
             </div>
             <div>
@@ -370,7 +370,7 @@ export default function ZReportModal({
                 <h3 className="font-bold text-sm text-white">
                   {sw ? 'Funga Siku & Hesabu ya Shift (Z-Report)' : 'End-of-Day Z-Report & Shift Reconciliation'}
                 </h3>
-                <span className="font-mono text-[10px] font-bold text-emerald-300">
+                <span className="font-mono text-[10px] font-bold text-slate-300">
                   {zReportRef}
                 </span>
               </div>
@@ -392,8 +392,8 @@ export default function ZReportModal({
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
           {shiftClosedBanner && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 font-bold flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-slate-900 shrink-0" />
               <span>
                 {sw
                   ? 'Hesabu ya kufunga siku imehifadhiwa kwenye kumbukumbu za kudumu! Sasa unaweza kuchapisha au kutuma WhatsApp.'
@@ -403,16 +403,16 @@ export default function ZReportModal({
           )}
 
           {btStatusMsg && (
-            <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 font-semibold flex items-center gap-2">
-              <Bluetooth className="h-4 w-4 text-blue-600 shrink-0" />
+            <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 font-semibold flex items-center gap-2">
+              <Bluetooth className="h-4 w-4 text-slate-900 shrink-0" />
               <span>{btStatusMsg}</span>
             </div>
           )}
 
           {/* Payment Channel Breakdown Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
-              <div className="flex items-center justify-between text-emerald-700">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div className="flex items-center justify-between text-slate-700">
                 <span className="text-[10px] font-bold uppercase">{sw ? 'Mauzo ya Cash' : 'Cash Sales'}</span>
                 <Coins className="h-4 w-4" />
               </div>
@@ -421,8 +421,8 @@ export default function ZReportModal({
               </strong>
             </div>
 
-            <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-1">
-              <div className="flex items-center justify-between text-blue-700">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div className="flex items-center justify-between text-slate-700">
                 <span className="text-[10px] font-bold uppercase">{sw ? 'Lipa kwa Simu' : 'Mobile Money'}</span>
                 <Smartphone className="h-4 w-4" />
               </div>
@@ -431,8 +431,8 @@ export default function ZReportModal({
               </strong>
             </div>
 
-            <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-1">
-              <div className="flex items-center justify-between text-indigo-700">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div className="flex items-center justify-between text-slate-700">
                 <span className="text-[10px] font-bold uppercase">{sw ? 'Benki / Kadi' : 'Bank / Card'}</span>
                 <Building2 className="h-4 w-4" />
               </div>
@@ -441,8 +441,8 @@ export default function ZReportModal({
               </strong>
             </div>
 
-            <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1">
-              <div className="flex items-center justify-between text-amber-700">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div className="flex items-center justify-between text-slate-700">
                 <span className="text-[10px] font-bold uppercase">{sw ? 'Mikopo / Madeni' : 'Credit / Debt'}</span>
                 <CreditCard className="h-4 w-4" />
               </div>
@@ -455,7 +455,7 @@ export default function ZReportModal({
           {/* Cash & Mobile Money Reconciliation Inputs */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
             <div className="font-bold text-slate-800 uppercase text-[10px] tracking-wider flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-blue-600" />
+              <Clock className="h-3.5 w-3.5 text-slate-800" />
               <span>{sw ? 'Kikokotoo cha Kuhakiki Cash vs Pesa ya Simu' : 'Cash vs Mobile Money Reconciliation Calculator'}</span>
             </div>
 
@@ -483,7 +483,7 @@ export default function ZReportModal({
                   placeholder={String(expectedCashInDrawer)}
                   value={countedPhysicalCash}
                   onChange={e => setCountedPhysicalCash(e.target.value)}
-                  className="w-full bg-white border border-blue-400 rounded-lg px-3 py-2 font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-white border border-slate-400 rounded-lg px-3 py-2 font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
               </div>
 
@@ -497,7 +497,7 @@ export default function ZReportModal({
                   placeholder={String(mobileMoneySales)}
                   value={countedMobileMoney}
                   onChange={e => setCountedMobileMoney(e.target.value)}
-                  className="w-full bg-white border border-emerald-400 rounded-lg px-3 py-2 font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full bg-white border border-slate-400 rounded-lg px-3 py-2 font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
               </div>
 
@@ -573,7 +573,7 @@ export default function ZReportModal({
                 <span className="text-slate-500">{sw ? 'Malipo ya Benki / Kadi:' : 'Bank / Card Payments:'}</span>
                 <strong>TZS {bankCardSales.toLocaleString()}</strong>
               </div>
-              <div className="flex justify-between text-amber-700">
+              <div className="flex justify-between text-slate-700">
                 <span>
                   {sw
                     ? `Ankara za Mkopo Leo (${todayCreditInvoices.length}):`
@@ -581,7 +581,7 @@ export default function ZReportModal({
                 </span>
                 <strong>TZS {creditIssuedTotal.toLocaleString()}</strong>
               </div>
-              <div className="flex justify-between text-rose-600">
+              <div className="flex justify-between text-slate-700">
                 <span>
                   {sw
                     ? `Matumizi ya Fedha Taslimu Leo (${todayExpenseTx.length}):`
@@ -615,10 +615,10 @@ export default function ZReportModal({
                 <span
                   className={`font-bold text-[11px] uppercase ${
                     cashVariance === 0
-                      ? 'text-emerald-700'
+                      ? 'text-slate-900'
                       : cashVariance > 0
-                      ? 'text-blue-700'
-                      : 'text-rose-700'
+                      ? 'text-slate-700'
+                      : 'text-slate-900'
                   }`}
                 >
                   {cashVariance === 0
@@ -643,10 +643,10 @@ export default function ZReportModal({
                 <span
                   className={`font-bold text-[11px] uppercase ${
                     mobileVariance === 0
-                      ? 'text-emerald-700'
+                      ? 'text-slate-900'
                       : mobileVariance > 0
-                      ? 'text-blue-700'
-                      : 'text-rose-700'
+                      ? 'text-slate-700'
+                      : 'text-slate-900'
                   }`}
                 >
                   {mobileVariance === 0
@@ -667,10 +667,10 @@ export default function ZReportModal({
                 <span
                   className={`font-bold text-[11px] uppercase ${
                     combinedVariance === 0
-                      ? 'text-emerald-700'
+                      ? 'text-slate-900'
                       : combinedVariance > 0
-                      ? 'text-blue-700'
-                      : 'text-rose-700'
+                      ? 'text-slate-700'
+                      : 'text-slate-900'
                   }`}
                 >
                   {combinedVariance === 0
@@ -710,17 +710,17 @@ export default function ZReportModal({
                         TZS {rec.countedCash.toLocaleString()}
                       </span>
                       {typeof rec.countedMobileMoney === 'number' && (
-                        <span className="text-blue-700 text-[10px]">
+                        <span className="text-slate-600 text-[10px]">
                           · Simu {rec.countedMobileMoney.toLocaleString()}
                         </span>
                       )}
                       <span
                         className={`font-bold ${
                           rec.variance + (rec.mobileVariance || 0) === 0
-                            ? 'text-emerald-700'
+                            ? 'text-slate-900'
                             : rec.variance + (rec.mobileVariance || 0) > 0
-                            ? 'text-blue-700'
-                            : 'text-rose-700'
+                            ? 'text-slate-700'
+                            : 'text-slate-900'
                         }`}
                       >
                         {rec.variance + (rec.mobileVariance || 0) === 0
@@ -746,7 +746,7 @@ export default function ZReportModal({
             onClick={handleConfirmCloseShift}
             className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            <ShieldCheck className="h-4 w-4 text-white" />
             <span>{sw ? 'Hifadhi & Funga Shift' : 'Log & Reconcile Shift'}</span>
           </button>
 
@@ -754,7 +754,7 @@ export default function ZReportModal({
             <button
               type="button"
               onClick={handleSendWhatsAppToOwner}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
             >
               <Send className="h-3.5 w-3.5" />
               <span>{sw ? 'Tuma WhatsApp Kwa Mmiliki' : 'Send Z-Report to Owner WhatsApp'}</span>
@@ -765,7 +765,7 @@ export default function ZReportModal({
                 type="button"
                 disabled={btPrinting}
                 onClick={() => void handleBluetoothThermalZReport()}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs disabled:opacity-50"
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs disabled:opacity-50"
               >
                 <Bluetooth className="h-3.5 w-3.5" />
                 <span>{btPrinting ? (sw ? 'Inachapisha...' : 'Printing BT...') : `BT (${getPrinterPaperWidth()})`}</span>
@@ -775,7 +775,7 @@ export default function ZReportModal({
             <button
               type="button"
               onClick={handlePrintZReport}
-              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
             >
               <Printer className="h-3.5 w-3.5" />
               <span>{sw ? 'Chapa Z-Report' : 'Print Z-Report'}</span>

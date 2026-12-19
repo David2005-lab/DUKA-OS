@@ -132,6 +132,9 @@ const DEFAULT_PROFILE: BusinessConfig = {
   website: 'https://devtek.co.tz',
   description: 'DUKA OS - High-density Enterprise-Grade ERP Suite, Powered by Dev Tek Innovation.',
   logoUrl: '',
+  lipaNamba: '',
+  lipaNetwork: 'M-Pesa',
+  lipaAccountName: '',
   unlimitedBranches: true,
   companyStamp: 'OFFICIAL REGISTERED COMPLIANCE SEAL - DUKA OS',
   qrCodeSeed: 'DUKA-OS-LEDGER-VERIFY',
@@ -194,6 +197,24 @@ export const db = {
     list.push(employee);
     db.saveEmployees(list, userEmail);
     db.logAudit('CREATE', 'Employee', `Created employee profile for ${employee.name} as ${employee.role}`, userEmail);
+  },
+  updateEmployee: (employee: Employee, userEmail: string) => {
+    const list = db.getEmployees();
+    const idx = list.findIndex((e) => e.id === employee.id);
+    if (idx !== -1) {
+      list[idx] = employee;
+      db.saveEmployees(list, userEmail);
+      db.logAudit('UPDATE', 'Employee', `Updated employee profile/PIN for ${employee.name} (${employee.role})`, userEmail);
+    }
+  },
+  deleteEmployee: (id: string, userEmail: string) => {
+    const list = db.getEmployees();
+    const target = list.find((e) => e.id === id);
+    const next = list.filter((e) => e.id !== id);
+    db.saveEmployees(next, userEmail);
+    if (target) {
+      db.logAudit('DELETE', 'Employee', `Removed employee profile ${target.name} (${target.role})`, userEmail);
+    }
   },
   updateEmployeeAttendance: (employeeId: string, date: string, status: 'Present' | 'Absent' | 'Leave' | 'Late', userEmail: string) => {
     const employees = db.getEmployees();

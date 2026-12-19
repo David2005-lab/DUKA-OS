@@ -46,11 +46,11 @@ export default function GuidedTour({ show, onClose, setActiveTab, language = 'SW
       desc: isSw
         ? 'Duka OS inaunganisha mauzo yako, stoki, ankara, akaunti za wateja, na ripoti za fedha katika sehemu moja iliyopangwa vizuri.'
         : 'Duka OS brings your sales, inventory, invoicing, customer accounts, and financial reporting together in one organized workspace.',
-      icon: <Sparkles className="h-5 w-5 text-blue-600" />,
+      icon: <Sparkles className="h-5 w-5 text-slate-900" />,
       visual: (
         <div className="h-28 bg-slate-50 rounded-xl border border-slate-200 flex flex-col items-center justify-center p-4 text-center space-y-2">
-          <div className="h-10 w-10 bg-blue-50 rounded-full flex items-center justify-center border border-blue-200">
-            <Award className="h-5 w-5 text-blue-600" />
+          <div className="h-10 w-10 bg-slate-900 text-white rounded-full flex items-center justify-center border border-slate-900">
+            <Award className="h-5 w-5 text-white" />
           </div>
           <div>
             <span className="font-bold text-xs text-slate-900 block">Duka OS Enterprise Suite</span>
@@ -70,14 +70,14 @@ export default function GuidedTour({ show, onClose, setActiveTab, language = 'SW
       desc: isSw
         ? 'Skani barcode au tafuta bidhaa, weka kwenye kikapu, toa punguzo, chagua njia ya malipo, na chapisha risiti ya 80mm au ankara ya A4.'
         : 'Scan barcodes or search products, add items to the cart, apply discounts, select a payment method, and print 80mm thermal receipts or A4 invoices.',
-      icon: <ShoppingCart className="h-5 w-5 text-emerald-600" />,
+      icon: <ShoppingCart className="h-5 w-5 text-slate-900" />,
       visual: (
         <div className="h-28 bg-slate-50 rounded-xl border border-slate-200 p-3 flex flex-col justify-between font-mono text-xs">
           <div className="flex justify-between items-center border-b border-slate-200 pb-1">
             <span className="font-bold text-slate-500 uppercase text-[10px]">
               {isSw ? 'Kaunta #01' : 'POS Terminal #01'}
             </span>
-            <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">
+            <span className="px-2 py-0.5 rounded bg-slate-900 text-white border border-slate-900 font-bold text-[10px]">
               {isSw ? 'TAYARI' : 'READY'}
             </span>
           </div>
@@ -93,7 +93,7 @@ export default function GuidedTour({ show, onClose, setActiveTab, language = 'SW
           </div>
           <div className="flex justify-between border-t border-slate-200 pt-1 font-bold text-xs text-slate-900">
             <span>{isSw ? 'JUMLA YA KULIPA:' : 'TOTAL DUE:'}</span>
-            <span className="text-emerald-700">TZS 85,500</span>
+            <span className="text-slate-900 font-black">TZS 85,500</span>
           </div>
         </div>
       )
@@ -105,14 +105,14 @@ export default function GuidedTour({ show, onClose, setActiveTab, language = 'SW
       desc: isSw
         ? 'Fuatilia idadi ya bidhaa kwa kila tawi, weka kiwango cha chini cha tahadhari, tengeneza barcode/QR za rafu, na hamisha mzigo baina ya matawi.'
         : 'Track product quantities by branch, configure minimum reorder thresholds, generate shelf barcode/QR labels, and transfer stock between locations.',
-      icon: <Package className="h-5 w-5 text-blue-600" />,
+      icon: <Package className="h-5 w-5 text-slate-900" />,
       visual: (
         <div className="h-28 bg-slate-50 rounded-xl border border-slate-200 p-3 flex flex-col justify-between">
           <div className="flex justify-between items-center">
             <span className="font-bold text-[11px] text-slate-500 uppercase">
               {isSw ? 'Udhibiti wa Stoki' : 'Branch Stock Control'}
             </span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-900 border border-slate-300">
               {isSw ? 'TAHADHARI YA STOKI' : 'LOW STOCK ALERT'}
             </span>
           </div>
@@ -125,7 +125,7 @@ export default function GuidedTour({ show, onClose, setActiveTab, language = 'SW
                 {isSw ? 'Kiwango cha Chini: Mifuko 15' : 'Reorder Threshold: 15 Bags'}
               </span>
             </div>
-            <span className="font-mono font-bold text-xs text-rose-600">
+            <span className="font-mono font-bold text-xs text-slate-900">
               {isSw ? 'Imebaki 8' : '8 Bags Left'}
             </span>
           </div>
@@ -139,14 +139,14 @@ export default function GuidedTour({ show, onClose, setActiveTab, language = 'SW
       desc: isSw
         ? 'Kagua, chapisha na pakua PDF za ankara za biashara, risiti za mauzo, na bei za wateja (quotations) zenye muhuri wa kidijitali.'
         : 'Preview, print, and download formatted PDFs for commercial invoices, sales receipts, and customer price quotations with digital verification seals.',
-      icon: <FileText className="h-5 w-5 text-blue-600" />,
+      icon: <FileText className="h-5 w-5 text-slate-900" />,
       visual: (
         <div className="h-28 bg-slate-50 rounded-xl border border-slate-200 p-3 flex flex-col gap-2 justify-center">
           <div className="grid grid-cols-2 gap-2 text-center">
             <div className="p-2.5 bg-white border border-slate-200 rounded-lg text-slate-700 font-semibold text-xs">
               {isSw ? 'Ankara ya A4' : 'A4 Commercial Invoice'}
             </div>
-            <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 font-semibold text-xs">
+            <div className="p-2.5 bg-slate-900 border border-slate-900 rounded-lg text-white font-semibold text-xs">
               {isSw ? 'Risiti ya 80mm' : '80mm Thermal Receipt'}
             </div>
           </div>
@@ -172,7 +172,7 @@ export default function GuidedTour({ show, onClose, setActiveTab, language = 'SW
           </div>
           <div className="p-1.5 bg-white rounded border border-slate-200 text-[11px] font-mono flex items-center justify-between">
             <span className="text-slate-500">[12:44:05] INVOICE</span>
-            <span className="font-semibold text-emerald-700">INV-2026-001</span>
+            <span className="font-semibold text-slate-900">INV-2026-001</span>
           </div>
         </div>
       )
@@ -184,17 +184,17 @@ export default function GuidedTour({ show, onClose, setActiveTab, language = 'SW
       desc: isSw
         ? 'Unaweza kufungua mwongozo huu muda wowote kwenye upau wa juu, au bonyeza Cmd/Ctrl + K kutafuta sehemu yoyote kwa haraka.'
         : 'You can reopen this tour anytime from the top workspace bar, or press Cmd/Ctrl + K to quickly search and jump to any module.',
-      icon: <CheckCircle2 className="h-5 w-5 text-emerald-600" />,
+      icon: <CheckCircle2 className="h-5 w-5 text-slate-900" />,
       visual: (
-        <div className="h-28 bg-emerald-50/50 rounded-xl border border-emerald-200 p-4 flex flex-col items-center justify-center text-center space-y-2">
-          <div className="h-9 w-9 bg-emerald-600 text-white rounded-full flex items-center justify-center">
+        <div className="h-28 bg-slate-50 rounded-xl border border-slate-200 p-4 flex flex-col items-center justify-center text-center space-y-2">
+          <div className="h-9 w-9 bg-slate-900 text-white rounded-full flex items-center justify-center">
             <CheckCircle2 className="h-5 w-5" />
           </div>
           <div>
-            <strong className="text-xs text-emerald-900 block font-bold">
+            <strong className="text-xs text-slate-900 block font-bold">
               {isSw ? 'Mfumo Uko Tayari' : 'Workspace Ready'}
             </strong>
-            <span className="text-[10px] text-emerald-700 block font-semibold">Duka OS Enterprise Suite</span>
+            <span className="text-[10px] text-slate-600 block font-semibold">Duka OS Enterprise Suite</span>
           </div>
         </div>
       )
@@ -242,7 +242,7 @@ export default function GuidedTour({ show, onClose, setActiveTab, language = 'SW
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg">{step.icon}</div>
             <div>
-              <span className="text-[10px] text-blue-600 uppercase font-bold tracking-wider block">
+              <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider block">
                 {isSw ? `Hatua ya ${currentStep + 1} kati ya ${steps.length}` : `Step ${currentStep + 1} of ${steps.length}`}
               </span>
               <strong className="text-sm text-slate-900 block font-bold">{step.title}</strong>

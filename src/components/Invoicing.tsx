@@ -325,10 +325,10 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
     switch (selectedTemplate) {
       case 'Corporate':
         return {
-          card: 'border-t-8 border-t-blue-800 bg-white font-serif tracking-normal p-8',
-          headerBg: 'bg-blue-50/50 p-4 border rounded',
-          accentText: 'text-blue-900',
-          tableHead: 'bg-blue-900 text-white font-bold'
+          card: 'border-t-8 border-t-slate-900 bg-white font-serif tracking-normal p-8',
+          headerBg: 'bg-slate-100 p-4 border border-slate-200 rounded',
+          accentText: 'text-slate-900',
+          tableHead: 'bg-slate-900 text-white font-bold'
         };
       case 'Executive':
         return {
@@ -339,10 +339,10 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
         };
       case 'Premium':
         return {
-          card: 'border-t-8 border-t-purple-800 bg-white p-8 font-sans',
-          headerBg: 'bg-purple-50/40 p-5 rounded-lg border border-purple-100',
-          accentText: 'text-purple-900',
-          tableHead: 'bg-purple-900 text-white font-bold'
+          card: 'border-t-8 border-t-slate-950 bg-white p-8 font-sans',
+          headerBg: 'bg-slate-100 p-5 rounded-lg border border-slate-200',
+          accentText: 'text-slate-900',
+          tableHead: 'bg-slate-900 text-white font-bold'
         };
       case 'Retail':
         return {
@@ -360,17 +360,17 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
         };
       case 'Luxury':
         return {
-          card: 'border-2 border-amber-500 bg-stone-950 text-amber-500 p-10 font-serif shadow-2xl',
-          headerBg: 'border border-amber-900/60 bg-stone-900 p-6',
-          accentText: 'text-amber-400',
-          tableHead: 'bg-amber-500 text-black font-extrabold'
+          card: 'border-2 border-stone-800 bg-stone-950 text-stone-100 p-10 font-serif shadow-2xl',
+          headerBg: 'border border-stone-800 bg-stone-900 p-6',
+          accentText: 'text-white',
+          tableHead: 'bg-white text-black font-extrabold'
         };
       default: // Modern
         return {
           card: 'border bg-white rounded-xl shadow-lg font-sans p-8',
-          headerBg: 'bg-indigo-50/20 p-5 rounded-lg border border-indigo-120/40',
-          accentText: 'text-indigo-950',
-          tableHead: 'bg-indigo-950 text-white font-bold'
+          headerBg: 'bg-slate-50 p-5 rounded-lg border border-slate-200',
+          accentText: 'text-slate-950',
+          tableHead: 'bg-slate-950 text-white font-bold'
         };
     }
   };
@@ -573,7 +573,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
             <button
               type="submit"
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-lg leading-none shadow"
+              className="bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 px-6 rounded-lg leading-none shadow"
             >
               Sign & Commit Invoice to Ledgers
             </button>
@@ -602,7 +602,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                   <button
                     type="button"
                     onClick={() => openQRGenerator({ type: 'invoice' })}
-                    className="text-[10px] text-blue-600 dark:text-blue-400 hover:text-blue-700 font-extrabold flex items-center gap-1 cursor-pointer bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded border border-blue-200/50"
+                    className="text-[10px] text-slate-900 dark:text-slate-100 hover:text-black font-extrabold flex items-center gap-1 cursor-pointer bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200"
                     title={language === 'SW' ? 'Tengeneza QR Code kwa Ankara' : 'Generate QR Code for Invoices'}
                   >
                     <QrCode className="h-3 w-3" />
@@ -628,7 +628,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                     onClick={() => setInvoiceListFilter('unpaid')}
                     className={`flex-1 py-1.5 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       invoiceListFilter === 'unpaid'
-                        ? 'bg-white text-rose-700 shadow-xs'
+                        ? 'bg-white text-slate-900 shadow-xs font-bold'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -637,11 +637,11 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                 </div>
 
                 {unpaidList.length > 0 && (
-                  <div className="px-2.5 py-2 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-amber-900">
+                  <div className="px-2.5 py-2 rounded-lg bg-slate-100 border border-slate-300 flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-slate-900">
                       {language === 'SW' ? 'Jumla ya Madeni:' : 'Total Unpaid:'}
                     </span>
-                    <span className="font-mono font-bold text-rose-700 tabular-nums">
+                    <span className="font-mono font-bold text-slate-950 tabular-nums">
                       TZS {unpaidTotal.toLocaleString()}
                     </span>
                   </div>
@@ -673,14 +673,18 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                         }}
                         className={`w-full text-left p-3 rounded-lg border flex flex-col justify-between transition-all hover:bg-slate-50/50 cursor-pointer ${
                           selectedInvoice?.id === inv.id
-                            ? 'border-indigo-600 bg-indigo-50/15'
+                            ? 'border-slate-900 bg-slate-100/70'
                             : 'border-slate-100 dark:border-slate-850'
                         }`}
                       >
                         <div className="flex justify-between w-full">
                           <span className="font-bold text-xs text-slate-900 dark:text-white">{inv.invoiceNumber}</span>
                           <span className={`text-[9px] px-2 py-0.5 rounded font-black ${
-                            inv.status === 'Paid' ? 'bg-green-100 text-green-900' : inv.status === 'Pending' ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-900'
+                            inv.status === 'Paid'
+                              ? 'bg-slate-900 text-white'
+                              : inv.status === 'Pending'
+                              ? 'bg-slate-200 text-slate-900'
+                              : 'bg-slate-100 border border-slate-400 text-slate-900'
                           }`}>
                             {inv.status}
                           </span>
@@ -719,13 +723,13 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
                                 title={language === 'SW' ? `Kumbusha deni la TZS ${balanceDue.toLocaleString()} kwa WhatsApp` : `Remind TZS ${balanceDue.toLocaleString()} balance on WhatsApp`}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 text-[9px] font-extrabold"
                               >
                                 <Send className="h-2.5 w-2.5" />
                                 <span>{language === 'SW' ? 'Kumbusha Deni' : 'Remind'}</span>
                               </a>
                             )}
-                            <span className="text-[11px] font-mono font-black text-indigo-750 dark:text-indigo-400">
+                            <span className="text-[11px] font-mono font-black text-slate-900 dark:text-slate-100">
                               TZS {(unpaid ? balanceDue : inv.grandTotal).toLocaleString()}
                             </span>
                           </div>
@@ -767,7 +771,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                   <select
                     value={selectedInvoice.status}
                     onChange={(e) => updateInvoiceStatusLocal(selectedInvoice.id, e.target.value as InvoiceStatus)}
-                    className="bg-white dark:bg-slate-950 border border-slate-200 rounded px-2 py-1 font-bold text-emerald-800"
+                    className="bg-white dark:bg-slate-950 border border-slate-200 rounded px-2 py-1 font-bold text-slate-900 dark:text-slate-100"
                   >
                     {['Draft', 'Pending', 'Sent', 'Approved', 'Partially Paid', 'Paid', 'Overdue', 'Cancelled', 'Refunded'].map((stType) => (
                       <option key={stType} value={stType}>Mark as {stType}</option>
@@ -779,7 +783,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     onClick={() => printElement('printable-area-canvas', `Invoice_${selectedInvoice.invoiceNumber || selectedInvoice.id}`)}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs animate-fade-in"
+                    className="bg-slate-900 hover:bg-slate-800 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs animate-fade-in"
                     title={language === 'SW' ? 'Chapa hati hii ya PDF ya kiwango cha thabiti' : 'Print this high-fidelity PDF invoice using standard driver'}
                   >
                     <Printer className="h-3.5 w-3.5" />
@@ -790,8 +794,8 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                     onClick={() => setShowPrinterDebugger(!showPrinterDebugger)}
                     className={`font-black py-1.5 px-3 rounded-lg flex items-center gap-1 cursor-pointer text-xs transition-colors ${
                       showPrinterDebugger 
-                        ? 'bg-amber-600 hover:bg-amber-700 text-white' 
-                        : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-350 hover:bg-slate-300 text-slate-700 dark:text-slate-300'
+                        ? 'bg-slate-900 hover:bg-slate-800 text-white' 
+                        : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-300'
                     }`}
                     title={language === 'SW' ? 'Fungua daktari wa utatuzi wa matatizo ya chapa' : 'Launch custom printer console & debug suite'}
                   >
@@ -801,7 +805,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
                   <button
                     onClick={() => setIsWhatsAppModalOpen(true)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
+                    className="bg-slate-800 hover:bg-slate-700 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
                     title={language === 'SW' ? 'Tuma kwa mteja kupitia WhatsApp' : 'Dispatch invoice via WhatsApp'}
                   >
                     <Send className="h-3.5 w-3.5" />
@@ -813,7 +817,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                       href={buildDebtReminderUrl(selectedInvoice)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="bg-amber-600 hover:bg-amber-700 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
+                      className="bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
                       title={language === 'SW' ? 'Tuma ukumbusho wa malipo ya deni kwa WhatsApp moja kwa moja' : 'Send 1-click payment reminder via WhatsApp'}
                     >
                       <Send className="h-3.5 w-3.5" />
@@ -824,7 +828,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                   <button
                     type="button"
                     onClick={() => openQRGenerator({ type: 'invoice', invoice: selectedInvoice })}
-                    className="bg-blue-600 hover:bg-blue-700 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
+                    className="bg-slate-900 hover:bg-slate-800 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
                     title={language === 'SW' ? 'Tengeneza msimbo wa QR, stika au hati ya ukaguzi ya ankara hii' : 'Generate QR code, label sticker or audit slip for this invoice'}
                   >
                     <QrCode className="h-3.5 w-3.5" />
@@ -842,7 +846,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                         loadData();
                       }
                     }}
-                    className="bg-rose-600 hover:bg-rose-700 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
+                    className="bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
                     title={language === 'SW' ? 'Futa Ankara hii' : 'Delete this Invoice'}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -855,15 +859,15 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
               {showPrinterDebugger && (() => {
                 const diag = debugPrintableCanvas();
                 return (
-                  <div className="bg-amber-500/5 dark:bg-amber-950/10 border border-amber-500/20 rounded-xl p-4 mb-4 select-none animate-fade-in text-xs no-print">
-                    <div className="flex items-center justify-between border-b border-amber-500/20 pb-2 mb-3">
-                      <div className="font-extrabold text-amber-850 text-amber-800 dark:text-amber-400 flex items-center gap-2 text-sm uppercase">
-                        <Wrench className="h-4 w-4 text-amber-600 animate-spin-slow" />
+                  <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl p-4 mb-4 select-none animate-fade-in text-xs no-print">
+                    <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 mb-3">
+                      <div className="font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2 text-sm uppercase">
+                        <Wrench className="h-4 w-4 text-slate-700 dark:text-slate-300 animate-spin-slow" />
                         <span>SMART PRINTER RESOLUTION CONSOLE & DIAGNOSTICS</span>
                       </div>
                       <button 
                         onClick={() => setShowPrinterDebugger(false)} 
-                        className="text-amber-700 dark:text-amber-500 hover:text-amber-900 font-bold p-1 rounded-full cursor-pointer hover:bg-amber-500/10"
+                        className="text-slate-600 dark:text-slate-400 hover:text-slate-900 font-bold p-1 rounded-full cursor-pointer hover:bg-slate-200/60"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -878,7 +882,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                         <div className="space-y-1">
                           <div className="flex justify-between items-center font-bold text-slate-500 text-[10px]">
                             <span>CUSTOM MARGIN RESIZE:</span>
-                            <span className="text-indigo-600 dark:text-indigo-400 font-black">{printPadding} mm</span>
+                            <span className="text-slate-900 dark:text-slate-100 font-black">{printPadding} mm</span>
                           </div>
                           <input 
                             type="range" 
@@ -886,7 +890,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                             max="25" 
                             value={printPadding} 
                             onChange={(e) => setPrintPadding(parseInt(e.target.value))} 
-                            className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg"
+                            className="w-full accent-slate-900 cursor-pointer h-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg"
                           />
                         </div>
 
@@ -896,7 +900,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                             type="checkbox" 
                             checked={inkSaverMode} 
                             onChange={(e) => setInkSaverMode(e.target.checked)} 
-                            className="accent-indigo-600 rounded mt-0.5" 
+                            className="accent-slate-900 rounded mt-0.5" 
                           />
                           <div className="text-[10px] text-slate-600 dark:text-slate-400 leading-tight">
                             <span className="font-extrabold block text-slate-700 dark:text-slate-200">ECO INK SAVER MODE</span>
@@ -911,7 +915,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                         
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] leading-relaxed">
                           <div className="flex items-start gap-1.5">
-                            <span className={diag.canvasFound ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                            <span className={diag.canvasFound ? "text-slate-900 dark:text-slate-100 font-bold" : "text-slate-500 font-bold"}>
                               {diag.canvasFound ? "✓" : "✗"}
                             </span>
                             <div>
@@ -921,7 +925,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                           </div>
 
                           <div className="flex items-start gap-1.5">
-                            <span className="text-indigo-600 font-bold">●</span>
+                            <span className="text-slate-900 dark:text-slate-100 font-bold">●</span>
                             <div>
                               <span className="font-bold block">Document Complexity Density</span>
                               <span className="text-[10px] text-slate-400">Contains {diag.elementCount} active markup vector elements</span>
@@ -929,7 +933,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                           </div>
 
                           <div className="flex items-start gap-1.5">
-                            <span className={diag.hasDarkBackground ? "text-amber-500 font-bold" : "text-emerald-500 font-bold"}>
+                            <span className={diag.hasDarkBackground ? "text-slate-700 dark:text-slate-300 font-bold" : "text-slate-900 dark:text-slate-100 font-bold"}>
                               {diag.hasDarkBackground ? "⚠" : "✓"}
                             </span>
                             <div>
@@ -939,7 +943,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                           </div>
 
                           <div className="flex items-start gap-1.5">
-                            <span className="text-emerald-600 font-bold">📄</span>
+                            <span className="text-slate-700 dark:text-slate-300 font-bold">📄</span>
                             <div>
                               <span className="font-bold block">Expected Page Count</span>
                               <span className="text-[10px] text-slate-400">Fits inside ~{diag.estimatedPages} standard A4 printable sheets</span>
@@ -954,7 +958,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                               <li key={`rec-${rIdx}`}>{rec}</li>
                             ))}
                             {diag.issues.map((iss, iIdx) => (
-                              <li key={`iss-${iIdx}`} className="text-amber-600 dark:text-amber-400 font-semibold">{iss}</li>
+                              <li key={`iss-${iIdx}`} className="text-slate-800 dark:text-slate-200 font-semibold">{iss}</li>
                             ))}
                           </ul>
                         </div>
@@ -962,18 +966,18 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                     </div>
                     
                     {/* Diagnostic Actions row */}
-                    <div className="mt-3 pt-3 border-t border-amber-500/15 flex flex-wrap justify-between items-center gap-2">
+                    <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-2">
                       <span className="text-[10px] text-slate-400 italic">Verify your layout in real-time. Use 'A4 simulated bounds' to trace dimensions.</span>
                       <div className="flex gap-2">
                         <button 
                           onClick={() => printElement('printable-area-canvas', `Invoice_${selectedInvoice.invoiceNumber || selectedInvoice.id}`)}
-                          className="bg-slate-500 hover:bg-slate-650 hover:bg-slate-600 text-white px-3 py-1.5 rounded-lg font-bold text-[10px] tracking-wider uppercase cursor-pointer"
+                          className="bg-slate-600 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg font-bold text-[10px] tracking-wider uppercase cursor-pointer"
                         >
                           Raw Spooler Test
                         </button>
                         <button 
                           onClick={() => printCanvasToPDF(`Invoice_${selectedInvoice.invoiceNumber || selectedInvoice.id}`, printPadding, inkSaverMode)}
-                          className="bg-indigo-650 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded-lg font-extrabold text-[10px] tracking-wider uppercase cursor-pointer flex items-center gap-1.5 shadow"
+                          className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-1.5 rounded-lg font-extrabold text-[10px] tracking-wider uppercase cursor-pointer flex items-center gap-1.5 shadow"
                         >
                           <Printer className="h-3.5 w-3.5" />
                           <span>Trigger PDF Rendering</span>
@@ -986,7 +990,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
               {/* ACTIVE RENDERED INVOICE VIEW TEMPLATE SHEET */}
               <div 
-                className={`${tStyles.card} ${showPrinterDebugger ? "ring-2 ring-amber-500 border-amber-400 relative before:content-['A4_SIMULATED_PAGE_BOUNDS'] before:absolute before:top-2 before:right-2 before:text-[8px] before:font-bold before:bg-amber-100 before:text-amber-800 before:px-1.5 before:py-0.5 before:rounded before:z-50 shadow-2xl transition-all" : ""}`} 
+                className={`${tStyles.card} ${showPrinterDebugger ? "ring-2 ring-slate-900 border-slate-400 relative before:content-['A4_SIMULATED_PAGE_BOUNDS'] before:absolute before:top-2 before:right-2 before:text-[8px] before:font-bold before:bg-slate-900 before:text-white before:px-1.5 before:py-0.5 before:rounded before:z-50 shadow-2xl transition-all" : ""}`} 
                 id="printable-area-canvas"
                 style={showPrinterDebugger ? { padding: `${printPadding}mm` } : undefined}
               >
@@ -997,10 +1001,10 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                     {profileConfig?.logoUrl ? (
                       <img src={profileConfig.logoUrl} className="h-12 w-auto object-contain mb-2" alt="Business Logo" referrerPolicy="no-referrer" />
                     ) : (
-                      <span className="text-xl font-black text-indigo-900 border-l-4 border-indigo-600 pl-2 uppercase">{profileConfig?.name || 'DUKA OS Suite'}</span>
+                      <span className="text-xl font-black text-slate-900 border-l-4 border-slate-900 pl-2 uppercase">{profileConfig?.name || 'DUKA OS Suite'}</span>
                     )}
                     <h2 className="text-xl font-extrabold tracking-tight mt-1 uppercase text-slate-800">{selectedInvoice.invoiceNumber}</h2>
-                    <span className="text-[10px] font-mono text-slate-400 block mt-1">Status: <span className="font-bold text-indigo-700 uppercase">{selectedInvoice.status}</span></span>
+                    <span className="text-[10px] font-mono text-slate-400 block mt-1">Status: <span className="font-bold text-slate-900 uppercase">{selectedInvoice.status}</span></span>
                   </div>
 
                   {/* QR Invoice Authenticator Verification box with full invoice details */}
@@ -1038,8 +1042,14 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                       <div>VAT Code: {profileConfig?.vatNumber || '00-000000'}</div>
                       <div>Contact email: {profileConfig?.email || 'sales@enterprise.com'}</div>
                       <div>Phone Whatsapp: {profileConfig?.phone || '000'}</div>
-                      <div className="pt-1.5 mt-1.5 border-t border-slate-200/60 text-[10px] font-bold text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5 leading-none">
-                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                      {profileConfig?.lipaNamba && (
+                        <div className="font-mono font-bold text-slate-900 pt-0.5">
+                          {profileConfig.lipaNetwork || 'Lipa Namba'}: {profileConfig.lipaNamba}
+                          {profileConfig.lipaAccountName ? ` (${profileConfig.lipaAccountName})` : ''}
+                        </div>
+                      )}
+                      <div className="pt-1.5 mt-1.5 border-t border-slate-200/60 text-[10px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 leading-none">
+                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-slate-900 dark:bg-slate-100 shrink-0"></span>
                         <span>{language === 'SW' ? 'Muuza Bidhaa:' : 'Sales Cashier:'}</span>
                         <span className="font-extrabold">{selectedInvoice.salesperson || 'HQ Retail Staff'}</span>
                       </div>
@@ -1048,7 +1058,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
                   <div>
                     <span className="font-bold uppercase tracking-wider block text-slate-400 text-[10px] mb-1">Purchaser details (Mnunuzi)</span>
-                    <strong className="text-sm text-indigo-950 dark:text-indigo-400">{selectedInvoice.customerDetails.fullName}</strong>
+                    <strong className="text-sm text-slate-900 dark:text-slate-100">{selectedInvoice.customerDetails.fullName}</strong>
                     <div className="mt-1 space-y-0.5 text-slate-500">
                       {selectedInvoice.customerDetails.companyName && <div>Company: {selectedInvoice.customerDetails.companyName}</div>}
                       <div>Address: {selectedInvoice.customerDetails.address}, {selectedInvoice.customerDetails.region}</div>
@@ -1080,7 +1090,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                           </td>
                           <td className="p-3 text-center font-bold">{it.quantity}</td>
                           <td className="p-3 text-right font-mono">{it.unitPrice.toLocaleString()}</td>
-                          <td className="p-3 text-right font-mono text-rose-500">-{it.discount.toLocaleString()}</td>
+                          <td className="p-3 text-right font-mono text-slate-600">-{it.discount.toLocaleString()}</td>
                           <td className="p-3 text-right font-mono font-bold tracking-tight">{(it.total).toLocaleString()}</td>
                         </tr>
                       ))}
@@ -1092,11 +1102,11 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                 <div className="flex justify-end mb-6 text-xs">
                   <div className="w-72 space-y-1.5 border-t border-slate-200 pt-3">
                     <div className="flex justify-between text-slate-500"><span>Gross Subtotal:</span> <span className="font-mono">TZS {selectedInvoice.subTotal.toLocaleString()}</span></div>
-                    <div className="flex justify-between text-rose-600"><span>Rebates Discount:</span> <span className="font-mono">- TZS {selectedInvoice.discountTotal.toLocaleString()}</span></div>
+                    <div className="flex justify-between text-slate-600"><span>Rebates Discount:</span> <span className="font-mono">- TZS {selectedInvoice.discountTotal.toLocaleString()}</span></div>
                     <div className="flex justify-between text-slate-500"><span>Value Added Tax (18%):</span> <span className="font-mono">TZS {selectedInvoice.taxTotal.toLocaleString()}</span></div>
                     <div className="flex justify-between border-t border-slate-500 font-black text-slate-900 border-double pt-1.5 text-sm dark:text-white">
                       <span>Grand Absolute Total:</span> 
-                      <span className="font-mono text-indigo-750 dark:text-indigo-400">TZS {selectedInvoice.grandTotal.toLocaleString()}</span>
+                      <span className="font-mono text-slate-900 dark:text-slate-100">TZS {selectedInvoice.grandTotal.toLocaleString()}</span>
                     </div>
                   </div>
                 </div>
@@ -1113,11 +1123,11 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                   <div className="text-center">
                     <span className="block mb-6 uppercase tracking-wider text-[9px] text-slate-400">ERP Official Seal</span>
                     {profileConfig?.companyStamp ? (
-                      <div className="flex items-center justify-center p-2 rounded bg-indigo-50/20 border border-indigo-400/20 max-w-[120px] mx-auto min-h-12 text-center text-[10px] font-bold uppercase italic text-indigo-800">
+                      <div className="flex items-center justify-center p-2 rounded bg-slate-100 border border-slate-300 max-w-[120px] mx-auto min-h-12 text-center text-[10px] font-bold uppercase italic text-slate-900">
                         {profileConfig.companyStamp}
                       </div>
                     ) : (
-                      <div className="border border-green-500/20 text-green-700 p-2 font-mono rounded font-bold uppercase italic max-w-[120px] mx-auto min-h-12 flex items-center justify-center">
+                      <div className="border border-slate-300 text-slate-900 bg-slate-50 p-2 font-mono rounded font-bold uppercase italic max-w-[120px] mx-auto min-h-12 flex items-center justify-center">
                         SECURE PAY-OK
                       </div>
                     )}
@@ -1158,7 +1168,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
             {/* Modal Header */}
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex justify-between items-center">
               <div className="flex items-center gap-2">
-                <span className="p-1.5 bg-emerald-100 dark:bg-emerald-950 text-emerald-600 rounded-lg">
+                <span className="p-1.5 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-lg">
                   <Send className="h-4 w-4" />
                 </span>
                 <div>
@@ -1166,7 +1176,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                     {language === 'SW' ? 'Tuma Kupitia WhatsApp' : 'Dispatch via WhatsApp'}
                   </h3>
                   <p className="text-[9.5px] text-slate-400 font-medium">
-                    Invoice: <strong className="font-mono text-emerald-500">{selectedInvoice.invoiceNumber}</strong>
+                    Invoice: <strong className="font-mono text-slate-900 dark:text-slate-100">{selectedInvoice.invoiceNumber}</strong>
                   </p>
                 </div>
               </div>
@@ -1191,9 +1201,9 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                   placeholder="e.g. 255712345678"
                   value={whatsappPhone}
                   onChange={(e) => setWhatsappPhone(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white tracking-widest focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
-                <span className="text-[9px] text-slate-405 block leading-normal italic">
+                <span className="text-[9px] text-slate-400 block leading-normal italic">
                   * Pre-seed international formats with country indices (e.g., 255 for TZ: 2557XXXXXXXX).
                 </span>
               </div>
@@ -1209,8 +1219,8 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                     onClick={() => setWhatsappFormat('pdf')}
                     className={`p-3 rounded-xl border font-bold text-[10.5px] text-center flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                       whatsappFormat === 'pdf'
-                        ? 'bg-emerald-500/10 border-emerald-500 text-emerald-600 dark:text-emerald-400 font-extrabold shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-450 hover:bg-slate-100'
+                        ? 'bg-slate-900 border-slate-900 text-white font-extrabold shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-100'
                     }`}
                   >
                     <QrCode className="h-4 w-4" />
@@ -1222,8 +1232,8 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                     onClick={() => setWhatsappFormat('summary')}
                     className={`p-3 rounded-xl border font-bold text-[10.5px] text-center flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                       whatsappFormat === 'summary'
-                        ? 'bg-emerald-500/10 border-emerald-500 text-emerald-600 dark:text-emerald-400 font-extrabold shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-450 hover:bg-slate-100'
+                        ? 'bg-slate-900 border-slate-900 text-white font-extrabold shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-100'
                     }`}
                   >
                     <FileText className="h-4 w-4" />
@@ -1233,7 +1243,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
               </div>
 
               {/* Preview block */}
-              <div className="space-y-1 bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-200 dark:border-slate-805">
+              <div className="space-y-1 bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
                 <span className="text-[9.5px] font-black uppercase tracking-widest text-slate-400 block pb-1 border-b border-dashed border-slate-200 dark:border-slate-800">
                   {language === 'SW' ? 'Hakiki Ujumbe Utakaotuma:' : 'Live Message Preview:'}
                 </span>
@@ -1249,7 +1259,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
               <button
                 type="button"
                 onClick={() => setIsWhatsAppModalOpen(false)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-705 text-slate-700 dark:text-slate-300 font-extrabold uppercase rounded-lg tracking-wider cursor-pointer"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-extrabold uppercase rounded-lg tracking-wider cursor-pointer"
               >
                 {language === 'SW' ? 'Ghairi' : 'Cancel'}
               </button>
@@ -1265,7 +1275,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setIsWhatsAppModalOpen(false)}
-                    className="px-4.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold uppercase rounded-lg flex items-center gap-1.5 tracking-wider cursor-pointer"
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-extrabold uppercase rounded-lg flex items-center gap-1.5 tracking-wider cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>{language === 'SW' ? 'Tuma Sasa' : 'Send WhatsApp'}</span>

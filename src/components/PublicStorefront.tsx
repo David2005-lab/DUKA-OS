@@ -37,7 +37,8 @@ import {
   FileText,
   Printer,
   ChevronRight,
-  Languages
+  Languages,
+  Smartphone
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -58,6 +59,7 @@ import {
   getOrderStatusMeta,
   printOrderThermalSlip
 } from '../utils/orderDocumentPrint';
+import { createDemoPublicStoreCatalog, DEMO_STORE_ID } from '../utils/demoMode';
 import { LanguageCode } from '../types';
 
 interface PublicStorefrontProps {
@@ -220,6 +222,8 @@ function trackerToPublicOrder(
     customerPhone: existing?.customerPhone || '-',
     fulfillmentMode: existing?.fulfillmentMode || 'pickup',
     deliveryAddress: existing?.deliveryAddress || '',
+    paymentNetwork: tracker.paymentNetwork || existing?.paymentNetwork || '',
+    paymentReference: tracker.paymentReference || existing?.paymentReference || '',
     note: existing?.note || '',
     items: fallbackItems,
     totalAmount: Number(tracker.totalAmount ?? existing?.totalAmount ?? 0),
@@ -277,6 +281,9 @@ export default function PublicStorefront({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [paymentNetwork, setPaymentNetwork] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [copiedLipa, setCopiedLipa] = useState(false);
   const [orderNote, setOrderNote] = useState('');
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<PublicStoreOrder | null>(null);
@@ -404,11 +411,26 @@ export default function PublicStorefront({
       setCatalog(cached);
       setLoading(false);
       setRefreshingCatalog(true);
+    } else if (storeId === DEMO_STORE_ID) {
+      const demoCat = createDemoPublicStoreCatalog(DEMO_STORE_ID);
+      writeCachedCatalog(DEMO_STORE_ID, demoCat);
+      setCatalog(demoCat);
+      setLoading(false);
+      return () => {
+        active = false;
+      };
     } else {
       setLoading(true);
     }
     setLoadError('');
     setLogoFailed(false);
+
+    if (storeId === DEMO_STORE_ID) {
+      setRefreshingCatalog(false);
+      return () => {
+        active = false;
+      };
+    }
 
     fetchPublicStoreCatalog(storeId)
       .then(data => {
@@ -581,7 +603,10 @@ export default function PublicStorefront({
       email: catalog?.shopEmail || '',
       website: catalog?.shopWebsite || '',
       tinNumber: catalog?.tinNumber || '',
-      logoUrl: catalog?.shopLogoUrl || ''
+      logoUrl: catalog?.shopLogoUrl || '',
+      lipaNamba: catalog?.lipaNamba || '',
+      lipaNetwork: catalog?.lipaNetwork || '',
+      lipaAccountName: catalog?.lipaAccountName || ''
     }),
     [catalog]
   );
@@ -608,7 +633,7 @@ export default function PublicStorefront({
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">
-          <div className="h-12 w-12 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+          <div className="h-12 w-12 rounded-xl bg-slate-100 text-slate-900 flex items-center justify-center mx-auto">
             <AlertTriangle className="h-6 w-6" />
           </div>
           <h1 className="text-base font-bold text-slate-900">
@@ -619,7 +644,7 @@ export default function PublicStorefront({
             <button
               type="button"
               onClick={() => setReloadTick(t => t + 1)}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span>{sw ? 'Jaribu Tena' : 'Retry'}</span>
@@ -715,9 +740,16 @@ export default function PublicStorefront({
       )
       .join('\n');
 
+    const payTextSw = ord.paymentReference || ord.paymentNetwork
+      ? `\n*Malipo:* ${[ord.paymentNetwork, ord.paymentReference ? `Ref: ${ord.paymentReference}` : ''].filter(Boolean).join(' · ')}`
+      : '';
+    const payTextEn = ord.paymentReference || ord.paymentNetwork
+      ? `\n*Payment:* ${[ord.paymentNetwork, ord.paymentReference ? `Ref: ${ord.paymentReference}` : ''].filter(Boolean).join(' · ')}`
+      : '';
+
     const msg = sw
-      ? `*ODA #${ord.orderNumber}*\nDuka: ${ord.shopName}${ord.branchName ? ` (${ord.branchName})` : ''}\nHali: ${getOrderStatusMeta(ord.status, true).label}\n\n*Bidhaa:*\n${lines}\n\n*Jumla:* TZS ${ord.totalAmount.toLocaleString()}\n\n*Mteja:* ${ord.customerName}\n*Simu:* ${ord.customerPhone}\n*Njia:* ${ord.fulfillmentMode === 'pickup' ? 'Nitakuja Kuchukua Dukani' : `Niletewe: ${ord.deliveryAddress || '-'}`}${ord.note ? `\n*Maelezo:* ${ord.note}` : ''}`
-      : `*ORDER #${ord.orderNumber}*\nShop: ${ord.shopName}${ord.branchName ? ` (${ord.branchName})` : ''}\nStatus: ${getOrderStatusMeta(ord.status, false).label}\n\n*Items:*\n${lines}\n\n*Total:* TZS ${ord.totalAmount.toLocaleString()}\n\n*Customer:* ${ord.customerName}\n*Phone:* ${ord.customerPhone}\n*Fulfillment:* ${ord.fulfillmentMode === 'pickup' ? 'In-Shop Pickup' : `Delivery: ${ord.deliveryAddress || '-'}`}${ord.note ? `\n*Note:* ${ord.note}` : ''}`;
+      ? `*ODA #${ord.orderNumber}*\nDuka: ${ord.shopName}${ord.branchName ? ` (${ord.branchName})` : ''}\nHali: ${getOrderStatusMeta(ord.status, true).label}\n\n*Bidhaa:*\n${lines}\n\n*Jumla:* TZS ${ord.totalAmount.toLocaleString()}\n\n*Mteja:* ${ord.customerName}\n*Simu:* ${ord.customerPhone}\n*Njia:* ${ord.fulfillmentMode === 'pickup' ? 'Nitakuja Kuchukua Dukani' : `Niletewe: ${ord.deliveryAddress || '-'}`}${payTextSw}${ord.note ? `\n*Maelezo:* ${ord.note}` : ''}`
+      : `*ORDER #${ord.orderNumber}*\nShop: ${ord.shopName}${ord.branchName ? ` (${ord.branchName})` : ''}\nStatus: ${getOrderStatusMeta(ord.status, false).label}\n\n*Items:*\n${lines}\n\n*Total:* TZS ${ord.totalAmount.toLocaleString()}\n\n*Customer:* ${ord.customerName}\n*Phone:* ${ord.customerPhone}\n*Fulfillment:* ${ord.fulfillmentMode === 'pickup' ? 'In-Shop Pickup' : `Delivery: ${ord.deliveryAddress || '-'}`}${payTextEn}${ord.note ? `\n*Note:* ${ord.note}` : ''}`;
 
     return `https://wa.me/${cleanWhatsappDigits}?text=${encodeURIComponent(msg)}`;
   };
@@ -803,6 +835,8 @@ export default function PublicStorefront({
         customerPhone: ord.customerPhone,
         fulfillmentMode: ord.fulfillmentMode,
         deliveryAddress: ord.deliveryAddress,
+        paymentNetwork: ord.paymentNetwork,
+        paymentReference: ord.paymentReference,
         note: ord.note,
         items: ord.items,
         totalAmount: ord.totalAmount
@@ -831,25 +865,17 @@ export default function PublicStorefront({
       ...(c.item.imageUrl ? { imageUrl: c.item.imageUrl } : {})
     }));
 
+    const resolvedPayNetwork = paymentNetwork.trim() || (paymentReference.trim() ? catalog.lipaNetwork || 'Mobile Money' : '');
+    const resolvedPayRef = paymentReference.trim().toUpperCase();
+
     let createdOrder: PublicStoreOrder;
     let syncedToCloud = true;
-    try {
-      createdOrder = await submitPublicStoreOrder(catalog, {
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
-        fulfillmentMode,
-        deliveryAddress: fulfillmentMode === 'pickup' ? '' : deliveryAddress.trim(),
-        note: orderNote.trim(),
-        items: orderItems,
-        totalAmount: cartSubtotal
-      });
-    } catch {
-      syncedToCloud = false;
+    if (storeId === DEMO_STORE_ID || catalog.ownerUid === 'demo-owner') {
       createdOrder = {
-        id: `ord-${Date.now()}`,
+        id: `demo-ord-${Date.now()}`,
         orderNumber: generatePublicOrderNumber(),
         storeId: catalog.storeId,
-        ownerUid: catalog.ownerUid,
+        ownerUid: 'demo-owner',
         shopName: catalog.shopName,
         branchId: catalog.branchId || 'branch-main',
         branchName: catalog.branchName || 'Main Branch',
@@ -857,6 +883,8 @@ export default function PublicStorefront({
         customerPhone: customerPhone.trim(),
         fulfillmentMode,
         deliveryAddress: fulfillmentMode === 'pickup' ? '' : deliveryAddress.trim(),
+        ...(resolvedPayNetwork ? { paymentNetwork: resolvedPayNetwork } : {}),
+        ...(resolvedPayRef ? { paymentReference: resolvedPayRef } : {}),
         note: orderNote.trim(),
         items: orderItems,
         totalAmount: cartSubtotal,
@@ -864,14 +892,61 @@ export default function PublicStorefront({
         sellerComment: '',
         createdAtClient: new Date().toISOString()
       };
-    } finally {
+      try {
+        const kioskKey = `DukaOS_LocalKioskOrders_${catalog.branchId || 'branch-main'}`;
+        const existing = JSON.parse(localStorage.getItem(kioskKey) || '[]');
+        const nextList = [createdOrder, ...(Array.isArray(existing) ? existing : [])].slice(0, 120);
+        localStorage.setItem(kioskKey, JSON.stringify(nextList));
+      } catch {
+        // ignore storage limits
+      }
       setSubmittingOrder(false);
+    } else {
+      try {
+        createdOrder = await submitPublicStoreOrder(catalog, {
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          fulfillmentMode,
+          deliveryAddress: fulfillmentMode === 'pickup' ? '' : deliveryAddress.trim(),
+          paymentNetwork: resolvedPayNetwork,
+          paymentReference: resolvedPayRef,
+          note: orderNote.trim(),
+          items: orderItems,
+          totalAmount: cartSubtotal
+        });
+      } catch {
+        syncedToCloud = false;
+        createdOrder = {
+          id: `ord-${Date.now()}`,
+          orderNumber: generatePublicOrderNumber(),
+          storeId: catalog.storeId,
+          ownerUid: catalog.ownerUid,
+          shopName: catalog.shopName,
+          branchId: catalog.branchId || 'branch-main',
+          branchName: catalog.branchName || 'Main Branch',
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          fulfillmentMode,
+          deliveryAddress: fulfillmentMode === 'pickup' ? '' : deliveryAddress.trim(),
+          ...(resolvedPayNetwork ? { paymentNetwork: resolvedPayNetwork } : {}),
+          ...(resolvedPayRef ? { paymentReference: resolvedPayRef } : {}),
+          note: orderNote.trim(),
+          items: orderItems,
+          totalAmount: cartSubtotal,
+          status: 'Pending',
+          sellerComment: '',
+          createdAtClient: new Date().toISOString()
+        };
+      } finally {
+        setSubmittingOrder(false);
+      }
     }
 
     persistLocalCustomerOrder(createdOrder, syncedToCloud);
     setConfirmedOrder(createdOrder);
     setCart([]);
     setOrderNote('');
+    setPaymentReference('');
   };
 
   const handleDownloadOrderPdf = async (ord: PublicStoreOrder) => {
@@ -893,7 +968,7 @@ export default function PublicStorefront({
         {liveUpdateBanner && (
           <div className="bg-slate-900 text-white rounded-2xl p-4 shadow-xl border border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
             <div className="flex items-start gap-3">
-              <div className="h-9 w-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+              <div className="h-9 w-9 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
                 <Bell className="h-5 w-5" />
               </div>
               <div className="space-y-1">
@@ -910,7 +985,7 @@ export default function PublicStorefront({
                   </span>
                 </div>
                 {liveUpdateBanner.sellerComment && (
-                  <p className="text-[11px] text-sky-200 flex items-center gap-1.5">
+                  <p className="text-[11px] text-slate-200 flex items-center gap-1.5">
                     <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
                     <span>
                       {sw ? 'Muuzaji:' : 'Seller:'} "{liveUpdateBanner.sellerComment}"
@@ -926,7 +1001,7 @@ export default function PublicStorefront({
                   setLiveUpdateBanner(null);
                   setShowMyOrdersDrawer(true);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-[11px] cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-950 font-bold text-[11px] cursor-pointer"
               >
                 {sw ? 'Fungua Risiti' : 'View Order'}
               </button>
@@ -994,8 +1069,8 @@ export default function PublicStorefront({
               </div>
             )}
             {deepLinkedTracker.sellerComment && (
-              <div className="bg-white/90 border border-blue-200 rounded-xl p-2.5 text-[11px] text-slate-900">
-                <strong className="block text-[10px] uppercase tracking-wider text-blue-700 mb-0.5">
+              <div className="bg-white/90 border border-slate-300 rounded-xl p-2.5 text-[11px] text-slate-900">
+                <strong className="block text-[10px] uppercase tracking-wider text-slate-700 mb-0.5">
                   {sw ? 'Maoni ya Muuzaji' : 'Seller Comment'}
                 </strong>
                 {deepLinkedTracker.sellerComment}
@@ -1011,13 +1086,13 @@ export default function PublicStorefront({
                     onClick={() => void handleDownloadOrderPdf(deepOrderObj)}
                     className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                   >
-                    <FileText className="h-3.5 w-3.5 text-rose-400" />
+                    <FileText className="h-3.5 w-3.5 text-slate-300" />
                     <span>{downloadingPdfId === deepOrderObj.id ? '...' : 'PDF (A4)'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => printOrderThermalSlip(deepOrderObj, shopPrintMeta, sw, 80)}
-                    className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Printer className="h-3.5 w-3.5" />
                     <span>Thermal</span>
@@ -1059,7 +1134,7 @@ export default function PublicStorefront({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
                 {catalog.branchName && (
                   <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
-                    <Building2 className="h-3.5 w-3.5 text-blue-600" />
+                    <Building2 className="h-3.5 w-3.5 text-slate-900" />
                     <span>{catalog.branchName}</span>
                   </span>
                 )}
@@ -1090,7 +1165,7 @@ export default function PublicStorefront({
                     }
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+                    className="inline-flex items-center gap-1 text-slate-900 hover:underline"
                   >
                     <Globe className="h-3.5 w-3.5" />
                     <span>{catalog.shopWebsite}</span>
@@ -1098,6 +1173,14 @@ export default function PublicStorefront({
                 )}
                 {catalog.tinNumber && (
                   <span className="font-mono text-slate-500">TIN: {catalog.tinNumber}</span>
+                )}
+                {catalog.lipaNamba && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono font-bold text-slate-900">
+                    <Smartphone className="h-3 w-3 text-slate-900" />
+                    <span>
+                      Lipa ({catalog.lipaNetwork || 'Till'}): {catalog.lipaNamba}
+                    </span>
+                  </span>
                 )}
               </div>
 
@@ -1115,7 +1198,7 @@ export default function PublicStorefront({
                 className="px-2.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                 title={sw ? 'Switch to English' : 'Badili kwenda Kiswahili'}
               >
-                <Languages className="h-3.5 w-3.5 text-blue-600" />
+                <Languages className="h-3.5 w-3.5 text-slate-900" />
                 <span>{sw ? 'SW' : 'EN'}</span>
               </button>
             )}
@@ -1124,7 +1207,7 @@ export default function PublicStorefront({
                 href={`tel:${cleanPhoneTel}`}
                 className="px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-xs inline-flex items-center gap-1.5"
               >
-                <Phone className="h-3.5 w-3.5 text-blue-600" />
+                <Phone className="h-3.5 w-3.5 text-slate-900" />
                 <span>{sw ? 'Piga Simu' : 'Call Shop'}</span>
               </a>
             )}
@@ -1134,14 +1217,14 @@ export default function PublicStorefront({
               className="p-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 cursor-pointer"
               title={sw ? 'Onyesha bei za sasa' : 'Refresh prices'}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshingCatalog ? 'animate-spin text-blue-600' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingCatalog ? 'animate-spin text-slate-900' : ''}`} />
             </button>
             <button
               type="button"
               onClick={() => setShowMyOrdersDrawer(true)}
               className="px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Bell className="h-3.5 w-3.5 text-emerald-600" />
+              <Bell className="h-3.5 w-3.5 text-slate-900" />
               <span>
                 {sw ? 'Oda Zangu' : 'My Orders'} ({savedOrders.length})
               </span>
@@ -1168,7 +1251,7 @@ export default function PublicStorefront({
           className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center gap-2"
         >
           <div className="flex items-center gap-2 text-slate-700 shrink-0">
-            <Receipt className="h-4 w-4 text-blue-600" />
+            <Receipt className="h-4 w-4 text-slate-900" />
             <span className="font-bold text-[11px]">
               {sw ? 'Una Namba ya Oda?' : 'Have an Order #?'}
             </span>
@@ -1186,18 +1269,18 @@ export default function PublicStorefront({
                   ? 'Ingiza namba yako (mf. ORD-20261211-1234) kufuatilia hali & risiti...'
                   : 'Enter #ORD-YYYYMMDD-XXXX to track status & download receipt...'
               }
-              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
             />
             <button
               type="submit"
               disabled={orderLookupLoading || !orderLookupInput.trim()}
-              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs shrink-0 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold text-xs shrink-0 cursor-pointer"
             >
               {orderLookupLoading ? '...' : sw ? 'Fuatilia Oda' : 'Track Order'}
             </button>
           </div>
           {orderLookupError && (
-            <p className="text-[11px] font-semibold text-rose-600 sm:ml-2">{orderLookupError}</p>
+            <p className="text-[11px] font-semibold text-slate-900 sm:ml-2">{orderLookupError}</p>
           )}
         </form>
 
@@ -1228,7 +1311,7 @@ export default function PublicStorefront({
                   onClick={() => void handleDownloadOrderPdf(latestOrder)}
                   className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                 >
-                  <FileText className="h-3.5 w-3.5 text-rose-600" />
+                  <FileText className="h-3.5 w-3.5 text-slate-900" />
                   <span>{downloadingPdfId === latestOrder.id ? '...' : 'PDF (A4)'}</span>
                 </button>
                 <button
@@ -1236,7 +1319,7 @@ export default function PublicStorefront({
                   onClick={() => printOrderThermalSlip(latestOrder, shopPrintMeta, sw, 80)}
                   className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Printer className="h-3.5 w-3.5 text-blue-600" />
+                  <Printer className="h-3.5 w-3.5 text-slate-900" />
                   <span>Thermal</span>
                 </button>
                 <button
@@ -1251,7 +1334,7 @@ export default function PublicStorefront({
             </div>
 
             {unsyncedOrderIds[latestOrder.id] && (
-              <div className="bg-amber-100 border border-amber-300 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-950">
+              <div className="bg-slate-100 border border-slate-300 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-950">
                 <span>
                   {sw
                     ? 'Mtandao ulikatika wakati wa kutuma oda hii. Bonyeza hapa kuituma dukani sasa.'
@@ -1261,7 +1344,7 @@ export default function PublicStorefront({
                   type="button"
                   disabled={submittingOrder}
                   onClick={() => void handleRetrySyncUnsyncedOrder(latestOrder)}
-                  className="px-2.5 py-1 rounded-lg bg-amber-900 text-white font-bold text-[10px] cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-[10px] cursor-pointer"
                 >
                   {sw ? 'Tuma Mtandaoni Sasa' : 'Retry Cloud Send'}
                 </button>
@@ -1269,10 +1352,10 @@ export default function PublicStorefront({
             )}
 
             {latestOrder.sellerComment && (
-              <div className="bg-white/90 border border-blue-200 rounded-xl p-3 flex items-start gap-2 text-slate-900">
-                <MessageSquareText className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
+              <div className="bg-white/90 border border-slate-300 rounded-xl p-3 flex items-start gap-2 text-slate-900">
+                <MessageSquareText className="h-4 w-4 text-slate-900 shrink-0 mt-0.5" />
                 <div className="text-[11px]">
-                  <strong className="text-blue-800 block text-[10px] uppercase tracking-wider">
+                  <strong className="text-slate-700 block text-[10px] uppercase tracking-wider">
                     {sw ? 'Maoni ya Muuzaji' : 'Seller Comment'}
                   </strong>
                   <span>{latestOrder.sellerComment}</span>
@@ -1294,7 +1377,7 @@ export default function PublicStorefront({
         {/* Added-to-cart visual confirmation toast */}
         {addedToast && (
           <div className="fixed top-4 right-4 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 border border-slate-700 animate-fade-in">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="h-4 w-4 text-white shrink-0" />
             <span>{addedToast}</span>
           </div>
         )}
@@ -1312,7 +1395,7 @@ export default function PublicStorefront({
                   ? 'Tafuta bidhaa kwa jina, kundi au SKU...'
                   : 'Search available products, categories, or SKU...'
               }
-              className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+              className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
             />
           </div>
 
@@ -1349,174 +1432,174 @@ export default function PublicStorefront({
               const atStockCap = item.stockQty > 0 && qtyInCart >= item.stockQty;
 
               return (
-                <div
-                  key={item.id}
-                  className={`bg-white rounded-2xl p-4 flex flex-col justify-between transition-all ${
-                    qtyInCart > 0
-                      ? 'border-2 border-blue-600 shadow-sm'
-                      : 'border border-slate-200'
-                  }`}
-                >
-                  <div className="space-y-1.5">
-                    <div
-                      onClick={() => {
-                        if (showPhoto) setPreviewItem(item);
-                      }}
-                      className={`bg-slate-50 rounded-xl h-40 mb-2 flex flex-col items-center justify-center p-2 border border-slate-100 relative overflow-hidden ${
-                        showPhoto ? 'cursor-pointer group' : ''
-                      }`}
-                    >
-                      {showPhoto ? (
-                        <>
-                          <img
-                            src={item.imageUrl}
-                            alt={item.name}
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setFailedImages(prev => ({ ...prev, [item.id]: true }))
-                            }
-                            className="h-full w-full object-contain rounded-lg group-hover:scale-105 transition-transform duration-200"
-                          />
-                          <span className="absolute bottom-2 right-2 p-1 rounded bg-slate-900/75 text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                            <ZoomIn className="h-3 w-3" />
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <ShoppingBag className="h-8 w-8 text-slate-300" />
-                          {item.sku && (
-                            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 mt-1.5 font-bold">
-                              {item.sku}
-                            </span>
-                          )}
-                        </>
-                      )}
-
-                      {qtyInCart > 0 && (
-                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-blue-600 text-white font-mono text-[10px] font-bold shadow">
-                          {qtyInCart} {sw ? 'Kwenye Kikapu' : 'Selected'}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] text-slate-500">
-                      <span>{item.category}</span>
-                      <span
-                        className={`font-mono font-semibold tabular-nums ${
-                          item.stockQty > 0 ? 'text-emerald-700' : 'text-amber-700'
+                  <div
+                    key={item.id}
+                    className={`bg-white rounded-2xl p-4 flex flex-col justify-between transition-all ${
+                      qtyInCart > 0
+                        ? 'border-2 border-slate-900 shadow-sm'
+                        : 'border border-slate-200'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div
+                        onClick={() => {
+                          if (showPhoto) setPreviewItem(item);
+                        }}
+                        className={`bg-slate-50 rounded-xl h-40 mb-2 flex flex-col items-center justify-center p-2 border border-slate-100 relative overflow-hidden ${
+                          showPhoto ? 'cursor-pointer group' : ''
                         }`}
                       >
-                        {item.stockQty > 0
-                          ? `${sw ? 'Stoki:' : 'Stock:'} ${item.stockQty} ${item.unit || 'pcs'}`
-                          : sw
-                          ? 'Uliza Dukani'
-                          : 'Ask Shop'}
-                      </span>
-                    </div>
-                    <h2 className="text-sm font-bold text-slate-900">{item.name}</h2>
-                    {item.description && (
-                      <p className="text-[11px] text-slate-500 line-clamp-2">{item.description}</p>
-                    )}
-                    {hasWholesale && (
-                      <p className="text-[11px] text-blue-700 font-semibold font-mono tabular-nums">
-                        {sw
-                          ? `Jumla: TZS ${item.wholesalePrice.toLocaleString()} (${item.minWholesaleQty}+)`
-                          : `Wholesale: TZS ${item.wholesalePrice.toLocaleString()} (${item.minWholesaleQty}+)`}
-                      </p>
-                    )}
-                  </div>
+                        {showPhoto ? (
+                          <>
+                            <img
+                              src={item.imageUrl}
+                              alt={item.name}
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedImages(prev => ({ ...prev, [item.id]: true }))
+                              }
+                              className="h-full w-full object-contain rounded-lg group-hover:scale-105 transition-transform duration-200"
+                            />
+                            <span className="absolute bottom-2 right-2 p-1 rounded bg-slate-900/75 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                              <ZoomIn className="h-3 w-3" />
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <ShoppingBag className="h-8 w-8 text-slate-300" />
+                            {item.sku && (
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 mt-1.5 font-bold">
+                                {item.sku}
+                              </span>
+                            )}
+                          </>
+                        )}
 
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <strong className="font-mono text-sm font-extrabold text-slate-900 tabular-nums">
-                      TZS {item.sellingPrice.toLocaleString()}
-                    </strong>
+                        {qtyInCart > 0 && (
+                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900 text-white font-mono text-[10px] font-bold shadow">
+                            {qtyInCart} {sw ? 'Kwenye Kikapu' : 'Selected'}
+                          </span>
+                        )}
+                      </div>
 
-                    {qtyInCart > 0 ? (
-                      <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 rounded-xl p-1">
-                        <button
-                          type="button"
-                          onClick={() => updateQty(item.id, -1)}
-                          aria-label={sw ? 'Punguza kiasi' : 'Decrease quantity'}
-                          className="h-7 w-7 rounded-lg bg-white hover:bg-slate-100 border border-blue-200 text-slate-900 flex items-center justify-center cursor-pointer"
+                      <div className="flex items-center justify-between text-[11px] text-slate-500">
+                        <span>{item.category}</span>
+                        <span
+                          className={`font-mono font-semibold tabular-nums ${
+                            item.stockQty > 0 ? 'text-slate-700' : 'text-slate-500'
+                          }`}
                         >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="font-mono font-extrabold text-xs min-w-[24px] text-center text-blue-950 tabular-nums">
-                          {qtyInCart}
+                          {item.stockQty > 0
+                            ? `${sw ? 'Stoki:' : 'Stock:'} ${item.stockQty} ${item.unit || 'pcs'}`
+                            : sw
+                            ? 'Uliza Dukani'
+                            : 'Ask Shop'}
                         </span>
+                      </div>
+                      <h2 className="text-sm font-bold text-slate-900">{item.name}</h2>
+                      {item.description && (
+                        <p className="text-[11px] text-slate-500 line-clamp-2">{item.description}</p>
+                      )}
+                      {hasWholesale && (
+                        <p className="text-[11px] text-slate-700 font-semibold font-mono tabular-nums">
+                          {sw
+                            ? `Jumla: TZS ${item.wholesalePrice.toLocaleString()} (${item.minWholesaleQty}+)`
+                            : `Wholesale: TZS ${item.wholesalePrice.toLocaleString()} (${item.minWholesaleQty}+)`}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <strong className="font-mono text-sm font-extrabold text-slate-900 tabular-nums">
+                        TZS {item.sellingPrice.toLocaleString()}
+                      </strong>
+
+                      {qtyInCart > 0 ? (
+                        <div className="flex items-center gap-1.5 bg-slate-100 border border-slate-300 rounded-xl p-1">
+                          <button
+                            type="button"
+                            onClick={() => updateQty(item.id, -1)}
+                            aria-label={sw ? 'Punguza kiasi' : 'Decrease quantity'}
+                            className="h-7 w-7 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 flex items-center justify-center cursor-pointer"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="font-mono font-extrabold text-xs min-w-[24px] text-center text-slate-900 tabular-nums">
+                            {qtyInCart}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={atStockCap}
+                            onClick={() => addToCart(item)}
+                            aria-label={sw ? 'Ongeza kiasi' : 'Increase quantity'}
+                            className="h-7 w-7 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
                         <button
                           type="button"
-                          disabled={atStockCap}
                           onClick={() => addToCart(item)}
-                          aria-label={sw ? 'Ongeza kiasi' : 'Increase quantity'}
-                          className="h-7 w-7 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                          className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-transform"
                         >
                           <Plus className="h-3.5 w-3.5" />
+                          <span>{sw ? 'Chagua' : 'Add'}</span>
                         </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => addToCart(item)}
-                        className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-transform"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>{sw ? 'Chagua' : 'Add'}</span>
-                      </button>
-                    )}
+                      )}
+                    </div>
                   </div>
+                );
+              })}
+            </div>
+          )}
+
+          <footer className="pt-4 pb-8 text-center text-[11px] text-slate-500">
+            {catalog.shopName} {catalog.branchName ? `· ${catalog.branchName}` : ''} ·{' '}
+            {catalog.contactPhone || catalog.whatsappNumber}
+          </footer>
+        </div>
+
+        {/* Sticky Bottom Checkout Bar whenever customer has selected items */}
+        {cartCount > 0 && !showCartDrawer && !showMyOrdersDrawer && (
+          <div className="fixed bottom-3 inset-x-3 z-40 max-w-xl mx-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmedOrder(null);
+                setShowCartDrawer(true);
+              }}
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white rounded-2xl px-4 py-3.5 shadow-2xl border border-slate-700 flex items-center justify-between gap-3 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 text-left">
+                <div className="h-9 w-9 rounded-xl bg-white text-slate-950 font-mono font-extrabold text-sm flex items-center justify-center">
+                  {cartCount}
                 </div>
-              );
-            })}
+                <div>
+                  <span className="text-[11px] text-slate-300 block leading-tight">
+                    {sw ? 'Bidhaa Zilizochaguliwa' : 'Selected Items'}
+                  </span>
+                  <strong className="font-mono text-sm font-extrabold tabular-nums">
+                    TZS {cartSubtotal.toLocaleString()}
+                  </strong>
+                </div>
+              </div>
+              <span className="px-3.5 py-2 rounded-xl bg-white text-slate-950 font-extrabold text-xs inline-flex items-center gap-1">
+                <span>{sw ? 'Thibitisha Oda' : 'Checkout'}</span>
+                <ChevronRight className="h-4 w-4" />
+              </span>
+            </button>
           </div>
         )}
 
-        <footer className="pt-4 pb-8 text-center text-[11px] text-slate-500">
-          {catalog.shopName} {catalog.branchName ? `· ${catalog.branchName}` : ''} ·{' '}
-          {catalog.contactPhone || catalog.whatsappNumber}
-        </footer>
-      </div>
-
-      {/* Sticky Bottom Checkout Bar whenever customer has selected items */}
-      {cartCount > 0 && !showCartDrawer && !showMyOrdersDrawer && (
-        <div className="fixed bottom-3 inset-x-3 z-40 max-w-xl mx-auto">
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmedOrder(null);
-              setShowCartDrawer(true);
-            }}
-            className="w-full bg-slate-900 hover:bg-slate-800 text-white rounded-2xl px-4 py-3.5 shadow-2xl border border-slate-700 flex items-center justify-between gap-3 cursor-pointer"
-          >
-            <div className="flex items-center gap-2.5 text-left">
-              <div className="h-9 w-9 rounded-xl bg-emerald-500 text-slate-950 font-mono font-extrabold text-sm flex items-center justify-center">
-                {cartCount}
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-300 block leading-tight">
-                  {sw ? 'Bidhaa Zilizochaguliwa' : 'Selected Items'}
-                </span>
-                <strong className="font-mono text-sm font-extrabold tabular-nums">
-                  TZS {cartSubtotal.toLocaleString()}
-                </strong>
-              </div>
-            </div>
-            <span className="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1">
-              <span>{sw ? 'Thibitisha Oda' : 'Checkout'}</span>
-              <ChevronRight className="h-4 w-4" />
-            </span>
-          </button>
-        </div>
-      )}
-
-      {/* Customer Bag Drawer with Real Order Number Confirmation, Live Status, QR & PDF/Thermal */}
-      {showCartDrawer && (
-        <div className="fixed inset-0 bg-slate-950/60 z-50 flex justify-end">
-          <div className="bg-white w-full max-w-md h-full shadow-2xl p-5 flex flex-col justify-between overflow-y-auto">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                  <ShoppingCart className="h-5 w-5 text-blue-600" />
+        {/* Customer Bag Drawer with Real Order Number Confirmation, Live Status, QR & PDF/Thermal */}
+        {showCartDrawer && (
+          <div className="fixed inset-0 bg-slate-950/60 z-50 flex justify-end">
+            <div className="bg-white w-full max-w-md h-full shadow-2xl p-5 flex flex-col justify-between overflow-y-auto">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                    <ShoppingCart className="h-5 w-5 text-slate-900" />
                   <span>
                     {confirmedOrder
                       ? sw
@@ -1574,7 +1657,7 @@ export default function PublicStorefront({
                             className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                           >
                             {copiedOrderNo ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              <Check className="h-3.5 w-3.5 text-slate-900" />
                             ) : (
                               <Copy className="h-3.5 w-3.5" />
                             )}
@@ -1583,7 +1666,7 @@ export default function PublicStorefront({
                         </div>
 
                         {unsyncedOrderIds[confirmedOrder.id] && (
-                          <div className="bg-amber-100 border border-amber-300 rounded-xl p-2.5 space-y-1.5 text-[11px] text-amber-950">
+                          <div className="bg-slate-100 border border-slate-300 rounded-xl p-2.5 space-y-1.5 text-[11px] text-slate-950">
                             <p>
                               {sw
                                 ? 'Mtandao ulikuwa hafifu; oda hii bado haijafika kwenye Cloud ya duka. Tuma kwa WhatsApp au bofya Jaribu Tena.'
@@ -1593,7 +1676,7 @@ export default function PublicStorefront({
                               type="button"
                               disabled={submittingOrder}
                               onClick={() => void handleRetrySyncUnsyncedOrder(confirmedOrder)}
-                              className="px-2.5 py-1 rounded-lg bg-amber-900 text-white font-bold text-[10px] cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-[10px] cursor-pointer"
                             >
                               {sw ? 'Jaribu Kutuma Mtandaoni Tena' : 'Retry Cloud Sync'}
                             </button>
@@ -1607,8 +1690,8 @@ export default function PublicStorefront({
                         </p>
 
                         {confirmedOrder.sellerComment && (
-                          <div className="bg-white border border-blue-200 rounded-xl p-3 text-[11px] text-slate-900">
-                            <strong className="text-blue-700 uppercase text-[10px] tracking-wider flex items-center gap-1 mb-0.5">
+                          <div className="bg-white border border-slate-300 rounded-xl p-3 text-[11px] text-slate-900">
+                            <strong className="text-slate-700 uppercase text-[10px] tracking-wider flex items-center gap-1 mb-0.5">
                               <MessageSquareText className="h-3.5 w-3.5" />
                               <span>{sw ? 'Maoni ya Muuzaji' : 'Seller Comment'}</span>
                             </strong>
@@ -1643,6 +1726,14 @@ export default function PublicStorefront({
                           : confirmedOrder.deliveryAddress || 'Delivery'}
                       </strong>
                     </div>
+                    {(confirmedOrder.paymentNetwork || confirmedOrder.paymentReference) && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">{sw ? 'Malipo / Muamala:' : 'Payment / Ref:'}</span>
+                        <strong className="font-mono text-slate-900">
+                          {[confirmedOrder.paymentNetwork, confirmedOrder.paymentReference].filter(Boolean).join(' · ')}
+                        </strong>
+                      </div>
+                    )}
                     <div className="border-t border-slate-200 pt-2 space-y-1">
                       {confirmedOrder.items.map(it => (
                         <div key={it.id} className="flex justify-between">
@@ -1691,13 +1782,13 @@ export default function PublicStorefront({
                       onClick={() => void handleDownloadOrderPdf(confirmedOrder)}
                       className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                     >
-                      <FileText className="h-4 w-4 text-rose-400" />
+                      <FileText className="h-4 w-4 text-slate-300" />
                       <span>{downloadingPdfId === confirmedOrder.id ? '...' : sw ? 'Pakua PDF (A4)' : 'Download PDF'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => printOrderThermalSlip(confirmedOrder, shopPrintMeta, sw, 80)}
-                      className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="h-4 w-4" />
                       <span>{sw ? 'Chapisha Thermal' : 'Print Thermal'}</span>
@@ -1709,7 +1800,7 @@ export default function PublicStorefront({
                       href={buildOrderWhatsappUrl(confirmedOrder)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2"
+                      className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2"
                     >
                       <Send className="h-4 w-4" />
                       <span>
@@ -1787,7 +1878,7 @@ export default function PublicStorefront({
 
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex items-center justify-between font-extrabold text-sm">
                     <span>{sw ? 'Jumla ya Oda:' : 'Estimated Total:'}</span>
-                    <span className="font-mono text-blue-700 tabular-nums">
+                    <span className="font-mono text-slate-900 tabular-nums">
                       TZS {cartSubtotal.toLocaleString()}
                     </span>
                   </div>
@@ -1874,6 +1965,92 @@ export default function PublicStorefront({
                       </div>
                     )}
 
+                    {/* Merchant Lipa Namba + Payment Reference Section */}
+                    <div className="rounded-xl border border-slate-300 bg-slate-50 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[11px] text-slate-950 flex items-center gap-1.5">
+                          <Smartphone className="h-3.5 w-3.5 text-slate-900" />
+                          <span>
+                            {sw
+                              ? 'Malipo ya Simu (Lipa Namba & Kumbukumbu)'
+                              : 'Mobile Money (Lipa Namba & Reference)'}
+                          </span>
+                        </span>
+                      </div>
+
+                      {catalog.lipaNamba && (
+                        <div className="bg-white border border-slate-300 rounded-xl p-2.5 flex items-center gap-3">
+                          <div className="p-1 bg-white border border-slate-200 rounded-lg shrink-0">
+                            <QRCodeSVG
+                              value={`LIPA NAMBA: ${catalog.lipaNamba}\nMTANDAO: ${catalog.lipaNetwork || 'M-Pesa'}\nJINA: ${catalog.lipaAccountName || catalog.shopName}\nKIASI: TZS ${cartSubtotal.toLocaleString()}`}
+                              size={58}
+                              level="M"
+                              fgColor="#0f172a"
+                              bgColor="#ffffff"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="text-[10px] font-bold uppercase text-slate-700">
+                              {catalog.lipaNetwork || 'Lipa Namba'}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <strong className="font-mono text-sm font-black text-slate-900 tabular-nums">
+                                {catalog.lipaNamba}
+                              </strong>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(catalog.lipaNamba || '');
+                                  setCopiedLipa(true);
+                                  setTimeout(() => setCopiedLipa(false), 1800);
+                                }}
+                                className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-[10px] font-bold cursor-pointer"
+                              >
+                                {copiedLipa ? (sw ? 'Imenakiliwa' : 'Copied') : sw ? 'Nakili' : 'Copy'}
+                              </button>
+                            </div>
+                            <div className="text-[10px] text-slate-600 truncate">
+                              {catalog.lipaAccountName || catalog.shopName}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-700 block mb-1">
+                            {sw ? 'Njia ya Kulipia' : 'Payment Method'}
+                          </label>
+                          <select
+                            value={paymentNetwork}
+                            onChange={e => setPaymentNetwork(e.target.value)}
+                            className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-900"
+                          >
+                            <option value="">
+                              {sw ? 'Lipa Wakati wa Kupokea / Cash' : 'Pay on Pickup / Delivery'}
+                            </option>
+                            <option value="M-Pesa">M-Pesa</option>
+                            <option value="TigoPesa / Mixx by Yas">TigoPesa / Mixx by Yas</option>
+                            <option value="Airtel Money">Airtel Money</option>
+                            <option value="Halopesa">Halopesa</option>
+                            <option value="Bank / AzamPesa">Bank / NMB / CRDB / AzamPesa</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-700 block mb-1">
+                            {sw ? 'Namba ya Muamala (Transaction ID)' : 'Transaction ID (Optional)'}
+                          </label>
+                          <input
+                            type="text"
+                            value={paymentReference}
+                            onChange={e => setPaymentReference(e.target.value)}
+                            placeholder={sw ? 'Mf. BH94K20X1P' : 'e.g. BH94K20X1P'}
+                            className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] font-mono uppercase text-slate-900"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
                     <div>
                       <label className="font-semibold text-slate-700 block mb-1">
                         {sw ? 'Maelezo ya Ziada (Hiari)' : 'Order Note (Optional)'}
@@ -1919,7 +2096,7 @@ export default function PublicStorefront({
           <div className="bg-white w-full max-w-md h-full shadow-2xl p-5 flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                <ClipboardList className="h-5 w-5 text-emerald-600" />
+                <ClipboardList className="h-5 w-5 text-slate-900" />
                 <span>{sw ? 'Taarifa & Oda Zangu' : 'My Orders & Notifications'}</span>
               </span>
               <button
@@ -1959,7 +2136,7 @@ export default function PublicStorefront({
                 </button>
               </div>
               {orderLookupError && (
-                <p className="text-[11px] text-rose-600 font-semibold">{orderLookupError}</p>
+                <p className="text-[11px] text-slate-900 font-semibold">{orderLookupError}</p>
               )}
             </form>
 
@@ -1996,10 +2173,17 @@ export default function PublicStorefront({
                       <p className="text-[10px] text-slate-500">
                         {new Date(ord.createdAtClient).toLocaleString()} · {st.description}
                       </p>
+                      {(ord.paymentNetwork || ord.paymentReference) && (
+                        <div className="text-[10.5px] font-mono font-bold text-slate-900 bg-slate-100 border border-slate-300 rounded-lg px-2.5 py-1 inline-block">
+                          {[ord.paymentNetwork, ord.paymentReference ? `Ref: ${ord.paymentReference}` : '']
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      )}
 
                       {ord.sellerComment && (
-                        <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-[11px] text-slate-900">
-                          <strong className="text-blue-800 block text-[10px] uppercase tracking-wider">
+                        <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-[11px] text-slate-900">
+                          <strong className="text-slate-800 block text-[10px] uppercase tracking-wider">
                             {sw ? 'Maoni ya Muuzaji' : 'Seller Comment'}
                           </strong>
                           <span>{ord.sellerComment}</span>
@@ -2041,13 +2225,13 @@ export default function PublicStorefront({
                           onClick={() => void handleDownloadOrderPdf(ord)}
                           className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                         >
-                          <FileText className="h-3 w-3 text-rose-400" />
+                          <FileText className="h-3 w-3 text-slate-300" />
                           <span>{downloadingPdfId === ord.id ? '...' : 'PDF (A4)'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => printOrderThermalSlip(ord, shopPrintMeta, sw, 80)}
-                          className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Printer className="h-3 w-3" />
                           <span>Thermal</span>
@@ -2057,7 +2241,7 @@ export default function PublicStorefront({
                             href={buildOrderWhatsappUrl(ord)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center gap-1"
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold inline-flex items-center gap-1"
                           >
                             <Send className="h-3 w-3" />
                             <span>WhatsApp</span>

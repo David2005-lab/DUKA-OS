@@ -64,20 +64,20 @@ export default function ReorderToast({
   const count = lowStockProducts.length;
 
   return (
-    <div className="fixed bottom-6 right-6 z-[9999] max-w-sm w-full px-4 sm:px-0">
+    <div className="fixed bottom-5 right-5 z-[9999] max-w-sm w-full px-4 sm:px-0">
       <div
-        className={`bg-white border border-slate-200 rounded-xl shadow-xl p-4 flex flex-col gap-3 transition-all duration-300 transform ${animationClass}`}
+        className={`bg-white border border-amber-300 rounded-xl shadow-xl p-4 flex flex-col gap-3 transition-all duration-300 transform ${animationClass}`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex gap-2.5 items-center">
-            <div className="p-2 bg-rose-50 text-rose-600 rounded-lg border border-rose-200/70 shrink-0">
+            <div className="p-2 bg-amber-50 text-amber-600 rounded-lg border border-amber-200 shrink-0">
               <AlertTriangle className="h-4.5 w-4.5" />
             </div>
             <div>
               <strong className="text-xs text-slate-900 block font-bold">
                 {isSw ? 'Tahadhari ya Upungufu wa Stoki' : 'Low Stock Inventory Alert'}
               </strong>
-              <span className="text-[11px] text-slate-500 font-medium block mt-0.5 leading-none">
+              <span className="text-xs text-slate-600 font-medium block mt-0.5 leading-snug">
                 {isSw
                   ? `Bidhaa ${count} zipo kwenye kiwango cha chini cha stoki`
                   : `${count} ${count === 1 ? 'item is' : 'items are'} at or below reorder threshold`}
@@ -100,17 +100,17 @@ export default function ReorderToast({
             return (
               <div key={prod.id} className="p-2.5 flex justify-between items-center text-xs">
                 <div className="flex flex-col gap-0.5 truncate max-w-[190px]">
-                  <strong className="text-slate-800 truncate block font-semibold leading-snug">
+                  <strong className="text-slate-900 truncate block font-semibold leading-snug">
                     {prod.name}
                   </strong>
-                  <span className="text-[10px] text-slate-500 font-mono">SKU: {prod.sku}</span>
+                  <span className="text-[11px] text-slate-500 font-mono">SKU: {prod.sku}</span>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className="text-rose-600 font-bold font-mono block">
-                    {isSw ? `Imebaki ${qty}` : `${qty} remaining`}
+                  <span className="text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded font-bold font-mono inline-block">
+                    {isSw ? `Imebaki ${qty}` : `${qty} left`}
                   </span>
-                  <span className="text-[10px] text-slate-500 block font-mono">
-                    {isSw ? `Kikomo: ${prod.reorderLevel}` : `Threshold: ${prod.reorderLevel}`}
+                  <span className="text-[11px] text-slate-500 block font-mono mt-0.5">
+                    {isSw ? `Kikomo: ${prod.reorderLevel}` : `Min: ${prod.reorderLevel}`}
                   </span>
                 </div>
               </div>
@@ -118,7 +118,7 @@ export default function ReorderToast({
           })}
 
           {count > 3 && (
-            <div className="p-2 bg-slate-100/70 text-center text-[11px] font-semibold text-slate-600">
+            <div className="p-2 bg-slate-100/70 text-center text-xs font-semibold text-slate-600">
               {isSw
                 ? `na bidhaa nyingine ${count - 3} zenye stoki ndogo`
                 : `and ${count - 3} more low-stock ${count - 3 === 1 ? 'item' : 'items'}`}
@@ -127,7 +127,7 @@ export default function ReorderToast({
         </div>
 
         <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
-          <span className="text-slate-500 text-[11px]">
+          <span className="text-slate-500">
             {isSw ? 'Kagua stoki na uagize mzigo mpya' : 'Review stock & purchase orders'}
           </span>
           <button

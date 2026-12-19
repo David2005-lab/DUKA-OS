@@ -42,7 +42,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
   const getVariantStyles = () => {
     switch (variant) {
       case 'primary':
-        return 'bg-slate-900 hover:bg-slate-800 text-white border border-slate-900';
+        return 'bg-blue-600 hover:bg-blue-700 text-white border border-blue-600';
       case 'outline':
         return 'bg-transparent border border-slate-300 text-slate-700 hover:bg-slate-50';
       case 'secondary':
@@ -63,7 +63,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
         aria-haspopup="true"
         aria-expanded={isOpen}
       >
-        <Download className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+        <Download className={`h-3.5 w-3.5 shrink-0 ${variant === 'primary' ? 'text-white' : 'text-blue-600'}`} />
         <span>{defaultLabel}</span>
         <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
@@ -77,14 +77,14 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
                 setIsOpen(false);
                 onExportPDF();
               }}
-              className="w-full text-left px-3 py-2 text-xs rounded-lg flex items-center gap-2.5 hover:bg-slate-50 text-slate-800 font-medium transition-colors cursor-pointer group"
+              className="w-full text-left px-3 py-2 text-xs rounded-lg flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 font-medium transition-colors cursor-pointer group"
             >
-              <div className="p-1.5 rounded-md bg-rose-50 text-rose-600 border border-rose-200/60">
+              <div className="p-1.5 rounded-md bg-red-50 text-red-600 border border-red-200">
                 <FileText className="h-4 w-4" />
               </div>
               <div>
                 <span className="font-semibold block text-slate-900">Download PDF Report</span>
-                <span className="text-[10px] text-slate-500 block">Formatted printable document</span>
+                <span className="text-[11px] text-slate-500 block">Formatted printable document</span>
               </div>
             </button>
 
@@ -94,14 +94,14 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
                 setIsOpen(false);
                 onExportCSV();
               }}
-              className="w-full text-left px-3 py-2 text-xs rounded-lg flex items-center gap-2.5 hover:bg-slate-50 text-slate-800 font-medium transition-colors cursor-pointer group"
+              className="w-full text-left px-3 py-2 text-xs rounded-lg flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 font-medium transition-colors cursor-pointer group"
             >
-              <div className="p-1.5 rounded-md bg-emerald-50 text-emerald-600 border border-emerald-200/60">
+              <div className="p-1.5 rounded-md bg-emerald-50 text-emerald-600 border border-emerald-200">
                 <Table className="h-4 w-4" />
               </div>
               <div>
                 <span className="font-semibold block text-slate-900">Download CSV File</span>
-                <span className="text-[10px] text-slate-500 block">Spreadsheet data format</span>
+                <span className="text-[11px] text-slate-500 block">Spreadsheet data format</span>
               </div>
             </button>
           </div>

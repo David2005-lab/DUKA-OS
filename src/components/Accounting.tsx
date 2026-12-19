@@ -138,7 +138,7 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
               <span className="font-black text-xs uppercase text-slate-800 dark:text-white">Structured Financial Statement</span>
               <button 
                 onClick={() => printElement('financial-statement-canvas', `Financial_Statement_${activeBook.toUpperCase()}`)} 
-                className="text-indigo-600 hover:underline flex items-center gap-1 leading-none font-bold"
+                className="text-slate-800 hover:underline flex items-center gap-1 leading-none font-bold"
               >
                 <Printer className="h-3.5 w-3.5" />
                 <span>Export Print preview</span>
@@ -175,7 +175,7 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
                     <span className="font-bold uppercase tracking-wider text-slate-400 block text-[10px]">OPERATING DISBURSEMENTS (EXPENSES)</span>
                     <div className="flex justify-between border-b pb-1 text-slate-500">
                       <span>Cost of Goods Sold (Procurements restock)</span>
-                      <span className="font-mono text-rose-600">- TZS {totalExpenses.toLocaleString()}</span>
+                      <span className="font-mono text-slate-700">- TZS {totalExpenses.toLocaleString()}</span>
                     </div>
                     <div className="flex justify-between font-bold text-slate-900 border-b-2 pt-1 uppercase dark:text-white">
                       <span>Total Operating Costs</span>
@@ -185,10 +185,10 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
 
                   {/* Net Profit Section */}
                   <div className="pt-6">
-                    <div className={`p-4 rounded-xl flex justify-between items-center ${netEarnings >= 0 ? 'bg-emerald-50 text-emerald-950' : 'bg-rose-50 text-rose-950'}`}>
+                    <div className={`p-4 rounded-xl flex justify-between items-center border ${netEarnings >= 0 ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-950 border-slate-400'}`}>
                       <div>
                         <strong className="text-sm block">NET OPERATING INCOME (PROFIT)</strong>
-                        <span className="text-[10px] text-slate-450 block font-normal">Sales Credits minus COGS debits.</span>
+                        <span className={`text-[10px] block font-normal ${netEarnings >= 0 ? 'text-slate-300' : 'text-slate-600'}`}>Sales Credits minus COGS debits.</span>
                       </div>
                       <span className="font-mono font-black text-lg">TZS {netEarnings.toLocaleString()}</span>
                     </div>
@@ -208,18 +208,18 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
                   <span className="font-bold text-slate-400 block uppercase">Cash Inflow (Operating activities)</span>
                   <div className="flex justify-between border-b pb-1">
                     <span>Cash collected from Sales</span>
-                    <span className="font-mono text-emerald-600">+ TZS {totalSalesRevenue.toLocaleString()}</span>
+                    <span className="font-mono text-slate-900 font-semibold">+ TZS {totalSalesRevenue.toLocaleString()}</span>
                   </div>
 
                   <span className="font-bold text-slate-400 block uppercase pt-3">Cash Outflow (Operating activities)</span>
                   <div className="flex justify-between border-b pb-1">
                     <span>Cash paid for Inventories COGS</span>
-                    <span className="font-mono text-rose-600">- TZS {totalExpenses.toLocaleString()}</span>
+                    <span className="font-mono text-slate-600">- TZS {totalExpenses.toLocaleString()}</span>
                   </div>
 
                   <div className="flex justify-between font-black text-slate-900 border-t border-double pt-3 text-sm dark:text-white">
                     <span>NET INCREASE IN CASH TRUSTS</span>
-                    <span className="font-mono text-indigo-700 dark:text-indigo-400">TZS {netEarnings.toLocaleString()}</span>
+                    <span className="font-mono text-slate-900 dark:text-slate-100">TZS {netEarnings.toLocaleString()}</span>
                   </div>
                 </div>
               </div>
@@ -252,23 +252,23 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
                     <tbody>
                       <tr className="border-b">
                         {balColCtrl.isVisible('account') && <td className="p-2 font-bold">1000 - Bank / Cash accounts</td>}
-                        {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-emerald-600">TZS {netEarnings.toLocaleString()}</td>}
+                        {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-slate-900 font-semibold">TZS {netEarnings.toLocaleString()}</td>}
                         {balColCtrl.isVisible('credit') && <td className="p-2 text-right font-mono text-slate-300">-</td>}
                       </tr>
                       <tr className="border-b">
                         {balColCtrl.isVisible('account') && <td className="p-2 font-bold">4000 - Sales revenue account</td>}
                         {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-slate-300">-</td>}
-                        {balColCtrl.isVisible('credit') && <td className="p-2 text-right font-mono text-indigo-700">TZS {totalSalesRevenue.toLocaleString()}</td>}
+                        {balColCtrl.isVisible('credit') && <td className="p-2 text-right font-mono text-slate-900 font-semibold">TZS {totalSalesRevenue.toLocaleString()}</td>}
                       </tr>
                       <tr className="border-b">
                         {balColCtrl.isVisible('account') && <td className="p-2 font-bold">5000 - Cost of goods sold (COGS)</td>}
-                        {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-rose-600">TZS {totalExpenses.toLocaleString()}</td>}
+                        {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-slate-700">TZS {totalExpenses.toLocaleString()}</td>}
                         {balColCtrl.isVisible('credit') && <td className="p-2 text-right font-mono text-slate-300">-</td>}
                       </tr>
                       <tr className="border-b font-extrabold bg-slate-50">
                         {balColCtrl.isVisible('account') && <td className="p-2 text-slate-900">Aggregate ledger trial checks</td>}
-                        {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-emerald-600">TZS {totalSalesRevenue.toLocaleString()}</td>}
-                        {balColCtrl.isVisible('credit') && <td className="p-2 text-right font-mono text-indigo-650">TZS {totalSalesRevenue.toLocaleString()}</td>}
+                        {balColCtrl.isVisible('debit') && <td className="p-2 text-right font-mono text-slate-900">TZS {totalSalesRevenue.toLocaleString()}</td>}
+                        {balColCtrl.isVisible('credit') && <td className="p-2 text-right font-mono text-slate-900">TZS {totalSalesRevenue.toLocaleString()}</td>}
                       </tr>
                     </tbody>
                   </table>
@@ -299,7 +299,7 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
                         {isEditing ? (
                           <div className="space-y-3">
                             <div className="flex gap-2 items-center border-b pb-1.5">
-                              <span className="font-extrabold text-[10px] text-indigo-600 block uppercase">
+                              <span className="font-extrabold text-[10px] text-slate-800 block uppercase">
                                 {language === 'SW' ? 'Hariri Shughuli ya Fedha' : 'Edit Financial Ledger Item'}
                               </span>
                             </div>
@@ -373,7 +373,7 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
                                   setEditingTxId(null);
                                   loadData();
                                 }}
-                                className="px-2.5 py-1 text-[11px] rounded bg-indigo-600 text-white hover:bg-indigo-700 flex items-center gap-1 cursor-pointer font-bold shadow"
+                                className="px-2.5 py-1 text-[11px] rounded bg-slate-900 text-white hover:bg-slate-800 flex items-center gap-1 cursor-pointer font-bold shadow"
                               >
                                 <Save className="h-3 w-3" />
                                 <span>{language === 'SW' ? 'Hifadhi' : 'Save'}</span>
@@ -384,20 +384,20 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex-1 pr-1">
                               <div className="flex gap-2 items-center">
-                                <span className={`px-2 py-0.5 rounded text-[8.5px] font-black uppercase text-center ${tx.type === 'Sale' ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'}`}>
+                                <span className={`px-2 py-0.5 rounded text-[8.5px] font-black uppercase text-center border ${tx.type === 'Sale' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-800 border-slate-300'}`}>
                                   {tx.type}
                                 </span>
                                 <span className="text-[10px] text-slate-450 font-mono font-medium">{tx.date}</span>
                               </div>
                               <p className="font-black text-xs mt-1 text-slate-800 dark:text-slate-100">{tx.description || tx.categoryId}</p>
                               {tx.performedBy && (
-                                <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold block mt-0.5 font-sans">
+                                <p className="text-[10px] text-slate-600 dark:text-slate-400 font-bold block mt-0.5 font-sans">
                                   👤 {tx.performedBy}
                                 </p>
                               )}
                             </div>
                             <div className="flex items-center gap-3">
-                              <span className={`font-mono font-black text-xs whitespace-nowrap ${tx.type === 'Sale' ? 'text-emerald-700' : 'text-rose-600'}`}>
+                              <span className={`font-mono font-black text-xs whitespace-nowrap ${tx.type === 'Sale' ? 'text-slate-900' : 'text-slate-600'}`}>
                                 {tx.type === 'Sale' ? '+' : '-'} TZS {tx.amount.toLocaleString()}
                               </span>
                               <div className="flex items-center gap-1 bg-slate-100/60 dark:bg-slate-800/80 rounded p-0.5 border border-slate-200/50">
@@ -409,7 +409,7 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
                                     setEditType(tx.type);
                                     setEditDate(tx.date);
                                   }}
-                                  className="p-1 hover:bg-indigo-100 text-slate-500 hover:text-indigo-600 rounded transition cursor-pointer"
+                                  className="p-1 hover:bg-slate-200 text-slate-500 hover:text-slate-900 rounded transition cursor-pointer"
                                   title={language === 'SW' ? 'Hariri' : 'Edit'}
                                 >
                                   <Edit className="h-3.5 w-3.5" />
@@ -424,7 +424,7 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
                                       loadData();
                                     }
                                   }}
-                                  className="p-1 hover:bg-rose-100 text-slate-500 hover:text-rose-605 rounded transition cursor-pointer"
+                                  className="p-1 hover:bg-slate-200 text-slate-500 hover:text-slate-900 rounded transition cursor-pointer"
                                   title={language === 'SW' ? 'Futa' : 'Delete'}
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -445,12 +445,12 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
           {/* Balance highlights panel - Col 4 */}
           <div className="lg:col-span-4 space-y-4">
             
-            <div className="bg-gradient-to-br from-indigo-900 to-indigo-950 text-white rounded-xl shadow-md p-4 space-y-4 border border-indigo-850">
-              <span className="font-bold uppercase tracking-wider text-[9px] text-indigo-300 block">Bank Account balance</span>
+            <div className="bg-slate-900 text-white rounded-xl shadow-md p-4 space-y-4 border border-slate-800">
+              <span className="font-bold uppercase tracking-wider text-[9px] text-slate-300 block">Bank Account balance</span>
               <div className="text-xl font-mono font-black tracking-tight leading-none">
                 TZS {netEarnings.toLocaleString()}
               </div>
-              <p className="text-[10px] text-indigo-200 font-medium">Synced securely with POS and procurement goods deliveries receipts ledger indices.</p>
+              <p className="text-[10px] text-slate-300 font-medium">Synced securely with POS and procurement goods deliveries receipts ledger indices.</p>
             </div>
 
             <div className="bg-white dark:bg-slate-950 p-4 border rounded-xl space-y-2">

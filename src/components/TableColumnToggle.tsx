@@ -148,7 +148,7 @@ export default function TableColumnToggle({
             <button
               type="button"
               onClick={onShowAll}
-              className="text-[10px] font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
+              className="text-[10px] font-bold text-slate-800 hover:underline flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw className="h-2.5 w-2.5" />
               <span>Show All</span>

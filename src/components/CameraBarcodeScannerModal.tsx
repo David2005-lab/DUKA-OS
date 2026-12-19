@@ -352,7 +352,7 @@ export default function CameraBarcodeScannerModal({
         {/* Modal Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-indigo-600 text-white shadow-sm">
+            <div className="p-2 rounded-xl bg-slate-900 text-white shadow-sm">
               {mode === 'invoice' ? <QrCode className="h-4 w-4" /> : <Barcode className="h-4 w-4" />}
             </div>
             <div>
@@ -394,19 +394,19 @@ export default function CameraBarcodeScannerModal({
           {/* Overlay Targeting Reticle / Frame when camera is active */}
           {cameraPermissionState === 'granted' && (
             <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-6">
-              <div className="w-56 h-56 border-2 border-emerald-500/80 rounded-2xl relative shadow-[0_0_20px_rgba(16,185,129,0.3)]">
+              <div className="w-56 h-56 border-2 border-white/80 rounded-2xl relative shadow-[0_0_20px_rgba(255,255,255,0.2)]">
                 {/* Laser animation line */}
-                <div className="absolute inset-x-2 top-1/2 h-0.5 bg-red-500 shadow-[0_0_10px_rgba(239,68,68,1)] animate-bounce" />
+                <div className="absolute inset-x-2 top-1/2 h-0.5 bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)] animate-bounce" />
                 
                 {/* Visual Reticle Corner Brackets */}
-                <div className="absolute -top-1 -left-1 w-4 h-4 border-t-4 border-l-4 border-emerald-400 rounded-tl-lg" />
-                <div className="absolute -top-1 -right-1 w-4 h-4 border-t-4 border-r-4 border-emerald-400 rounded-tr-lg" />
-                <div className="absolute -bottom-1 -left-1 w-4 h-4 border-b-4 border-l-4 border-emerald-400 rounded-bl-lg" />
-                <div className="absolute -bottom-1 -right-1 w-4 h-4 border-b-4 border-r-4 border-emerald-400 rounded-br-lg" />
+                <div className="absolute -top-1 -left-1 w-4 h-4 border-t-4 border-l-4 border-white rounded-tl-lg" />
+                <div className="absolute -top-1 -right-1 w-4 h-4 border-t-4 border-r-4 border-white rounded-tr-lg" />
+                <div className="absolute -bottom-1 -left-1 w-4 h-4 border-b-4 border-l-4 border-white rounded-bl-lg" />
+                <div className="absolute -bottom-1 -right-1 w-4 h-4 border-b-4 border-r-4 border-white rounded-br-lg" />
 
                 {/* Subtitle tag */}
                 <div className="absolute -bottom-7 inset-x-0 text-center">
-                  <span className="bg-black/70 backdrop-blur-sm text-emerald-400 text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
+                  <span className="bg-black/70 backdrop-blur-sm text-white text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border border-white/30">
                     {mode === 'invoice' ? 'INVOICE / RECEIPT QR' : 'BARCODE / QR DETECTOR'}
                   </span>
                 </div>
@@ -417,11 +417,11 @@ export default function CameraBarcodeScannerModal({
           {/* Camera Permission Denied or Not Found Overlay */}
           {(cameraPermissionState === 'denied' || cameraPermissionState === 'error') && (
             <div className="absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
-              <div className="p-3 bg-red-500/20 text-red-400 rounded-2xl border border-red-500/30">
+              <div className="p-3 bg-white/10 text-white rounded-2xl border border-white/20">
                 <AlertCircle className="h-8 w-8" />
               </div>
               <div>
-                <h4 className="font-extrabold text-xs uppercase tracking-wider text-red-400">
+                <h4 className="font-extrabold text-xs uppercase tracking-wider text-white">
                   {cameraPermissionState === 'denied'
                     ? (language === 'SW' ? 'Ruhusa ya Kamera Imezuiliwa' : 'Camera Access Blocked')
                     : (language === 'SW' ? 'Hitilafu ya Kamera' : 'Camera Unavailable')}
@@ -435,7 +435,7 @@ export default function CameraBarcodeScannerModal({
                 <button
                   type="button"
                   onClick={startScanner}
-                  className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[10px] uppercase flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-200 text-slate-900 font-black text-[10px] uppercase flex items-center gap-1.5 cursor-pointer shadow-sm"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>{language === 'SW' ? 'Jaribu Tena' : 'Retry Permission'}</span>
@@ -447,7 +447,7 @@ export default function CameraBarcodeScannerModal({
           {/* Camera Requesting / Starting spinner */}
           {cameraPermissionState === 'requesting' && (
             <div className="absolute inset-0 bg-slate-900 flex flex-col items-center justify-center p-6 text-center text-white space-y-2">
-              <div className="w-8 h-8 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+              <div className="w-8 h-8 border-3 border-white border-t-transparent rounded-full animate-spin" />
               <p className="text-xs font-mono text-slate-300 animate-pulse">{statusMessage}</p>
             </div>
           )}
@@ -472,8 +472,8 @@ export default function CameraBarcodeScannerModal({
                   </select>
                 </div>
               ) : (
-                <div className="bg-black/60 backdrop-blur-md rounded-lg px-2 py-1 border border-white/10 text-[9px] font-mono text-emerald-400 flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                <div className="bg-black/60 backdrop-blur-md rounded-lg px-2 py-1 border border-white/10 text-[9px] font-mono text-white flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-white animate-ping" />
                   <span>LIVE CAMERA</span>
                 </div>
               )}
@@ -485,7 +485,7 @@ export default function CameraBarcodeScannerModal({
                   onClick={toggleTorch}
                   className={`p-1.5 rounded-lg border backdrop-blur-md transition-all cursor-pointer ${
                     isTorchOn
-                      ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold'
+                      ? 'bg-white text-slate-950 border-white font-bold'
                       : 'bg-black/60 text-white border-white/20 hover:bg-black/80'
                   }`}
                   title="Flashlight / Torch"
@@ -499,11 +499,11 @@ export default function CameraBarcodeScannerModal({
 
         {/* Scan Status Toast / Confirmation */}
         {lastScannedCode && (
-          <div className="bg-emerald-50 dark:bg-emerald-950/40 border-y border-emerald-200 dark:border-emerald-800/60 p-2.5 px-4 flex items-center justify-between text-xs animate-fade-in">
+          <div className="bg-slate-100 dark:bg-slate-800 border-y border-slate-200 dark:border-slate-700 p-2.5 px-4 flex items-center justify-between text-xs animate-fade-in">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <CheckCircle2 className="h-4 w-4 text-slate-900 dark:text-slate-100 shrink-0" />
               <div>
-                <span className="font-extrabold text-[10px] uppercase text-emerald-700 dark:text-emerald-300">
+                <span className="font-extrabold text-[10px] uppercase text-slate-700 dark:text-slate-300">
                   {language === 'SW' ? 'Msimbo Umesomwa (Scanned):' : 'Scanned Code Detected:'}
                 </span>
                 <div className="font-mono font-black text-slate-900 dark:text-white text-xs">
@@ -514,7 +514,7 @@ export default function CameraBarcodeScannerModal({
             <button
               type="button"
               onClick={() => setLastScannedCode(null)}
-              className="text-[10px] text-emerald-600 hover:text-emerald-800 dark:text-emerald-400 font-bold underline cursor-pointer"
+              className="text-[10px] text-slate-900 hover:text-slate-700 dark:text-slate-200 font-bold underline cursor-pointer"
             >
               {language === 'SW' ? 'Soma Nyingine' : 'Scan Next'}
             </button>
@@ -536,14 +536,14 @@ export default function CameraBarcodeScannerModal({
                 }
                 value={manualInput}
                 onChange={(e) => setManualInput(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-mono font-medium focus:outline-none focus:ring-1 focus:ring-indigo-600 text-slate-900 dark:text-white"
+                className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-mono font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 text-slate-900 dark:text-white"
               />
               <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5" />
             </div>
             <button
               type="submit"
               disabled={!manualInput.trim()}
-              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-[10px] uppercase rounded-lg cursor-pointer transition-colors shadow-sm"
+              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-black text-[10px] uppercase rounded-lg cursor-pointer transition-colors shadow-sm"
             >
               {language === 'SW' ? 'Weka' : 'Apply'}
             </button>
@@ -551,7 +551,7 @@ export default function CameraBarcodeScannerModal({
 
           {/* Photo File Upload + Quick Sample Codes */}
           <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-800/60">
-            <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer transition-colors">
+            <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors">
               <Upload className="h-3.5 w-3.5" />
               <span>{language === 'SW' ? 'Pakia Picha ya Msimbo' : 'Scan from Photo File'}</span>
               <input
@@ -571,7 +571,7 @@ export default function CameraBarcodeScannerModal({
           {suggestedItems && suggestedItems.length > 0 && (
             <div className="space-y-1.5 pt-1">
               <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider flex items-center gap-1">
-                <Sparkles className="h-3 w-3 text-amber-500" />
+                <Sparkles className="h-3 w-3 text-slate-700" />
                 <span>{language === 'SW' ? 'Mifano ya Jaribio la Haraka:' : 'One-Tap Test Barcodes:'}</span>
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -580,7 +580,7 @@ export default function CameraBarcodeScannerModal({
                     key={idx}
                     type="button"
                     onClick={() => handleSuccessfulScan(item.code)}
-                    className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 text-[9.5px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer shadow-xs"
+                    className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-[9.5px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer shadow-xs"
                     title={`Test scan: ${item.code}`}
                   >
                     <span className="text-[8.5px] text-slate-400">{item.label}:</span>

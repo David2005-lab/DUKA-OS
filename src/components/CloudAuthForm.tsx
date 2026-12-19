@@ -69,18 +69,18 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
   // Unverified email gate: Firebase Firestore rules require verified email_verified == true
   if (user && !emailVerified) {
     return (
-      <div className={`rounded-xl border border-amber-300 bg-amber-50/90 ${compact ? 'p-3.5' : 'p-4'} space-y-3`}>
+      <div className={`rounded-xl border border-slate-300 bg-slate-50 ${compact ? 'p-3.5' : 'p-4'} space-y-3`}>
         <div className="flex items-start gap-2.5">
-          <div className="p-2 rounded-lg bg-amber-100 text-amber-700 border border-amber-300 shrink-0">
+          <div className="p-2 rounded-lg bg-slate-900 text-white border border-slate-900 shrink-0">
             <Mail className="h-4 w-4" />
           </div>
           <div className="space-y-1 min-w-0">
-            <div className="text-xs font-extrabold text-amber-950">
+            <div className="text-xs font-extrabold text-slate-900">
               {isSw
                 ? 'Thibitisha Email Yako Ili Kuwasha Hifadhi ya Wingu'
                 : 'Verify Your Email to Activate Cloud Backup'}
             </div>
-            <p className="text-[11px] text-amber-900 leading-relaxed">
+            <p className="text-[11px] text-slate-700 leading-relaxed">
               {isSw ? (
                 <>
                   Akaunti imeundwa kwa <strong className="break-all">{user.email}</strong>. Fungua Inbox ya email
@@ -99,14 +99,14 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
         </div>
 
         {errorMsg && (
-          <div className="p-2.5 rounded-lg bg-rose-100 border border-rose-300 text-rose-900 text-[11px] flex items-start gap-2">
+          <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-400 text-slate-900 text-[11px] flex items-start gap-2">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {infoMsg && (
-          <div className="p-2.5 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] flex items-start gap-2">
+          <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-[11px] flex items-start gap-2">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
             <span>{infoMsg}</span>
           </div>
@@ -148,7 +148,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
                 setBusy(false);
               }
             }}
-            className="flex-1 py-2.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="flex-1 py-2.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
             <span>
@@ -188,7 +188,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
                 setBusy(false);
               }
             }}
-            className="py-2.5 px-3 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="py-2.5 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Send className="h-3.5 w-3.5" />
             <span>{isSw ? 'Tuma Link Tena' : 'Resend Link'}</span>
@@ -290,7 +290,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
   return (
     <div className="space-y-3.5">
       {!compact && (
-        <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-[11px] text-slate-700 leading-relaxed">
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 leading-relaxed">
           {isSw ? (
             <>
               Ingia au fungua akaunti ya bure kwa <strong>Email &amp; Neno la Siri</strong> ili biashara yako iweke
@@ -355,15 +355,15 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
       </div>
 
       {errorMsg && (
-        <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-300 text-rose-900 text-[11px] flex items-start gap-2">
-          <AlertTriangle className="h-3.5 w-3.5 text-rose-600 shrink-0 mt-0.5" />
+        <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-400 text-slate-900 text-[11px] flex items-start gap-2">
+          <AlertTriangle className="h-3.5 w-3.5 text-slate-900 shrink-0 mt-0.5" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {infoMsg && (
-        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-[11px] flex items-start gap-2">
-          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+        <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-[11px] flex items-start gap-2">
+          <CheckCircle2 className="h-3.5 w-3.5 text-slate-900 shrink-0 mt-0.5" />
           <span>{infoMsg}</span>
         </div>
       )}
@@ -381,7 +381,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
                 value={displayName}
                 onChange={e => setDisplayName(e.target.value)}
                 placeholder={isSw ? 'mf. Mama Asha General Supplies' : 'e.g. Mama Asha General Supplies'}
-                className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/20 focus:border-slate-900"
               />
             </div>
           </div>
@@ -400,7 +400,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
               value={email}
               onChange={e => setEmail(e.target.value)}
               placeholder="jina@mfano.com"
-              className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/20 focus:border-slate-900"
             />
           </div>
         </div>
@@ -422,7 +422,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder={isSw ? 'Weka neno la siri' : 'Enter password'}
-                className="w-full pl-8 pr-9 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                className="w-full pl-8 pr-9 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/20 focus:border-slate-900"
               />
               <button
                 type="button"
@@ -460,7 +460,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
                 value={confirmPassword}
                 onChange={e => setConfirmPassword(e.target.value)}
                 placeholder={isSw ? 'Rudia neno la siri' : 'Repeat password'}
-                className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/20 focus:border-slate-900"
               />
             </div>
           </div>
@@ -469,7 +469,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
         <button
           type="submit"
           disabled={busy}
-          className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+          className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
         >
           {mode === 'signup' ? (
             <>
@@ -549,7 +549,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
         }}
         className="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
       >
-        <LogIn className="h-3.5 w-3.5 text-emerald-400" />
+        <LogIn className="h-3.5 w-3.5 text-white" />
         <span>
           {isSw ? 'Endelea kwa Google (Admin / Testers)' : 'Continue with Google (Admin / Approved Testers)'}
         </span>

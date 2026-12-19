@@ -110,57 +110,58 @@ const LiveLicenseCountdown: React.FC<LiveLicenseCountdownProps> = ({
 
   if (variant === 'dashboard') {
     const { dateLabel, timeLabel } = formatLiveDateTime(nowMs, sw);
+    const spacedTimeLabel = timeLabel.split(':').join(' : ');
     const isWarning = !remaining.isLifetime && (remaining.expired || remaining.days <= 3);
 
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs">
+      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs">
         {/* Left: Real-Time Current Date & Clock */}
-        <div className="flex items-center gap-3.5">
-          <div className="h-11 w-11 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
-            <Clock className="h-5 w-5 text-blue-400" />
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-10 w-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+            <Clock className="h-4.5 w-4.5 text-white" />
           </div>
-          <div>
+          <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {sw ? 'Muda na Tarehe Halisi' : 'Real-Time Date & Clock'}
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                {sw ? 'MUDA NA TAREHE HALISI' : 'REAL-TIME CLOCK & DATE'}
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 {sw ? 'Mubashara' : 'Live'}
               </span>
             </div>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 mt-0.5">
-              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 tracking-tight">
-                {timeLabel}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-900 tracking-tight">
+                {spacedTimeLabel}
               </span>
-              <span className="text-xs font-semibold text-slate-600 flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5 text-slate-400" />
+              <span className="text-xs font-medium text-slate-600 flex items-center gap-1.5">
+                <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                 <span>{dateLabel}</span>
               </span>
             </div>
           </div>
         </div>
 
-        {/* Right: Real-Time License Countdown */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 lg:gap-4 border-t lg:border-t-0 lg:border-l border-slate-200 pt-3 lg:pt-0 lg:pl-5">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <KeyRound className="h-3.5 w-3.5 text-slate-500" />
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        {/* Right: License Package & Status */}
+        <div className="flex flex-wrap items-center justify-between md:justify-end gap-3 border-t md:border-t-0 md:border-l border-slate-100 pt-2.5 md:pt-0 md:pl-5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-800">
+              <KeyRound className={`h-3.5 w-3.5 shrink-0 ${isWarning ? 'text-red-500' : 'text-slate-400'}`} />
+              <span>
                 {license.isTrial
                   ? sw
-                    ? 'Muda wa Majaribio Bure'
-                    : 'Free Trial Countdown'
+                    ? 'KIFURUSHI CHA MAJARIBIO BURE'
+                    : 'FREE TRIAL PACKAGE'
                   : sw
-                  ? `Kifurushi cha ${TIER_CONFIGS[license.tier].name}`
-                  : `${TIER_CONFIGS[license.tier].name} Countdown`}
+                  ? `KIFURUSHI CHA ${TIER_CONFIGS[license.tier].name.toUpperCase()}`
+                  : `${TIER_CONFIGS[license.tier].name.toUpperCase()}`}
               </span>
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-slate-500 mt-0.5">
               {remaining.isLifetime
                 ? sw
                   ? 'Leseni ya Maisha — Haina Kikomo cha Muda'
-                  : 'Lifetime License — No Expiration'
+                  : 'Lifetime License — Unlimited Duration'
                 : sw
                 ? `Mwisho: ${license.expiresAt}`
                 : `Expires: ${license.expiresAt}`}
@@ -168,58 +169,48 @@ const LiveLicenseCountdown: React.FC<LiveLicenseCountdownProps> = ({
           </div>
 
           {remaining.revoked ? (
-            <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+            <span className="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-bold">
               {sw ? 'Leseni Imefutwa' : 'License Revoked'}
-            </div>
+            </span>
           ) : remaining.clockTampered ? (
-            <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
-              {sw ? 'Saa ya Kifaa Imepishana' : 'Device Clock Mismatch'}
-            </div>
+            <span className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+              {sw ? 'Saa ya Kifaa Imepishana' : 'Clock Mismatch'}
+            </span>
           ) : remaining.expired ? (
             <button
               type="button"
               onClick={onManageLicense}
-              className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer transition-colors"
+              className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
             >
               {sw ? 'Imeisha Muda — Weka Kifunguo' : 'Expired — Enter Key'}
             </button>
           ) : remaining.isLifetime ? (
-            <div className="px-3.5 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+            <button
+              type="button"
+              onClick={onManageLicense}
+              className="px-3.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
+            >
               {sw ? 'Hai Milele' : 'Active Lifetime'}
-            </div>
+            </button>
           ) : (
             <button
               type="button"
               onClick={onManageLicense}
-              className={`grid grid-cols-4 gap-1.5 sm:gap-2 text-center cursor-pointer rounded-xl p-1.5 border transition-colors ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold tabular-nums cursor-pointer transition-colors whitespace-nowrap ${
                 isWarning
-                  ? 'bg-amber-50/80 border-amber-200 hover:bg-amber-100/70'
-                  : 'bg-slate-50 border-slate-200 hover:bg-slate-100/80'
+                  ? 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
+                  : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
               }`}
               title={sw ? 'Bonyeza kuona au kuongeza muda wa leseni' : 'Click to manage or renew license'}
             >
-              {[
-                { val: pad2(remaining.days), label: sw ? 'Siku' : 'Days' },
-                { val: pad2(remaining.hours), label: sw ? 'Saa' : 'Hrs' },
-                { val: pad2(remaining.minutes), label: sw ? 'Dakika' : 'Min' },
-                { val: pad2(remaining.seconds), label: sw ? 'Sekunde' : 'Sec' }
-              ].map(unit => (
-                <div
-                  key={unit.label}
-                  className="bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 min-w-[54px] shadow-2xs"
-                >
-                  <div
-                    className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-none ${
-                      isWarning ? 'text-amber-700' : 'text-slate-900'
-                    }`}
-                  >
-                    {unit.val}
-                  </div>
-                  <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-1">
-                    {unit.label}
-                  </div>
-                </div>
-              ))}
+              <span>
+                {pad2(remaining.days)}
+                {sw ? 's' : 'd'} : {pad2(remaining.hours)}
+                {sw ? 'h' : 'h'} : {pad2(remaining.minutes)}m : {pad2(remaining.seconds)}s
+              </span>
+              <span className="text-[11px] font-sans font-semibold ml-1">
+                {sw ? 'Dhibiti' : 'Manage'}
+              </span>
             </button>
           )}
         </div>
@@ -229,18 +220,18 @@ const LiveLicenseCountdown: React.FC<LiveLicenseCountdownProps> = ({
 
   // variant === 'status' (inside SubscriptionModal summary bar)
   if (remaining.revoked) {
-    return <strong className="text-rose-600">{sw ? 'Leseni Imefutwa' : 'License Revoked'}</strong>;
+    return <strong className="text-red-700">{sw ? 'Leseni Imefutwa' : 'License Revoked'}</strong>;
   }
   if (remaining.clockTampered) {
     return (
-      <strong className="text-rose-600">
+      <strong className="text-amber-700">
         {sw ? 'Tarehe/Saa ya Kifaa Imepishana' : 'Device Clock Rollback'}
       </strong>
     );
   }
   if (remaining.expired) {
     return (
-      <strong className="text-rose-600">
+      <strong className="text-red-700">
         {sw ? `Imeisha Muda (${license.expiresAt})` : `Expired (${license.expiresAt})`}
       </strong>
     );
@@ -252,7 +243,7 @@ const LiveLicenseCountdown: React.FC<LiveLicenseCountdownProps> = ({
   return (
     <span>
       {sw ? 'Mwisho' : 'Expires'} <strong className="text-slate-900">{license.expiresAt}</strong>{' '}
-      <span className="font-mono tabular-nums text-slate-700 font-semibold">
+      <span className="font-mono tabular-nums text-blue-700 font-semibold">
         (
         {sw
           ? `Siku ${remaining.days}, Saa ${pad2(remaining.hours)}, Dakika ${pad2(remaining.minutes)}, Sekunde ${pad2(remaining.seconds)} zimebaki`

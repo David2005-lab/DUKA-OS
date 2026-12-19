@@ -232,7 +232,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
       <div className="bg-white border border-slate-200 p-6 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold uppercase tracking-wider">
+            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200 text-[10px] font-semibold uppercase tracking-wider">
               {isSw ? 'Uchambuzi wa Biashara' : 'Business Intelligence'}
             </span>
             {lastUpdated && (
@@ -274,7 +274,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
 
           <div className="space-y-3.5">
             <div className="flex gap-2.5">
-              <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+              <CheckCircle className="h-4 w-4 text-slate-800 shrink-0 mt-0.5" />
               <div>
                 <strong className="font-semibold block text-slate-900">{isSw ? 'Leja Kuu ya Fedha' : 'General Ledger'}</strong>
                 <span className="text-[11px] text-slate-500 block leading-snug mt-0.5">
@@ -286,7 +286,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
             </div>
 
             <div className="flex gap-2.5">
-              <Database className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
+              <Database className="h-4 w-4 text-slate-700 shrink-0 mt-0.5" />
               <div>
                 <strong className="font-semibold block text-slate-900">{isSw ? 'Orodha ya Stoki' : 'Inventory Catalog'}</strong>
                 <span className="text-[11px] text-slate-500 block leading-snug mt-0.5">
@@ -298,7 +298,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
             </div>
 
             <div className="flex gap-2.5">
-              <BarChart3 className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+              <BarChart3 className="h-4 w-4 text-slate-700 shrink-0 mt-0.5" />
               <div>
                 <strong className="font-semibold block text-slate-900">{isSw ? 'Madeni ya Wateja' : 'Accounts Receivable'}</strong>
                 <span className="text-[11px] text-slate-500 block leading-snug mt-0.5">
@@ -321,7 +321,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
         <div className="lg:col-span-9 bg-white p-6 rounded-xl border border-slate-200 min-h-[420px]">
           {loading && (
             <div className="flex flex-col items-center justify-center py-20 text-center space-y-3 text-slate-500">
-              <RefreshCw className="h-8 w-8 text-blue-600 animate-spin" />
+              <RefreshCw className="h-8 w-8 text-slate-800 animate-spin" />
               <p className="font-semibold text-sm text-slate-800">
                 {isSw ? 'Inachambua daftari la fedha na kumbukumbu za stoki...' : 'Analyzing business ledger and inventory records...'}
               </p>
@@ -332,9 +332,9 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
           )}
 
           {errorMsg && (
-            <div className="p-4 bg-rose-50 text-rose-900 border border-rose-200 rounded-xl space-y-2">
+            <div className="p-4 bg-slate-100 text-slate-950 border border-slate-400 rounded-xl space-y-2">
               <div className="flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 text-rose-600" />
+                <AlertCircle className="h-4 w-4 text-slate-900" />
                 <strong className="font-bold text-xs uppercase block">{isSw ? 'Uchambuzi Umesitishwa' : 'Analysis Interrupted'}</strong>
               </div>
               <p className="text-xs leading-relaxed">{errorMsg}</p>
@@ -345,12 +345,12 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
             <div className="space-y-6 animate-fade-in">
               <div className="flex flex-wrap justify-between items-center border-b border-slate-100 pb-3 gap-2">
                 <div className="flex items-center gap-2">
-                  <FilePieChart className="h-4 w-4 text-blue-600" />
+                  <FilePieChart className="h-4 w-4 text-slate-800" />
                   <h2 className="font-bold text-sm text-slate-900">
                     {isSw ? 'Muhtasari Mkuu wa Ufanisi' : 'Executive Performance Summary'}
                   </h2>
                 </div>
-                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] px-2.5 py-0.5 rounded-md font-semibold">
+                <span className="bg-slate-100 text-slate-800 border border-slate-200 text-[11px] px-2.5 py-0.5 rounded-md font-semibold">
                   {isSw ? 'Data Halisi ya Biashara' : 'Verified Workspace Data'}
                 </span>
               </div>
@@ -360,7 +360,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
                   <div className="flex justify-between items-center text-slate-500 font-semibold text-xs">
                     <span>{isSw ? 'Jumla ya Mapato ya Mauzo' : 'Total Sales Revenue'}</span>
-                    <TrendingUp className="h-4 w-4 text-emerald-600" />
+                    <TrendingUp className="h-4 w-4 text-slate-800" />
                   </div>
                   <div className="font-mono font-bold text-lg text-slate-900">
                     TZS {auditData.totalSales.toLocaleString()}
@@ -373,7 +373,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
                   <div className="flex justify-between items-center text-slate-500 font-semibold text-xs">
                     <span>{isSw ? 'Matumizi ya Uendeshaji' : 'Operating Expenses'}</span>
-                    <TrendingDown className="h-4 w-4 text-rose-600" />
+                    <TrendingDown className="h-4 w-4 text-slate-600" />
                   </div>
                   <div className="font-mono font-bold text-lg text-slate-900">
                     TZS {auditData.totalExpenses.toLocaleString()}
@@ -386,24 +386,24 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                 <div
                   className={`p-4 border rounded-xl space-y-1.5 ${
                     auditData.netCash >= 0
-                      ? 'bg-emerald-50/50 border-emerald-200'
-                      : 'bg-rose-50/50 border-rose-200'
+                      ? 'bg-slate-900 border-slate-900 text-white'
+                      : 'bg-slate-100 border-slate-400 text-slate-950'
                   }`}
                 >
-                  <div className="flex justify-between items-center text-slate-600 font-semibold text-xs">
+                  <div className={`flex justify-between items-center font-semibold text-xs ${auditData.netCash >= 0 ? 'text-slate-300' : 'text-slate-600'}`}>
                     <span>{isSw ? 'Mtiririko Halisi wa Fedha' : 'Net Operating Cash Flow'}</span>
                     <Percent
-                      className={`h-4 w-4 ${auditData.netCash >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}
+                      className={`h-4 w-4 ${auditData.netCash >= 0 ? 'text-white' : 'text-slate-900'}`}
                     />
                   </div>
                   <div
                     className={`font-mono font-bold text-lg ${
-                      auditData.netCash >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                      auditData.netCash >= 0 ? 'text-white' : 'text-slate-950'
                     }`}
                   >
                     TZS {auditData.netCash.toLocaleString()}
                   </div>
-                  <span className="text-[11px] text-slate-500 block">
+                  <span className={`text-[11px] block ${auditData.netCash >= 0 ? 'text-slate-300' : 'text-slate-600'}`}>
                     {auditData.netCash >= 0
                       ? (isSw ? 'Ziada ya uendeshaji' : 'Net operating surplus')
                       : (isSw ? 'Upungufu wa uendeshaji' : 'Net operating deficit')}
@@ -424,7 +424,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
                       <div
-                        className="bg-emerald-500 h-2 rounded-full"
+                        className="bg-slate-900 h-2 rounded-full"
                         style={{
                           width: `${auditData.totalSales > 0 ? (auditData.cashSales / auditData.totalSales) * 100 : 0}%`
                         }}
@@ -438,7 +438,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
                       <div
-                        className="bg-blue-600 h-2 rounded-full"
+                        className="bg-slate-600 h-2 rounded-full"
                         style={{
                           width: `${
                             auditData.totalSales > 0 ? (auditData.mobileSales / auditData.totalSales) * 100 : 0
@@ -454,7 +454,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
                       <div
-                        className="bg-amber-500 h-2 rounded-full"
+                        className="bg-slate-400 h-2 rounded-full"
                         style={{
                           width: `${auditData.totalSales > 0 ? (auditData.bankSales / auditData.totalSales) * 100 : 0}%`
                         }}
@@ -469,7 +469,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                 <div className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                     <span className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                      <Package className="h-4 w-4 text-amber-600" />
+                      <Package className="h-4 w-4 text-slate-700" />
                       <span>{isSw ? 'Tahadhari ya Stoki Ndogo' : 'Low Stock Threshold Alerts'}</span>
                     </span>
                     <span className="text-[11px] font-mono font-semibold text-slate-500">
@@ -497,7 +497,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                             <p className="text-[11px] text-slate-500 font-mono">SKU: {p.sku}</p>
                           </div>
                           <div className="text-right shrink-0">
-                            <span className="text-rose-600 font-bold font-mono">{p.quantity} {isSw ? 'zilizobaki' : 'units'}</span>
+                            <span className="text-slate-950 font-bold font-mono">{p.quantity} {isSw ? 'zilizobaki' : 'units'}</span>
                             <p className="text-[10px] text-slate-500">{isSw ? 'Ongeza ikifika' : 'Reorder at'} {p.reorderLevel || 5}</p>
                           </div>
                         </div>
@@ -510,7 +510,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                 <div className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                     <span className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                      <Award className="h-4 w-4 text-blue-600" />
+                      <Award className="h-4 w-4 text-slate-800" />
                       <span>{isSw ? 'Bidhaa Zenye Faida Kubwa Zaidi' : 'Highest Gross Margin Products'}</span>
                     </span>
                     <span className="text-[11px] font-mono font-semibold text-slate-500">{isSw ? 'Faida Bora' : 'Top ROI'}</span>
@@ -539,7 +539,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                               {isSw ? 'Ununuzi:' : 'Cost:'} TZS {p.bp.toLocaleString()} → {isSw ? 'Uuzaji:' : 'Retail:'} TZS {p.rp.toLocaleString()}
                             </p>
                           </div>
-                          <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold px-2 py-0.5 rounded-md font-mono shrink-0">
+                          <span className="bg-slate-900 text-white border border-slate-900 text-xs font-bold px-2 py-0.5 rounded-md font-mono shrink-0">
                             {p.margin.toFixed(1)}%
                           </span>
                         </div>
@@ -552,7 +552,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
               {/* Actionable Recommendations */}
               <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                 <h3 className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                  <Lightbulb className="h-4 w-4 text-amber-500" />
+                  <Lightbulb className="h-4 w-4 text-slate-700" />
                   <span>{isSw ? 'Hatua Zinazopendekezwa kwa Biashara' : 'Recommended Business Actions'}</span>
                 </h3>
 

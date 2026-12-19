@@ -303,6 +303,9 @@ export interface ThermalPosReceiptInput {
   tin?: string;
   phone?: string;
   address?: string;
+  lipaNetwork?: string;
+  lipaNamba?: string;
+  lipaAccountName?: string;
   invoiceNumber: string;
   timestamp: string;
   cashier: string;
@@ -330,6 +333,13 @@ export async function printPosReceiptThermal(receipt: ThermalPosReceiptInput): P
   if (receipt.address) esc.line(receipt.address);
   if (receipt.phone) esc.line(`Tel: ${receipt.phone}`);
   if (receipt.tin) esc.line(`TIN: ${receipt.tin}`);
+  if (receipt.lipaNamba) {
+    esc.line(
+      `${receipt.lipaNetwork || 'LIPA NAMBA'}: ${receipt.lipaNamba}${
+        receipt.lipaAccountName ? ` (${receipt.lipaAccountName})` : ''
+      }`
+    );
+  }
 
   esc
     .hr('=')
@@ -372,7 +382,7 @@ export async function printPosReceiptThermal(receipt: ThermalPosReceiptInput): P
   if (receipt.footer) {
     esc.align('center').line(receipt.footer);
   }
-  esc.align('center').line('DUKA OS • DEV TEK INNOVATION').feed(4).cut();
+  esc.align('center').line('DUKA OS · DEV TEK INNOVATION').feed(4).cut();
 
   await sendRawBytes(esc.toUint8Array());
 }

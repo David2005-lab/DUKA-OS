@@ -668,7 +668,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 bg-white dark:bg-slate-950 rounded-2xl border border-slate-250 dark:border-slate-800">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="p-2 bg-indigo-500/10 text-indigo-500 rounded-xl">
+            <span className="p-2 bg-slate-900/10 dark:bg-white/10 text-slate-900 dark:text-white rounded-xl">
               <Database className="h-6 w-6" />
             </span>
             <div>
@@ -687,8 +687,8 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
         <div className="flex items-center gap-2.5">
           <span className={`px-2.5 py-1 text-[9.5px] font-black uppercase rounded-lg border flex items-center gap-1.5 ${
             settings.enabled 
-              ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' 
-              : 'bg-rose-500/10 text-rose-600 border-rose-500/30'
+              ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-950' 
+              : 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-900 dark:text-slate-400'
           }`}>
             <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse"></span>
             <span>{settings.enabled ? (isSwahili ? 'AUTO-BACKUP IPO ACTV' : 'AUTO-BACKUP ACTIVE') : (isSwahili ? 'AUTO-BACKUP IMEZIMWA' : 'AUTO-BACKUP SUSPENDED')}</span>
@@ -712,15 +712,15 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
         <div
           className={`p-3.5 rounded-xl border flex items-center justify-between gap-2 text-xs font-bold shadow-xs ${
             backupToast.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-slate-100 border-slate-300 text-slate-900'
+              : 'bg-slate-50 border-slate-400 text-slate-900'
           }`}
         >
           <div className="flex items-center gap-2">
             {backupToast.type === 'success' ? (
-              <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
+              <CheckCircle className="h-4 w-4 text-slate-900 shrink-0" />
             ) : (
-              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+              <AlertCircle className="h-4 w-4 text-slate-900 shrink-0" />
             )}
             <span>{backupToast.text}</span>
           </div>
@@ -735,10 +735,10 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       )}
 
       {/* OFFLINE & ONLINE AUTO-BACKUP STATUS + DEVICE DATA RECOVERY CENTER */}
-      <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-emerald-200 dark:border-slate-800 space-y-4 shadow-2xs">
+      <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-300 dark:border-slate-800 space-y-4 shadow-2xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 shrink-0">
+            <div className="p-2.5 rounded-xl bg-slate-900/10 text-slate-900 dark:text-white border border-slate-300 shrink-0">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
@@ -748,7 +748,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                     ? 'Auto-Backup ya Online + Offline & Urejesho wa Data Zilizopotea'
                     : 'Continuous Online + Offline Auto-Backup & Lost Data Recovery'}
                 </h3>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300 text-[10px] font-bold">
                   {isSwahili ? 'Ulinzi wa Leseni & Mtandao' : 'License-Safe Protection'}
                 </span>
               </div>
@@ -785,7 +785,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
               }}
               className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              <HardDrive className="h-3.5 w-3.5 text-emerald-400" />
+              <HardDrive className="h-3.5 w-3.5 text-slate-300" />
               <span>{isSwahili ? 'Hifadhi Offline Sasa' : 'Save Offline Point'}</span>
             </button>
 
@@ -813,7 +813,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   setOfflineBusy(false);
                 }
               }}
-              className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <RotateCcw className={`h-3.5 w-3.5 ${offlineBusy ? 'animate-spin' : ''}`} />
               <span>{isSwahili ? 'Chunguza & Rejesha Data Kwenye Kifaa' : 'Scan & Recover Lost Local Data'}</span>
@@ -823,9 +823,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
 
         {/* Live Dual Auto-Backup Indicators */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-slate-900/60 border border-emerald-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-800 flex items-center justify-between gap-2">
             <div>
-              <span className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-400 block">
+              <span className="text-[10px] font-black uppercase text-slate-900 dark:text-slate-200 block">
                 {isSwahili ? 'AUTO-BACKUP YA OFFLINE (KWENYE KIFAA)' : 'OFFLINE AUTO-BACKUP (DEVICE VAULT)'}
               </span>
               <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 block mt-0.5">
@@ -836,23 +836,29 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   : 'Saving automatically on every edit & every 60s'}
               </span>
             </div>
-            <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-emerald-200 text-emerald-700 font-black text-[10px] shrink-0">
+            <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 text-slate-900 font-black text-[10px] shrink-0">
               {offlineSnapshots.length} {isSwahili ? 'Matoleo' : 'Points'}
             </span>
           </div>
 
-          <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-slate-900/60 border border-blue-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-800 flex items-center justify-between gap-2">
             <div>
-              <span className="text-[10px] font-black uppercase text-blue-700 dark:text-blue-400 block">
-                {isSwahili ? 'AUTO-BACKUP YA ONLINE (CLOUD)' : 'ONLINE AUTO-BACKUP (CLOUD SYNC)'}
+              <span className="text-[10px] font-black uppercase text-slate-900 dark:text-slate-200 block">
+                {isSwahili ? 'AUTO-SYNC YA ONLINE (IKIWA MTANDAONI)' : 'ONLINE AUTO-SYNC (AUTOMATIC WHEN ONLINE)'}
               </span>
               <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 block mt-0.5">
                 {cloudUser && cloudEmailVerified
                   ? cloudMeta.lastSyncedAt
-                    ? `${isSwahili ? 'Mwisho:' : 'Last:'} ${new Date(cloudMeta.lastSyncedAt).toLocaleString()}`
+                    ? `${isSwahili ? 'Mwisho:' : 'Last:'} ${new Date(cloudMeta.lastSyncedAt).toLocaleString()}${
+                        cloudMeta.hasPending
+                          ? isSwahili
+                            ? ' · Mabadiliko mapya yatasawazishwa mtandaoni kiotomatiki'
+                            : ' · Pending changes will auto-sync online'
+                          : ''
+                      }`
                     : isSwahili
-                    ? 'Tayari kusawazisha kiotomatiki'
-                    : 'Ready to auto-sync'
+                    ? 'Inasawazisha kiotomatiki kila kifaa kikiwa online'
+                    : 'Auto-syncs automatically whenever device is online'
                   : isSwahili
                   ? 'Ingia na Email hapo chini kuwasha Online Auto-Backup'
                   : 'Sign in with Email below to enable Online Auto-Backup'}
@@ -861,14 +867,20 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             <span
               className={`px-2 py-1 rounded-lg border font-black text-[10px] shrink-0 ${
                 cloudUser && cloudEmailVerified
-                  ? 'bg-white dark:bg-slate-950 border-blue-200 text-blue-700'
-                  : 'bg-amber-50 border-amber-200 text-amber-700'
+                  ? typeof navigator !== 'undefined' && navigator.onLine
+                    ? 'bg-white dark:bg-slate-950 border-slate-300 text-slate-900'
+                    : 'bg-slate-100 border-slate-300 text-slate-700'
+                  : 'bg-slate-100 border-slate-300 text-slate-700'
               }`}
             >
               {cloudUser && cloudEmailVerified
-                ? isSwahili
-                  ? 'IPO HAI'
-                  : 'ACTIVE'
+                ? typeof navigator !== 'undefined' && navigator.onLine
+                  ? isSwahili
+                    ? 'AUTO-SYNC HAI'
+                    : 'AUTO-SYNC ON'
+                  : isSwahili
+                  ? 'INASUBIRI NETI'
+                  : 'QUEUED OFFLINE'
                 : isSwahili
                 ? 'SUBIRI EMAIL'
                 : 'NEED EMAIL'}
@@ -895,12 +907,12 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                       <span
                         className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
                           snap.reason === 'pre-license'
-                            ? 'bg-amber-100 text-amber-800'
+                            ? 'bg-slate-200 text-slate-900'
                             : snap.reason === 'pre-restore'
-                            ? 'bg-purple-100 text-purple-800'
+                            ? 'bg-slate-300 text-slate-900'
                             : snap.reason === 'manual'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-blue-100 text-blue-800'
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-slate-100 text-slate-800 border border-slate-300'
                         }`}
                       >
                         {snap.label}
@@ -942,7 +954,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                         setRestoringSnapId(null);
                       }
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
                   >
                     <RotateCcw className={`h-3 w-3 ${restoringSnapId === snap.id ? 'animate-spin' : ''}`} />
                     <span>
@@ -963,10 +975,10 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       </div>
 
       {/* CLOUD EMAIL AUTO-BACKUP & LOST-DEVICE RECOVERY */}
-      <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-blue-200 dark:border-slate-800 space-y-3 shadow-2xs">
+      <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-300 dark:border-slate-800 space-y-3 shadow-2xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-600 border border-blue-500/20 shrink-0">
+            <div className="p-2.5 rounded-xl bg-slate-900/10 text-slate-900 dark:text-white border border-slate-300 shrink-0">
               <Cloud className="h-5 w-5" />
             </div>
             <div>
@@ -975,7 +987,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   {isSwahili ? 'Hifadhi ya Email & Kurejesha Data (Cloud Backup)' : 'Email Cloud Backup & Lost-Device Recovery'}
                 </h3>
                 {cloudUser && (
-                  <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-900 border border-slate-300 text-[10px] font-bold">
                     {cloudUser.email}
                   </span>
                 )}
@@ -1026,7 +1038,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                       setCloudSyncing(false);
                     }
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
                   <span>
@@ -1068,7 +1080,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                       setCloudRestoring(false);
                     }
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <RotateCcw className={`h-3.5 w-3.5 ${cloudRestoring ? 'animate-spin' : ''}`} />
                   <span>
@@ -1128,7 +1140,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
-              <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-600 border border-indigo-500/20 shrink-0">
+              <div className="p-2 rounded-lg bg-slate-900/10 text-slate-900 dark:text-white border border-slate-300 shrink-0">
                 <Users className="h-4 w-4" />
               </div>
               <div>
@@ -1137,7 +1149,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                     {isSwahili ? 'Muunganisho wa Vifaa Vingi (Multi-Device Staff Sync)' : 'Multi-Device Team Sync (Live Shop)'}
                   </span>
                   {joinedShop && (
-                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-900 border border-slate-300 text-[10px] font-bold">
                       {joinedShop.shopName} • {joinedShop.role} • {Math.max(1, shopMembers.length)} {isSwahili ? 'Hai' : 'Live'}
                     </span>
                   )}
@@ -1179,7 +1191,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                     setShopSyncBusy(false);
                   }
                 }}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
               >
                 <Users className="h-3.5 w-3.5" />
                 <span>
@@ -1192,15 +1204,15 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
           </div>
 
           {cloudUser && cloudEmailVerified && !joinedShop && pendingInvites.length > 0 && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
-              <span className="font-bold text-xs text-emerald-900 block">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-300 space-y-2">
+              <span className="font-bold text-xs text-slate-900 block">
                 {isSwahili ? `Mialiko ya Duka Inayosubiri kwa ${cloudUser.email}` : `Pending Team Shop Invitation(s) for ${cloudUser.email}`}
               </span>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {pendingInvites.map(inv => (
                   <div
                     key={inv.id}
-                    className="bg-white p-2.5 rounded-lg border border-emerald-200 flex items-center justify-between gap-2"
+                    className="bg-white p-2.5 rounded-lg border border-slate-300 flex items-center justify-between gap-2"
                   >
                     <div>
                       <strong className="text-slate-900 block">{inv.shopName}</strong>
@@ -1231,7 +1243,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                           setShopSyncBusy(false);
                         }
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer"
                     >
                       {isSwahili ? 'Kubali na Jiunge' : 'Accept & Join'}
                     </button>
@@ -1246,7 +1258,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
               {joinedShop.role === 'Owner' && (
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                   <span className="font-bold text-[11px] text-slate-800 flex items-center gap-1.5">
-                    <UserPlus className="h-3.5 w-3.5 text-indigo-600" />
+                    <UserPlus className="h-3.5 w-3.5 text-slate-900" />
                     <span>{isSwahili ? 'Alika Email ya Mfanyakazi' : 'Invite Staff Email'}</span>
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -1296,7 +1308,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                           setShopSyncBusy(false);
                         }
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
                     >
                       {isSwahili ? 'Alika Mfanyakazi' : 'Invite Staff'}
                     </button>
@@ -1315,7 +1327,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                             <button
                               type="button"
                               onClick={() => navigator.clipboard.writeText(`Shop ID: ${inv.shopId}\nInvite Code: ${inv.id}`)}
-                              className="p-1 text-slate-600 hover:text-indigo-600 cursor-pointer"
+                              className="p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
                               title={isSwahili ? 'Nakili Mwaliko' : 'Copy Invite'}
                             >
                               <Copy className="h-3 w-3" />
@@ -1326,7 +1338,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                                 await removeShopMemberOrInvite(joinedShop.shopId, { inviteId: inv.id });
                                 setShopInvites(prev => prev.filter(i => i.id !== inv.id));
                               }}
-                              className="p-1 text-rose-600 hover:text-rose-800 cursor-pointer"
+                              className="p-1 text-slate-600 hover:text-slate-950 cursor-pointer"
                               title={isSwahili ? 'Ondoa Mwaliko' : 'Remove Invite'}
                             >
                               <Trash2 className="h-3 w-3" />
@@ -1375,7 +1387,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                         setShopMembers([]);
                         setShopInvites([]);
                       }}
-                      className="px-2 py-1 rounded bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-[10px] cursor-pointer"
+                      className="px-2 py-1 rounded bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold text-[10px] cursor-pointer"
                     >
                       {isSwahili ? 'Ondoka' : 'Leave'}
                     </button>
@@ -1397,7 +1409,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                             await removeShopMemberOrInvite(joinedShop.shopId, { memberUid: mem.uid });
                             setShopMembers(prev => prev.filter(m => m.uid !== mem.uid));
                           }}
-                          className="p-1 text-rose-600 hover:text-rose-800 cursor-pointer"
+                          className="p-1 text-slate-600 hover:text-slate-950 cursor-pointer"
                           title={isSwahili ? 'Ondoa Mwanachama' : 'Remove Member'}
                         >
                           <Trash2 className="h-3 w-3" />
@@ -1416,7 +1428,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-250 dark:border-slate-800 space-y-4 shadow-2xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-850 pb-3.5">
           <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 shrink-0">
+            <div className="p-2.5 rounded-xl bg-slate-900/10 text-slate-900 dark:text-white border border-slate-300 shrink-0">
               <HardDrive className="h-5 w-5" />
             </div>
             <div>
@@ -1426,7 +1438,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                     ? 'Hifadhi Kamili ya Mfumo & Kurejesha Data (Bonyeza Mara 1)'
                     : '1-Click Full System Backup & Restore (Offline & Online Ready)'}
                 </h3>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-900 border border-slate-300 text-[10px] font-bold">
                   {isSwahili ? 'Bila Kupoteza Data' : 'Zero Data Loss'}
                 </span>
               </div>
@@ -1444,20 +1456,20 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
               onClick={handleDownloadFullJsonBackup}
               className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
             >
-              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              <Download className="h-3.5 w-3.5 text-slate-300" />
               <span>{isSwahili ? 'Pakua Hifadhi Kamili (.JSON)' : 'Download Full Backup (.JSON)'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleDownloadMasterCsvBackup}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
               <span>{isSwahili ? 'Pakua Kitabu cha Excel / CSV' : 'Export Excel / CSV Workbook'}</span>
             </button>
 
-            <label className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs">
+            <label className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs">
               <Upload className="h-3.5 w-3.5" />
               <span>{isSwahili ? 'Rejesha Kutoka Faili' : 'Restore from Backup File'}</span>
               <input
@@ -1472,14 +1484,14 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
 
         {/* Snapshot Restore Preview & Confirmation Card */}
         {pendingRestoreSnapshot && (
-          <div className="p-4 rounded-xl bg-blue-50/70 border-2 border-blue-300 space-y-3 animate-fade-in">
+          <div className="p-4 rounded-xl bg-slate-50 border-2 border-slate-400 space-y-3 animate-fade-in">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <span className="px-2 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px] uppercase">
+                <span className="px-2 py-0.5 rounded bg-slate-900 text-white font-bold text-[10px] uppercase">
                   {isSwahili ? 'Faili la Hifadhi Lipo Tayari Kurejeshwa' : 'Backup File Ready to Restore'}
                 </span>
                 <h4 className="font-bold text-sm text-slate-900 mt-1">
-                  {pendingRestoreSnapshot.shopName} — <span className="font-mono text-xs text-blue-700">{pendingRestoreSnapshot.fileName}</span>
+                  {pendingRestoreSnapshot.shopName} — <span className="font-mono text-xs text-slate-700">{pendingRestoreSnapshot.fileName}</span>
                 </h4>
                 <p className="text-[11px] text-slate-600">
                   {isSwahili ? 'Tarehe ya Hifadhi:' : 'Snapshot Date:'} <strong>{pendingRestoreSnapshot.exportedAt}</strong>
@@ -1497,7 +1509,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                 <button
                   type="button"
                   onClick={handleConfirmRestore}
-                  className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>{isSwahili ? 'Thibitisha na Rejesha Data Zote Sasa' : 'Confirm & Restore All Data Now'}</span>
@@ -1515,7 +1527,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                 { label: isSwahili ? 'Miamala' : 'Transactions', val: pendingRestoreSnapshot.counts.transactions },
                 { label: isSwahili ? 'Matawi' : 'Branches', val: pendingRestoreSnapshot.counts.branches }
               ].map((stat, idx) => (
-                <div key={idx} className="bg-white p-2 rounded-lg border border-blue-200 text-center">
+                <div key={idx} className="bg-white p-2 rounded-lg border border-slate-300 text-center">
                   <span className="block text-[9px] font-bold uppercase text-slate-400">{stat.label}</span>
                   <strong className="font-mono text-xs font-black text-slate-900">{stat.val}</strong>
                 </div>
@@ -1531,13 +1543,13 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
         <div className="lg:col-span-5 space-y-6">
           <form onSubmit={saveBackupSettings} className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-250 dark:border-slate-800 space-y-4">
             <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b pb-2 dark:border-slate-850">
-              <Settings className="h-4 w-4 text-indigo-500" />
+              <Settings className="h-4 w-4 text-slate-900 dark:text-white" />
               <span>{isSwahili ? 'MIPANGILIO YA HIFADHI NA RIPOTI' : 'REPORT CONFLICT CONFIGURATION'}</span>
             </span>
 
             {saveSuccess && (
-              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-250 dark:border-emerald-900/40 text-emerald-800 dark:text-emerald-400 rounded-xl flex items-center gap-2 font-bold text-[10px] uppercase">
-                <CheckCircle className="h-4 w-4 text-emerald-500" />
+              <div className="p-3 bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl flex items-center gap-2 font-bold text-[10px] uppercase">
+                <CheckCircle className="h-4 w-4 text-slate-900 dark:text-white" />
                 <span>{isSwahili ? 'Mipangilio Imesasishwa Kwenye Hifadhi!' : 'Backup triggers calibrated successfully!'}</span>
               </div>
             )}
@@ -1550,7 +1562,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
               <input 
                 type="text" 
                 required
-                className="w-full bg-slate-50 dark:bg-slate-900/60 border p-2.5 rounded-xl font-bold font-mono tracking-wide text-xs focus:ring-2 focus:ring-indigo-500"
+                className="w-full bg-slate-50 dark:bg-slate-900/60 border p-2.5 rounded-xl font-bold font-mono tracking-wide text-xs focus:ring-2 focus:ring-slate-900"
                 placeholder="e.g. +255784222333"
                 value={settings.phone}
                 onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
@@ -1573,7 +1585,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   onClick={() => setSettings({ ...settings, cycle: 'five_days' })}
                   className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                     settings.cycle === 'five_days' 
-                      ? 'border-indigo-505 bg-indigo-500/10 border-indigo-500 text-indigo-700 dark:text-indigo-300 ring-2 ring-indigo-500/20 font-bold' 
+                      ? 'bg-slate-900/10 border-slate-900 text-slate-900 dark:bg-white/10 dark:border-white dark:text-white ring-2 ring-slate-900/20 font-bold' 
                       : 'border-slate-205 dark:border-slate-800 hover:bg-slate-55 dark:hover:bg-slate-900 text-slate-500'
                   }`}
                 >
@@ -1589,7 +1601,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   onClick={() => setSettings({ ...settings, cycle: 'manual' })}
                   className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                     settings.cycle === 'manual' 
-                      ? 'border-indigo-505 bg-indigo-500/10 border-indigo-500 text-indigo-700 dark:text-indigo-300 ring-2 ring-indigo-500/20 font-bold' 
+                      ? 'bg-slate-900/10 border-slate-900 text-slate-900 dark:bg-white/10 dark:border-white dark:text-white ring-2 ring-slate-900/20 font-bold' 
                       : 'border-slate-205 dark:border-slate-800 hover:bg-slate-55 dark:hover:bg-slate-900 text-slate-500'
                   }`}
                 >
@@ -1624,8 +1636,8 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             </p>
 
             {triggerSuccess && (
-              <div className="p-3 bg-indigo-500/10 border border-indigo-500/25 text-indigo-700 dark:text-indigo-300 rounded-xl flex items-center gap-2 font-bold text-[10pt] uppercase">
-                <CheckCircle className="h-4 w-4 text-indigo-500" />
+              <div className="p-3 bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl flex items-center gap-2 font-bold text-[10pt] uppercase">
+                <CheckCircle className="h-4 w-4 text-slate-900 dark:text-white" />
                 <span>{isSwahili ? 'Hifadhi Imekamilika na Kutumwa!' : 'Ledger Packaged & Sent Successfully!'}</span>
               </div>
             )}
@@ -1634,7 +1646,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
               <button
                 onClick={handleManualBackupTrigger}
                 disabled={isLoading}
-                className="w-full px-4 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-55 text-white font-extrabold uppercase rounded-xl flex items-center justify-center gap-2 text-xs tracking-wider cursor-pointer shadow-md shadow-indigo-600/10"
+                className="w-full px-4 py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-55 text-white font-extrabold uppercase rounded-xl flex items-center justify-center gap-2 text-xs tracking-wider cursor-pointer shadow-md shadow-slate-900/10"
               >
                 {isLoading ? (
                   <span className="animate-spin h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full"></span>
@@ -1661,7 +1673,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             
             <button
               onClick={downloadBackupPDF}
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg flex items-center gap-1 text-[10px] uppercase cursor-pointer shadow-xs"
+              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg flex items-center gap-1 text-[10px] uppercase cursor-pointer shadow-xs"
               title={isSwahili ? 'Pakua ripoti hii katika PDF' : 'Print certified Document'}
             >
               <Printer className="h-3.5 w-3.5" />
@@ -1675,21 +1687,21 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             className="bg-white dark:bg-slate-950 p-6 rounded-2xl border border-slate-250 dark:border-slate-800 shadow-xl space-y-6 text-slate-800 dark:text-slate-300 relative font-sans"
           >
             {/* STAMP EMBELLISHMENT OR SECURITY SEAL FOR COHERENCY */}
-            <div className="absolute top-4 right-4 border-2 border-dashed border-indigo-500/25 p-1 rounded-lg text-center leading-none tracking-widest text-[8px] font-black uppercase text-indigo-500 rotate-12 select-none">
+            <div className="absolute top-4 right-4 border-2 border-dashed border-slate-400/50 p-1 rounded-lg text-center leading-none tracking-widest text-[8px] font-black uppercase text-slate-700 dark:text-slate-300 rotate-12 select-none">
               SMART ERP APPROVED<br/>VERIFIED BACKUP
             </div>
 
             {/* HEADER SHEET ROW */}
             <div className="flex justify-between items-start border-b pb-4 dark:border-slate-850">
               <div className="space-y-1">
-                <span className="text-xl font-sans font-black text-indigo-700 dark:text-indigo-400 block mb-1">
+                <span className="text-xl font-sans font-black text-slate-900 dark:text-white block mb-1">
                   {profile?.name?.toUpperCase() || 'SMART ERP ENTERPRISE'}
                 </span>
                 <p className="text-[9px] text-slate-400 leading-none">TIN: {profile?.tinNumber || '111-222-333'} | VAT: {profile?.vatNumber || 'VAT-444-555'}</p>
                 <p className="text-[9px] text-slate-400 leading-none">Loc: {profile?.address || 'Kinondoni Plaza, Dar es Salaam'}</p>
               </div>
               <div className="text-right pt-1 space-y-0.5">
-                <span className="block px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-extrabold rounded text-[9.5px] uppercase tracking-wider">
+                <span className="block px-2 py-0.5 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-extrabold rounded text-[9.5px] uppercase tracking-wider">
                   SYSTEM STATUS REPORT
                 </span>
                 <div className="text-[9px] font-mono text-slate-400">Date: {new Date().toLocaleDateString()}</div>
@@ -1699,19 +1711,19 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             {/* HIGH-LEVEL METRIC SLOTS */}
             <div className="grid grid-cols-3 gap-3">
               <div className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border dark:border-slate-850 text-center space-y-0.5">
-                <Package className="h-4.5 w-4.5 text-indigo-500 mx-auto" />
+                <Package className="h-4.5 w-4.5 text-slate-900 dark:text-white mx-auto" />
                 <span className="block text-slate-400 text-[8.5px] uppercase font-bold">{isSwahili ? 'STOKI YA GHARANI' : 'LEDGER SKUS'}</span>
                 <span className="block font-mono text-xs font-black text-slate-900 dark:text-white">{stockSummary.totalItems} Items</span>
               </div>
 
               <div className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border dark:border-slate-850 text-center space-y-0.5">
-                <TrendingUp className="h-4.5 w-4.5 text-emerald-500 mx-auto" />
+                <TrendingUp className="h-4.5 w-4.5 text-slate-900 dark:text-white mx-auto" />
                 <span className="block text-slate-400 text-[8.5px] uppercase font-bold">{isSwahili ? 'KAZI SIKU 7 (SALES)' : 'WEEKLY REVENUES'}</span>
                 <span className="block font-mono text-xs font-black text-slate-900 dark:text-white">TZS {recentSales.totalVolume.toLocaleString()}</span>
               </div>
 
               <div className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border dark:border-slate-850 text-center space-y-0.5">
-                <ArrowDownToLine className="h-4.5 w-4.5 text-sky-500 mx-auto" />
+                <ArrowDownToLine className="h-4.5 w-4.5 text-slate-900 dark:text-white mx-auto" />
                 <span className="block text-slate-400 text-[8.5px] uppercase font-bold">{isSwahili ? 'UNUNUZI SIKU 7' : 'RESTOCK PO VALUE'}</span>
                 <span className="block font-mono text-xs font-black text-slate-900 dark:text-white">TZS {recentPurchases.totalCost.toLocaleString()}</span>
               </div>
@@ -1730,7 +1742,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-455">{isSwahili ? 'Bidhaa zenye Hatari ya Kwisha:' : 'Reorder Alert Count:'}</span>
-                    <strong className={`font-mono ${stockSummary.lowStockCount > 0 ? 'text-rose-500 font-extrabold' : ''}`}>
+                    <strong className={`font-mono ${stockSummary.lowStockCount > 0 ? 'text-slate-900 dark:text-white font-extrabold' : ''}`}>
                       {stockSummary.lowStockCount} PRODUCTS
                     </strong>
                   </div>
@@ -1743,7 +1755,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-455">Licence Key Signature:</span>
-                    <strong className="font-mono text-indigo-505 dark:text-indigo-400 text-[8.5px]">{profile?.verificationCode || 'VERIFIED-ERP-999-KEY'}</strong>
+                    <strong className="font-mono text-slate-900 dark:text-slate-200 text-[8.5px]">{profile?.verificationCode || 'VERIFIED-ERP-999-KEY'}</strong>
                   </div>
                 </div>
               </div>
@@ -1787,7 +1799,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                           {backupPoColCtrl.isVisible('budget') && <td className="p-2 font-mono font-bold">TZS {po.grandTotal.toLocaleString()}</td>}
                           {backupPoColCtrl.isVisible('status') && (
                             <td className="p-2">
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-990/30 text-emerald-600 font-extrabold uppercase text-[7.5px]">
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-extrabold uppercase text-[7.5px]">
                                 {po.status}
                               </span>
                             </td>
@@ -1814,7 +1826,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   loginActivities.slice(0, 4).map((log) => (
                     <div key={log.id} className="flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/30 p-2 rounded-lg border dark:border-slate-850">
                       <div className="flex items-center gap-1.5">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                        <span className="h-1.5 w-1.5 rounded-full bg-slate-900 dark:bg-white"></span>
                         <span className="font-bold text-slate-700 dark:text-slate-200 uppercase tracking-tight font-sans">{log.entity}: {log.details}</span>
                       </div>
                       <span className="font-mono text-slate-400 text-[8.5px] shrink-0 font-medium">{log.timestamp} | {log.user}</span>
@@ -1825,10 +1837,10 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
             </div>
 
             {/* VERIFICATION SIGNATURE SHIELD ELEMENT */}
-            <div className="p-3 bg-indigo-50/20 dark:bg-indigo-950/20 rounded-xl border border-indigo-100 dark:border-indigo-900/40 mt-3 flex items-start gap-2.5">
-              <ShieldCheck className="h-6 w-6 text-indigo-500 shrink-0 mt-0.5" />
+            <div className="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800 mt-3 flex items-start gap-2.5">
+              <ShieldCheck className="h-6 w-6 text-slate-900 dark:text-white shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <span className="block font-black text-[9.5px] uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                <span className="block font-black text-[9.5px] uppercase tracking-wide text-slate-900 dark:text-slate-100">
                   {isSwahili ? 'HATI YA UHAKIKI COMPLIANT SYSTEM' : 'CERTIFIED SYSTEM ACCREDITATION'}
                 </span>
                 <p className="text-[8px] text-slate-400 leading-normal">
