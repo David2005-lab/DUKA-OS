@@ -161,6 +161,8 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     cashierName?: string; 
     shiftName?: string;
     paymentMethod?: string;
+    cashReceived?: number;
+    changeDue?: number;
     items?: { product: Product; quantity: number; discount: number; isUnlisted?: boolean; unlistedDetails?: string }[];
   } | null>(null);
 
@@ -842,6 +844,14 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       setLinkedOnlineOrder(null);
     }
 
+    const numericPaid = Number(amountPaid) || 0;
+    const isCashSale = paymentMethod === 'Cash' && !splitPayment;
+    const recordedCashReceived = isCashSale && numericPaid > 0 ? numericPaid : undefined;
+    const recordedChangeDue =
+      recordedCashReceived !== undefined && recordedCashReceived >= grandTotal
+        ? recordedCashReceived - grandTotal
+        : undefined;
+
     setCompletedOrder({
       orderId,
       subTotal,
@@ -853,6 +863,8 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       cashierName: activeCashier,
       shiftName: activeShift,
       paymentMethod: finalMethod,
+      cashReceived: recordedCashReceived,
+      changeDue: recordedChangeDue,
       items: cart.map(c => ({ ...c }))
     });
 
@@ -1352,22 +1364,22 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
             {/* Search & Scan Row */}
             <div className="flex flex-col sm:flex-row gap-2.5 mb-3 shrink-0">
-              <form onSubmit={handleBarcodeSubmit} className="flex-1 flex gap-2">
-                <div className="relative flex-1">
+              <form onSubmit={handleBarcodeSubmit} className="flex-1 flex flex-wrap gap-2">
+                <div className="relative flex-1 min-w-[160px]">
                   <input
                     type="text"
                     placeholder={t.barcodeSearch}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-xs sm:text-sm font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900 text-slate-900 dark:text-white"
+                    className="w-full min-h-[44px] sm:min-h-[38px] pl-9 pr-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm sm:text-xs font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600 text-slate-900 dark:text-white"
                   />
-                  <div className="absolute left-3 top-2.5 sm:top-3 text-slate-400">
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
                     <Search className="h-4 w-4" />
                   </div>
                 </div>
                 <button
                   type="submit"
-                  className="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase px-3.5 py-2 rounded-lg flex items-center gap-1 shrink-0 cursor-pointer shadow-sm transition-colors"
+                  className="min-h-[44px] sm:min-h-[38px] bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-all touch-manipulation"
                 >
                   <Search className="h-4 w-4" />
                   <span>{language === 'SW' ? 'Tafuta' : 'Search'}</span>
@@ -1378,7 +1390,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     setScannerMode('all');
                     setIsScannerOpen(true);
                   }}
-                  className="bg-slate-800 hover:bg-slate-700 text-white font-black text-xs uppercase px-3.5 py-2 rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-colors"
+                  className="flex-1 sm:flex-none min-h-[44px] sm:min-h-[38px] bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-all touch-manipulation"
                   title={language === 'SW' ? 'Changanua Msimbo wa Bidhaa au Risiti kwa Kamera' : 'Scan Product Barcode or Invoice QR via Camera'}
                 >
                   <Camera className="h-4 w-4" />
@@ -1387,7 +1399,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 <button
                   type="button"
                   onClick={() => openUnlistedModal(searchQuery)}
-                  className="bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 font-black text-xs uppercase px-3.5 py-2 rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-colors"
+                  className="flex-1 sm:flex-none min-h-[44px] sm:min-h-[38px] bg-white hover:bg-slate-100 active:scale-[0.98] text-slate-900 border border-slate-300 font-bold text-xs px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-all touch-manipulation"
                   title={
                     language === 'SW'
                       ? 'Uza bidhaa ambayo ipo dukani lakini bado haijawekwa kwenye orodha ya POS'
@@ -1485,27 +1497,32 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 </button>
               </div>
             ) : (
-              <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-3 pr-1">
+              <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-3 pr-1 pb-1">
                 {filteredProducts.map((p) => {
                   const qty = p.branchStock[currentBranch] ?? p.quantity;
                   const isLow = qty <= p.reorderLevel;
                   const isOut = qty <= 0;
+                  const inCartItem = cart.find(c => !c.isUnlisted && c.product.id === p.id);
+                  const inCartQty = inCartItem?.quantity || 0;
                   
                   return (
                     <button
                       key={p.id}
+                      type="button"
                       disabled={isOut}
                       onClick={() => addToCart(p)}
-                      className={`bg-white dark:bg-slate-950 border rounded-xl overflow-hidden p-2 text-left transition-all relative flex flex-col justify-between hover:shadow-md ${
+                      className={`min-h-[184px] sm:min-h-[172px] bg-white dark:bg-slate-950 border rounded-2xl sm:rounded-xl overflow-hidden p-2.5 sm:p-2 text-left transition-all relative flex flex-col justify-between touch-manipulation active:scale-[0.97] ${
                         isOut 
                           ? 'border-slate-200 opacity-50 cursor-not-allowed' 
-                          : isLow 
-                            ? 'border-slate-400 hover:border-slate-500' 
-                            : 'border-slate-200 dark:border-slate-850 hover:border-slate-400 dark:hover:border-slate-700'
+                          : inCartQty > 0
+                            ? 'border-teal-600 ring-2 ring-teal-500/20 shadow-sm'
+                            : isLow 
+                              ? 'border-amber-300 hover:border-amber-400 hover:shadow-md cursor-pointer' 
+                              : 'border-slate-200 dark:border-slate-850 hover:border-teal-400 hover:shadow-md cursor-pointer'
                       }`}
                     >
                       {/* Thumbnail / Product Photo */}
-                      <div className="h-28 w-full mb-2 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800 flex items-center justify-center text-slate-400 relative overflow-hidden">
+                      <div className="h-24 sm:h-28 w-full mb-2 bg-slate-50 dark:bg-slate-900 rounded-xl sm:rounded-lg border border-slate-200/70 dark:border-slate-800 flex items-center justify-center text-slate-400 relative overflow-hidden">
                         {(() => {
                           const thumbUrl = getProductThumbUrl(p);
                           const thumbKey = `${p.id}::${thumbUrl.slice(0, 64)}`;
@@ -1529,30 +1546,47 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                             </div>
                           );
                         })()}
+
+                        {inCartQty > 0 && (
+                          <div className="absolute top-1.5 left-1.5">
+                            <span className="inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-full bg-teal-700 text-white text-[11px] font-black shadow-md tabular-nums">
+                              ×{inCartQty}
+                            </span>
+                          </div>
+                        )}
+
                         <div className="absolute top-1.5 right-1.5">
-                          <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold shadow-sm border border-white/60 ${
-                            isOut ? 'bg-slate-200 text-slate-700' : isLow ? 'bg-slate-800 text-white' : 'bg-slate-900 text-white'
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shadow-sm border border-white/60 tabular-nums ${
+                            isOut
+                              ? 'bg-red-100 text-red-800'
+                              : isLow
+                                ? 'bg-amber-500 text-white'
+                                : 'bg-slate-900 text-white'
                           }`}>
                             {qty} {p.unit || 'pcs'}
                           </span>
                         </div>
                       </div>
 
-                      <div>
-                        <span className="text-[10px] font-mono font-bold text-slate-400 block uppercase tracking-tight">
+                      <div className="flex-1">
+                        <span className="text-[10px] font-mono font-semibold text-slate-400 block uppercase tracking-tight truncate">
                           {p.category}
                         </span>
-                        <h3 className="font-sans font-bold text-xs text-slate-900 dark:text-white line-clamp-1 mt-0.5 leading-tight">
+                        <h3 className="font-sans font-bold text-[13px] sm:text-xs text-slate-900 dark:text-white line-clamp-2 sm:line-clamp-1 mt-0.5 leading-snug">
                           {p.name}
                         </h3>
                       </div>
 
-                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-50 dark:border-slate-900 w-full">
-                        <span className="text-xs font-bold font-mono text-slate-900 dark:text-white">
+                      <div className="flex items-center justify-between gap-1 mt-2 pt-2 border-t border-slate-100 dark:border-slate-900 w-full">
+                        <span className="text-[13px] sm:text-xs font-extrabold font-mono text-teal-800 dark:text-teal-300 tabular-nums">
                           TZS {(pricingMode === 'Wholesale' ? (p.wholesalePrice || p.sellingPrice) : p.sellingPrice).toLocaleString()}
-                          {pricingMode === 'Wholesale' && <span className="text-[8px] bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200 px-1 py-0.5 rounded font-black ml-1 uppercase">Wholesale</span>}
+                          {pricingMode === 'Wholesale' && <span className="text-[8px] bg-teal-50 text-teal-800 px-1 py-0.5 rounded font-black ml-1 uppercase">Jumla</span>}
                         </span>
-                        <span className="text-[9px] font-mono text-slate-400">SKU: {p.sku}</span>
+                        <span className={`h-7 w-7 sm:h-6 sm:w-6 rounded-lg flex items-center justify-center shrink-0 ${
+                          isOut ? 'bg-slate-100 text-slate-400' : 'bg-slate-900 text-white'
+                        }`}>
+                          <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                        </span>
                       </div>
                     </button>
                   );
@@ -1904,27 +1938,33 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                       {item.discount > 0 && <span className="text-[10px] text-slate-700 font-bold ml-1.5">(- TZS {item.discount.toLocaleString()})</span>}
                     </div>
 
-                    {/* Adjust Quantities Control */}
-                    <div className="flex items-center gap-2">
+                    {/* Adjust Quantities Control (Thumb-friendly tap targets on mobile) */}
+                    <div className="flex items-center gap-1.5 sm:gap-2">
                       <button 
+                        type="button"
                         onClick={() => updateCartQty(item.product.id, item.quantity - 1)}
-                        className="p-1 bg-white dark:bg-slate-950 border rounded-lg hover:bg-slate-100"
+                        className="h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center bg-white dark:bg-slate-950 border border-slate-300 rounded-xl sm:rounded-lg hover:bg-slate-100 active:scale-95 cursor-pointer touch-manipulation"
+                        aria-label="Decrease quantity"
                       >
-                        <Minus className="h-3 w-3" />
+                        <Minus className="h-4 w-4 sm:h-3 sm:w-3" />
                       </button>
-                      <span className="font-bold font-mono text-center w-6">{item.quantity}</span>
+                      <span className="font-extrabold font-mono text-center w-7 text-sm sm:text-xs tabular-nums">{item.quantity}</span>
                       <button 
+                        type="button"
                         onClick={() => updateCartQty(item.product.id, item.quantity + 1)}
-                        className="p-1 bg-white dark:bg-slate-950 border rounded-lg hover:bg-slate-100"
+                        className="h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center bg-white dark:bg-slate-950 border border-slate-300 rounded-xl sm:rounded-lg hover:bg-slate-100 active:scale-95 cursor-pointer touch-manipulation"
+                        aria-label="Increase quantity"
                       >
-                        <Plus className="h-3 w-3" />
+                        <Plus className="h-4 w-4 sm:h-3 sm:w-3" />
                       </button>
 
                       <button 
+                        type="button"
                         onClick={() => removeFromCart(item.product.id)}
-                        className="p-1 text-slate-350 hover:text-slate-950 ml-1"
+                        className="h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 active:scale-95 cursor-pointer touch-manipulation"
+                        aria-label="Remove item"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       </button>
                     </div>
                   </div>
@@ -2029,6 +2069,99 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   </div>
                 )}
 
+                {/* Fast Cash Change Calculator & Quick TZS Banknote Buttons */}
+                {paymentMethod === 'Cash' && !splitPayment && (() => {
+                  const cashNum = Number(amountPaid) || 0;
+                  const diff = cashNum - grandTotal;
+                  const hasInput = amountPaid.trim() !== '' && cashNum > 0;
+                  const notes = [1000, 2000, 5000, 10000, 20000, 50000];
+                  return (
+                    <div className="p-3 bg-white dark:bg-slate-950 border border-teal-200 dark:border-slate-800 rounded-xl space-y-2.5 shadow-2xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                          {language === 'SW' ? 'Kikokotoo cha Chenji (Pesa Taslimu)' : 'Cash Change Calculator'}
+                        </label>
+                        {hasInput && (
+                          <button
+                            type="button"
+                            onClick={() => setAmountPaid('')}
+                            className="text-[10px] font-bold text-slate-500 hover:text-slate-900 cursor-pointer"
+                          >
+                            {language === 'SW' ? 'Futa' : 'Clear'}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">
+                          TZS
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={amountPaid}
+                          onChange={(e) => setAmountPaid(e.target.value)}
+                          placeholder={language === 'SW' ? 'Weka kiasi mteja alichokupa...' : 'Enter cash received from customer...'}
+                          className="w-full min-h-[42px] pl-11 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600 tabular-nums"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setAmountPaid(String(grandTotal))}
+                          className={`min-h-[38px] px-1.5 py-1.5 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer touch-manipulation active:scale-95 ${
+                            cashNum === grandTotal && hasInput
+                              ? 'bg-teal-700 text-white border-teal-700'
+                              : 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100'
+                          }`}
+                        >
+                          {language === 'SW' ? 'Kamili' : 'Exact'}
+                        </button>
+                        {notes.map((note) => {
+                          const isSelected = cashNum === note && hasInput;
+                          return (
+                            <button
+                              key={note}
+                              type="button"
+                              onClick={() => setAmountPaid(String(note))}
+                              className={`min-h-[38px] px-1 py-1.5 rounded-lg text-[10px] font-mono font-bold border transition-all cursor-pointer touch-manipulation active:scale-95 tabular-nums ${
+                                isSelected
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-400'
+                              }`}
+                            >
+                              {note >= 1000 ? `${note / 1000}k` : note}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {hasInput && (
+                        <div className={`px-3 py-2 rounded-lg flex items-center justify-between text-xs font-bold ${
+                          diff > 0
+                            ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
+                            : diff === 0
+                              ? 'bg-teal-50 border border-teal-200 text-teal-900'
+                              : 'bg-amber-50 border border-amber-200 text-amber-900'
+                        }`}>
+                          <span>
+                            {diff > 0
+                              ? (language === 'SW' ? 'Chenji ya Mteja:' : 'Change Due:')
+                              : diff === 0
+                                ? (language === 'SW' ? 'Malipo Kamili:' : 'Exact Payment:')
+                                : (language === 'SW' ? 'Bado / Pungufu:' : 'Short By:')}
+                          </span>
+                          <span className="font-mono text-sm font-black tabular-nums">
+                            {diff === 0 ? 'TZS 0' : `TZS ${Math.abs(diff).toLocaleString()}`}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Financial Ledger Calculation Summary */}
                 <div className="text-xs space-y-1 border-t border-slate-200 dark:border-slate-800 pt-3">
                   <div className="flex justify-between text-slate-450 font-medium">
@@ -2043,9 +2176,9 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     <span>{t.tax} ({taxRate}%)</span>
                     <span className="font-mono">TZS {taxAmount.toLocaleString()}</span>
                   </div>
-                  <div className="flex justify-between text-slate-900 dark:text-white font-black text-sm border-t border-slate-100 dark:border-slate-800 pt-1.5">
+                  <div className="flex justify-between text-slate-900 dark:text-white font-black text-base sm:text-sm border-t border-slate-100 dark:border-slate-800 pt-1.5">
                     <span>{t.total}</span>
-                    <span className="font-mono text-slate-900 dark:text-white">
+                    <span className="font-mono text-slate-900 dark:text-white tabular-nums">
                       TZS {grandTotal.toLocaleString()}
                     </span>
                   </div>
@@ -2056,16 +2189,16 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   <button
                     type="button"
                     onClick={handleHoldCart}
-                    className="w-full border border-slate-300 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900 font-bold py-2 rounded-lg text-xs leading-none flex items-center justify-center gap-1.5"
+                    className="w-full min-h-[48px] sm:min-h-[40px] border border-slate-300 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900 active:scale-[0.98] font-bold py-2.5 rounded-xl sm:rounded-lg text-xs leading-none flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation"
                   >
-                    <Coins className="h-4 w-4 text-slate-400" />
+                    <Coins className="h-4 w-4 text-slate-500" />
                     {t.holdOrder}
                   </button>
                   
                   <button
                     type="button"
                     onClick={handleCheckoutSubmit}
-                    className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-2 rounded-lg text-xs leading-none flex items-center justify-center gap-1.5 shadow"
+                    className="w-full min-h-[48px] sm:min-h-[40px] bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-black py-2.5 rounded-xl sm:rounded-lg text-xs leading-none flex items-center justify-center gap-1.5 shadow-sm cursor-pointer touch-manipulation"
                   >
                     <CheckCircle2 className="h-4.5 w-4.5" />
                     {t.checkout}
