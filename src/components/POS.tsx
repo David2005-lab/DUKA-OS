@@ -177,6 +177,15 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   // Camera Barcode/QR Scanner and Invoice Verification States
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [scannerMode, setScannerMode] = useState<'all' | 'product' | 'invoice'>('all');
+  const [isContinuousScan, setIsContinuousScan] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('DukaOS_POSContinuousScan') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [lastScannedLabel, setLastScannedLabel] = useState<string | null>(null);
+  const [continuousScanCount, setContinuousScanCount] = useState(0);
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
   const [verifiedInvoice, setVerifiedInvoice] = useState<Invoice | null>(null);
   const [verifiedCode, setVerifiedCode] = useState('');
@@ -886,9 +895,10 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     }
   };
 
-  const handlePOSScan = (rawCode: string) => {
+  const handlePOSScan = (rawCode: string, options?: { keepOpen?: boolean }) => {
     const code = rawCode.trim();
     if (!code) return;
+    const keepOpen = Boolean(options?.keepOpen);
 
     const parsedQr = parseScannedQrPayload(code);
     const lookupTerm = parsedQr.invoiceNumber || parsedQr.refId || parsedQr.primaryCode || code;
@@ -938,16 +948,28 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     if (matchProd) {
       const bStock = matchProd.branchStock[currentBranch] ?? 0;
       if (bStock <= 0) {
-        alert(language === 'SW' ? `Bidhaa '${matchProd.name}' haina stoki katika tawi hili!` : `Product '${matchProd.name}' has no available stock in current branch!`);
+        setLastScannedLabel(
+          language === 'SW' ? `Stoki imeisha: ${matchProd.name}` : `Out of stock: ${matchProd.name}`
+        );
+        setScanToast({
+          message: language === 'SW' ? `Bidhaa '${matchProd.name}' haina stoki katika tawi hili!` : `Product '${matchProd.name}' has no available stock in current branch!`,
+          type: 'warning'
+        });
+        setTimeout(() => setScanToast(null), 3500);
+        if (!keepOpen) setIsScannerOpen(false);
       } else {
         addToCart(matchProd);
+        setContinuousScanCount(c => c + 1);
+        setLastScannedLabel(
+          language === 'SW' ? `Imeongezwa: ${matchProd.name}` : `Added: ${matchProd.name}`
+        );
         setScanToast({
           message: language === 'SW' ? `✓ Imeongezwa kwenye Mauzo: ${matchProd.name}` : `✓ Added to Cart: ${matchProd.name}`,
           type: 'success'
         });
         setTimeout(() => setScanToast(null), 3500);
+        if (!keepOpen) setIsScannerOpen(false);
       }
-      setIsScannerOpen(false);
     } else {
       // If not in products, check if it happens to be an invoice even without standard prefix
       if (matchedInvoice) {
@@ -955,6 +977,15 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
         setVerifiedInvoice(matchedInvoice);
         setIsScannerOpen(false);
         setIsVerifyModalOpen(true);
+      } else if (keepOpen) {
+        setLastScannedLabel(
+          language === 'SW' ? `Haijapatikana: ${code}` : `Not found: ${code}`
+        );
+        setScanToast({
+          message: language === 'SW' ? `Msimbo (${code}) haukupatikana.` : `Code (${code}) not found.`,
+          type: 'info'
+        });
+        setTimeout(() => setScanToast(null), 3500);
       } else {
         setSearchQuery(code);
         setIsScannerOpen(false);
@@ -2656,19 +2687,35 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
         {/* Hardware Camera Barcode & QR Scanner Modal */}
         <CameraBarcodeScannerModal
           isOpen={isScannerOpen}
-          onClose={() => setIsScannerOpen(false)}
+          onClose={() => {
+            setIsScannerOpen(false);
+            setLastScannedLabel(null);
+            setContinuousScanCount(0);
+          }}
           onScan={handlePOSScan}
           language={language}
           mode={scannerMode}
+          allowContinuousToggle={scannerMode !== 'invoice'}
+          continuousMode={isContinuousScan}
+          onContinuousModeChange={enabled => {
+            setIsContinuousScan(enabled);
+            try {
+              localStorage.setItem('DukaOS_POSContinuousScan', enabled ? '1' : '0');
+            } catch {
+              // ignore storage errors
+            }
+          }}
+          lastScanLabel={lastScannedLabel}
+          scanCount={continuousScanCount}
           title={
             scannerMode === 'invoice'
               ? (language === 'SW' ? 'Kagua Risiti / Ankara kwa Kamera' : 'Verify Invoice / Receipt via Camera')
-              : (language === 'SW' ? 'Kichanganuzi cha Msimbo cha POS (Scanner)' : 'POS QR & Barcode Camera Scanner')
+              : (language === 'SW' ? 'Kichanganuzi cha Msimbo cha POS (Pro)' : 'POS Pro Barcode & QR Scanner')
           }
           subtitle={
             scannerMode === 'invoice'
               ? (language === 'SW' ? 'Lenga QR code au msimbo wa risiti ili kuithibitisha' : 'Scan receipt QR or invoice ID to verify authenticity')
-              : (language === 'SW' ? 'Lenga msimbo wa bidhaa au QR ya risiti' : 'Scan product barcode or invoice QR')
+              : (language === 'SW' ? 'Elekeza msimbo — washa Mfululizo kusoma bidhaa nyingi' : 'Point at barcode — enable Batch for rapid checkout')
           }
           suggestedItems={[
             ...products.slice(0, 3).map(p => ({ label: p.name, code: p.barcode || p.sku, type: 'product' as const })),

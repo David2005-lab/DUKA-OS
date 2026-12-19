@@ -396,3 +396,51 @@ main table td {
 .animate-fade-in {
   animation: fadeIn 0.25s ease-out forwards;
 }
+
+@keyframes scannerLaser {
+  0% {
+    top: 4%;
+    opacity: 0.85;
+  }
+  50% {
+    top: 92%;
+    opacity: 1;
+  }
+  100% {
+    top: 4%;
+    opacity: 0.85;
+  }
+}
+
+@keyframes scannerSuccessFlash {
+  0% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes scannerPop {
+  0% {
+    transform: translateY(6px) scale(0.96);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-scanner-laser {
+  animation: scannerLaser 1.8s ease-in-out infinite;
+  will-change: top, opacity;
+}
+
+.animate-scanner-flash {
+  animation: scannerSuccessFlash 0.38s ease-out forwards;
+}
+
+.animate-scanner-pop {
+  animation: scannerPop 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
