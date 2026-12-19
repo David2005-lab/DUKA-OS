@@ -69,44 +69,53 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
   // Unverified email gate: Firebase Firestore rules require verified email_verified == true
   if (user && !emailVerified) {
     return (
-      <div className={`rounded-xl border border-slate-300 bg-slate-50 ${compact ? 'p-3.5' : 'p-4'} space-y-3`}>
+      <div className={`rounded-xl border border-amber-200 bg-amber-50/70 ${compact ? 'p-3.5' : 'p-4'} space-y-3`}>
         <div className="flex items-start gap-2.5">
-          <div className="p-2 rounded-lg bg-slate-900 text-white border border-slate-900 shrink-0">
+          <div className="p-2 rounded-lg bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
             <Mail className="h-4 w-4" />
           </div>
-          <div className="space-y-1 min-w-0">
+          <div className="space-y-1.5 min-w-0">
             <div className="text-xs font-extrabold text-slate-900">
               {isSw
-                ? 'Thibitisha Email Yako Ili Kuwasha Hifadhi ya Wingu'
-                : 'Verify Your Email to Activate Cloud Backup'}
+                ? 'Hatua 1 ya Mwisho: Thibitisha Email Yako'
+                : 'One Quick Step: Verify Your Email'}
             </div>
             <p className="text-[11px] text-slate-700 leading-relaxed">
               {isSw ? (
                 <>
-                  Akaunti imeundwa kwa <strong className="break-all">{user.email}</strong>. Fungua Inbox ya email
-                  yako (au folda ya <strong>Spam / Junk</strong>), bonyeza link ya uthibitisho tuliyotuma, kisha
-                  bonyeza <strong>Nimeshathibitisha — Endelea</strong> hapa chini.
+                  Tumetuma kiungo cha uthibitisho kwenda <strong className="break-all text-slate-900">{user.email}</strong>.
+                  Usipokiona kwenye Inbox, tafadhali angalia folda ya <strong>Spam / Junk / Promotions</strong>.
                 </>
               ) : (
                 <>
-                  Account created for <strong className="break-all">{user.email}</strong>. Open your email Inbox (or{' '}
-                  <strong>Spam / Junk</strong> folder), click the verification link we sent, then click{' '}
-                  <strong>I Verified — Continue</strong> below.
+                  We sent a verification link to <strong className="break-all text-slate-900">{user.email}</strong>.
+                  If you do not see it in your Inbox, please check your <strong>Spam / Junk / Promotions</strong> folder.
                 </>
               )}
             </p>
+            <ol className="text-[11px] text-slate-700 space-y-1 pt-0.5 list-decimal list-inside">
+              <li>
+                {isSw ? 'Fungua Inbox au folda ya Spam / Junk kwenye email yako.' : 'Open your Inbox or Spam / Junk folder.'}
+              </li>
+              <li>
+                {isSw ? 'Bonyeza link ya uthibitisho kutoka Duka OS / Firebase.' : 'Tap the verification link from Duka OS / Firebase.'}
+              </li>
+              <li>
+                {isSw ? 'Rudi hapa na ubonyeze "Nimeshathibitisha — Endelea".' : 'Come back and tap "I Verified — Continue".'}
+              </li>
+            </ol>
           </div>
         </div>
 
         {errorMsg && (
-          <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-400 text-slate-900 text-[11px] flex items-start gap-2">
+          <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-[11px] flex items-start gap-2">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {infoMsg && (
-          <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-[11px] flex items-start gap-2">
+          <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] flex items-start gap-2">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
             <span>{infoMsg}</span>
           </div>
@@ -132,8 +141,8 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
                 } else {
                   setErrorMsg(
                     isSw
-                      ? 'Link ya email bado haijabonyezwa. Fungua Inbox au folda ya Spam, bonyeza link ya Duka OS / Firebase, kisha bonyeza kitufe hiki tena.'
-                      : 'Email link not clicked yet. Open your Inbox or Spam folder, click the link from Duka OS / Firebase, then press this button again.'
+                      ? 'Link ya email bado haijabonyezwa. Fungua Inbox au folda ya Spam / Junk, bonyeza link ya uthibitisho, kisha bonyeza kitufe hiki tena.'
+                      : 'Email link not clicked yet. Open your Inbox or Spam / Junk folder, click the link, then press this button again.'
                   );
                 }
               } catch (err) {
@@ -148,7 +157,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
                 setBusy(false);
               }
             }}
-            className="flex-1 py-2.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="flex-1 py-2.5 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
             <span>
@@ -173,8 +182,8 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
                 await sendCloudVerificationEmail(user);
                 setInfoMsg(
                   isSw
-                    ? `Link ya uthibitisho imetumwa tena kwenda ${user.email}. Kagua Inbox na Spam.`
-                    : `Verification link resent to ${user.email}. Check Inbox and Spam.`
+                    ? `Link ya uthibitisho imetumwa tena kwenda ${user.email}. Kagua Inbox, Spam au Junk.`
+                    : `Verification link resent to ${user.email}. Check Inbox, Spam or Junk.`
                 );
               } catch (err) {
                 setErrorMsg(
@@ -188,7 +197,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
                 setBusy(false);
               }
             }}
-            className="py-2.5 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="py-2.5 px-3 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Send className="h-3.5 w-3.5" />
             <span>{isSw ? 'Tuma Link Tena' : 'Resend Link'}</span>
@@ -202,10 +211,51 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
               setInfoMsg(null);
               void signOutCloudEmail();
             }}
-            className="py-2.5 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+            className="py-2.5 px-3 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
           >
             <LogOut className="h-3.5 w-3.5" />
             <span>{isSw ? 'Toka' : 'Sign Out'}</span>
+          </button>
+        </div>
+
+        {/* Fast Google Sign-In Fallback */}
+        <div className="pt-2 border-t border-amber-200/80 space-y-1.5">
+          <p className="text-[11px] text-slate-600 text-center">
+            {isSw
+              ? 'Unakwama kusubiri email? Ingia moja kwa moja na Google bila kuthibitisha link:'
+              : 'Stuck waiting for the email? Sign in directly with Google instead:'}
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setErrorMsg(null);
+              setInfoMsg(null);
+              try {
+                const signedUser = await signInWithGoogleEmail();
+                if (signedUser.emailVerified) {
+                  onVerified?.(signedUser);
+                }
+                onAuthenticated?.(signedUser);
+              } catch (err) {
+                setErrorMsg(
+                  err instanceof Error
+                    ? err.message
+                    : isSw
+                    ? 'Kuingia kwa Google kumesitishwa au kumezuiwa.'
+                    : 'Google sign-in was cancelled or blocked.'
+                );
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <LogIn className="h-3.5 w-3.5 text-white" />
+            <span>
+              {isSw ? 'Ingia kwa Google (Haraka zaidi)' : 'Continue with Google (Instant)'}
+            </span>
           </button>
         </div>
       </div>
@@ -551,7 +601,7 @@ export const CloudAuthForm: React.FC<CloudAuthFormProps> = ({
       >
         <LogIn className="h-3.5 w-3.5 text-white" />
         <span>
-          {isSw ? 'Endelea kwa Google (Admin / Testers)' : 'Continue with Google (Admin / Approved Testers)'}
+          {isSw ? 'Endelea kwa Google (Haraka zaidi)' : 'Continue with Google (Fastest)'}
         </span>
       </button>
     </div>

@@ -103,6 +103,105 @@
         "updatedAt"
       ]
     },
+    "RegisteredUser": {
+      "title": "RegisteredUser",
+      "description": "Lightweight registration directory record capturing every user who signs up or signs in (verified or unverified, paid or unpaid) so administrators can inspect email, shop name, phone, license status, and signup date.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Registered user email address.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "emailVerified": {
+          "type": "boolean"
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["email", "google", "other"],
+          "maxLength": 20
+        },
+        "licenseTier": {
+          "type": "string",
+          "enum": ["Starter", "Professional", "Enterprise"],
+          "maxLength": 32
+        },
+        "licenseStatus": {
+          "type": "string",
+          "enum": ["Trial", "Active", "Expired", "Revoked"],
+          "maxLength": 24
+        },
+        "isTrial": {
+          "type": "boolean"
+        },
+        "licenseExpiresAt": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "licenseKeyMasked": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "deviceLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "registeredAtClient": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastSeenClient": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "shopName",
+        "phone",
+        "emailVerified",
+        "authProvider",
+        "licenseTier",
+        "licenseStatus",
+        "isTrial",
+        "licenseExpiresAt",
+        "licenseKeyMasked",
+        "deviceLabel",
+        "registeredAtClient",
+        "lastSeenClient",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "BackupModule": {
       "title": "BackupModule",
       "description": "Individual ERP dataset module snapshot stored under a user's private cloud backup subcollection.",
@@ -1015,6 +1114,10 @@
     "/userAccounts/{userId}": {
       "schema": { "$ref": "#/entities/UserAccount" },
       "description": "Private user account metadata and PII summary for cloud backup & admin tracking."
+    },
+    "/registeredUsers/{userId}": {
+      "schema": { "$ref": "#/entities/RegisteredUser" },
+      "description": "Admin-only viewable registration directory covering all signed-up users (paid or unpaid, verified or unverified)."
     },
     "/userAccounts/{userId}/backupModules/{moduleId}": {
       "schema": { "$ref": "#/entities/BackupModule" },

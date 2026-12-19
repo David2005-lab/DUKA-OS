@@ -40,7 +40,10 @@ import {
   LogIn,
   Pencil,
   Download,
-  Smartphone
+  Smartphone,
+  Gift,
+  Search,
+  Clock
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -59,6 +62,7 @@ import {
   LicenseTier,
   LicenseStatus,
   TIER_CONFIGS,
+  FEATURED_PACKAGE_OFFERS,
   verifyActivationCode,
   generateActivationCode,
   saveActiveLicense,
@@ -75,6 +79,10 @@ import {
   recordAdminLicenseAudit,
   buildDevTekRenewalWhatsAppUrl,
   buildDevTekRenewalMailtoUrl,
+  DEV_TEK_LIPA_NUMBER,
+  DEV_TEK_LIPA_NAME,
+  DEV_TEK_LIPA_PROVIDER,
+  DEV_TEK_LIPA_QR_IMAGE,
   isClockTampered,
   syncTrustedServerTime,
   sha256Hex,
@@ -97,9 +105,11 @@ import {
   resetLicenseBindingInCloud,
   fetchBoundKeyHashesForAdmin,
   fetchAdminCloudDirectory,
+  recordUserRegistrationInCloud,
   syncWorkspaceToCloud,
   markDirtyCloudModuleByStorageKey,
   CloudUserAccountSummary,
+  CloudRegisteredUserSummary,
   CloudIssuedLicenseRecord,
   CloudLicenseBindingRecord
 } from '../utils/firebaseSync';
@@ -174,13 +184,18 @@ export default function SubscriptionModal({
   } | null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
-  // Cloud Email Usage & Accounts Tracker state
+  // Cloud Email Usage & Registered Users Directory state
   const [cloudAccounts, setCloudAccounts] = useState<CloudUserAccountSummary[]>([]);
+  const [cloudRegisteredUsers, setCloudRegisteredUsers] = useState<CloudRegisteredUserSummary[]>([]);
   const [cloudIssuedLicenses, setCloudIssuedLicenses] = useState<CloudIssuedLicenseRecord[]>([]);
   const [boundKeyMap, setBoundKeyMap] = useState<Record<string, CloudLicenseBindingRecord>>({});
   const [cloudDirLoading, setCloudDirLoading] = useState(false);
   const [cloudDirError, setCloudDirError] = useState('');
   const [emailSearchQuery, setEmailSearchQuery] = useState('');
+  const [userFilter, setUserFilter] = useState<'all' | 'new24h' | 'paid' | 'trial' | 'verified' | 'unverified'>('all');
+  const [copiedPhonesMsg, setCopiedPhonesMsg] = useState('');
+  const [copiedLipa, setCopiedLipa] = useState(false);
+  const [showLipaQrModal, setShowLipaQrModal] = useState(false);
 
   // Column Toggling definitions for Admin tables
   const licenseCols: TableColumnDef[] = [
@@ -193,12 +208,12 @@ export default function SubscriptionModal({
     { id: 'actions', label: 'Actions', pinned: true }
   ];
   const emailCols: TableColumnDef[] = [
-    { id: 'email', label: 'Email Address', pinned: true },
-    { id: 'accounts', label: 'Accounts & Branches', defaultVisibleMobile: true },
-    { id: 'shops', label: 'Businesses / Shops', defaultVisibleMobile: false },
-    { id: 'phones', label: 'Phone Numbers', defaultVisibleMobile: true },
-    { id: 'tiers', label: 'Packages', defaultVisibleMobile: false },
-    { id: 'lastSeen', label: 'Last Sync / Issued', defaultVisibleMobile: false }
+    { id: 'email', label: 'Email & Verification', pinned: true },
+    { id: 'shops', label: 'Shop & Owner', defaultVisibleMobile: true },
+    { id: 'phones', label: 'Phone / WhatsApp', defaultVisibleMobile: true },
+    { id: 'tiers', label: 'Package & Status', defaultVisibleMobile: true },
+    { id: 'registeredAt', label: 'Registered / Last Seen', defaultVisibleMobile: false },
+    { id: 'actions', label: 'Quick Action', pinned: true }
   ];
   const auditCols: TableColumnDef[] = [
     { id: 'timestamp', label: 'Timestamp', defaultVisibleMobile: false },
@@ -224,6 +239,10 @@ export default function SubscriptionModal({
 
   const getPackageTotalTzs = (tier: LicenseTier, period: '1' | '3' | '6' | '12' | 'LIFETIME'): number => {
     return _getPackageTotalTzs(tier, period).price;
+  };
+
+  const getPackageOfferInfo = (tier: LicenseTier, period: '1' | '3' | '6' | '12' | 'LIFETIME') => {
+    return _getPackageTotalTzs(tier, period);
   };
 
   const getPackageDiscountLabel = (tier: LicenseTier, period: '1' | '3' | '6' | '12' | 'LIFETIME'): string | undefined => {
@@ -284,6 +303,7 @@ export default function SubscriptionModal({
     const prof = db.getProfile();
     const shopName = prof?.name || activeLicense.clientName || 'Duka OS Shop';
     const amountTzs = getPackageTotalTzs(reqTier, reqMonths);
+    const offerInfo = getPackageOfferInfo(reqTier, reqMonths);
     const periodLabel =
       reqMonths === 'LIFETIME'
         ? isSw
@@ -293,9 +313,16 @@ export default function SubscriptionModal({
         ? isSw
           ? 'Mwaka 1 (Miezi 12)'
           : '1 Year (12 Months)'
+        : reqMonths === '1'
+        ? isSw
+          ? 'Mwezi 1'
+          : '1 Month'
         : isSw
         ? `Miezi ${reqMonths}`
-        : `${reqMonths} Month(s)`;
+        : `${reqMonths} Months`;
+    const offerLine = offerInfo.bonusMonths
+      ? `\n• *Ofa ya Mtumiaji wa Kwanza:* +${offerInfo.bonusMonths} Miezi Bure (Jumla Miezi ${offerInfo.totalMonths} — kwa mtumiaji wa kwanza & kifurushi alicholipia)`
+      : '';
     const txnClean = reqTxnCode.trim().toUpperCase();
     const phoneClean = reqPayerPhone.trim();
 
@@ -304,8 +331,9 @@ export default function SubscriptionModal({
       `----------------------------------------\n` +
       `• *Biashara / Duka:* ${shopName}\n` +
       `• *Kifurushi Kilichochaguliwa:* ${TIER_CONFIGS[reqTier].name}\n` +
-      `• *Muda:* ${periodLabel}\n` +
+      `• *Muda wa Malipo:* ${periodLabel}${offerLine}\n` +
       `• *Kiasi (TZS):* TZS ${amountTzs.toLocaleString()}\n` +
+      `• *Lipa Namba:* ${DEV_TEK_LIPA_NUMBER} (${DEV_TEK_LIPA_NAME} — ${DEV_TEK_LIPA_PROVIDER})\n` +
       `• *Namba Iliyolipia:* ${phoneClean || 'Haijawekwa'}\n` +
       `• *Kumbukumbu ya Muamala (M-Pesa/Lipa):* ${txnClean || 'Ninaomba Maelezo ya Malipo'}\n` +
       `----------------------------------------\n` +
@@ -351,11 +379,12 @@ export default function SubscriptionModal({
     setCloudDirLoading(true);
     setCloudDirError('');
     try {
-      const [{ accounts, issuedLicenses }, bindings] = await Promise.all([
+      const [{ accounts, registeredUsers, issuedLicenses }, bindings] = await Promise.all([
         fetchAdminCloudDirectory(),
         fetchBoundKeyHashesForAdmin()
       ]);
       setCloudAccounts(accounts);
+      setCloudRegisteredUsers(registeredUsers || []);
       setCloudIssuedLicenses(issuedLicenses);
       setBoundKeyMap(bindings);
     } catch (err) {
@@ -467,13 +496,18 @@ export default function SubscriptionModal({
       true
     );
     if (
-      firebaseAuth.currentUser?.emailVerified &&
+      firebaseAuth.currentUser &&
       typeof navigator !== 'undefined' &&
       navigator.onLine
     ) {
-      void syncWorkspaceToCloud(firebaseAuth.currentUser, { fullSync: true }).catch(() => {
+      void recordUserRegistrationInCloud(firebaseAuth.currentUser).catch(() => {
         // Offline vault retains changes until next online sync
       });
+      if (firebaseAuth.currentUser.emailVerified) {
+        void syncWorkspaceToCloud(firebaseAuth.currentUser, { fullSync: true }).catch(() => {
+          // Offline vault retains changes until next online sync
+        });
+      }
     }
 
     // Record activation in administrator-only license audit log (with masked key)
@@ -583,6 +617,8 @@ export default function SubscriptionModal({
         return '30 Days (1 Month)';
       case '90':
         return '90 Days (3 Months)';
+      case '150':
+        return '150 Days (5 Months — Prof Offer)';
       case '180':
         return '180 Days (6 Months)';
       case '365':
@@ -612,7 +648,7 @@ export default function SubscriptionModal({
       setGenValidationError('Please select a valid subscription package tier.');
       return;
     }
-    if (!['7', '30', '90', '180', '365', 'LIFETIME'].includes(genDuration)) {
+    if (!['7', '30', '90', '150', '180', '365', 'LIFETIME'].includes(genDuration)) {
       setGenValidationError('Please select a valid subscription duration.');
       return;
     }
@@ -1271,43 +1307,116 @@ export default function SubscriptionModal({
               ===================================================================== */}
           {activeView === 'packages' && (
             <div className="space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* First-User Offer Policy Notice */}
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-start sm:items-center gap-2.5">
+                  <div className="p-1.5 rounded-lg bg-amber-100 text-amber-700 border border-amber-200 shrink-0">
+                    <Gift className="h-4 w-4" />
+                  </div>
+                  <div className="text-xs text-slate-800 leading-relaxed">
+                    <strong className="text-slate-900">
+                      {isSw ? 'Ofa Maalum ya Mtumiaji wa Kwanza:' : 'Special First-User Launch Offers:'}
+                    </strong>{' '}
+                    {isSw
+                      ? 'Lipia kifurushi unachochagua na upate miezi ya nyongeza BURE. Ofa hizi zinatolewa kwa mtumiaji wa kwanza pekee na kwenye kifurushi alicholipia.'
+                      : 'Pay for your selected package and get bonus months FREE. Offers apply strictly to first-time users and only on the package paid for.'}
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 self-start sm:self-center shrink-0 px-2.5 py-1 rounded-md bg-white border border-amber-300 text-amber-800 text-[10px] font-bold uppercase tracking-wide">
+                  {isSw ? 'Mteja Mpya Pekee' : 'First-Time Users'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
                 {(['Starter', 'Professional', 'Enterprise'] as LicenseTier[]).map(tierKey => {
                   const cfg = TIER_CONFIGS[tierKey];
+                  const offer = FEATURED_PACKAGE_OFFERS[tierKey];
                   const isPaidCurrent = activeLicense.tier === tierKey && !expired && !activeLicense.isTrial;
                   const isTrialCurrent = activeLicense.tier === tierKey && !expired && Boolean(activeLicense.isTrial);
+                  const isHighlighted = tierKey === 'Professional';
 
                   return (
                     <div
                       key={tierKey}
                       className={`rounded-xl border p-5 flex flex-col justify-between transition-all ${
                         isPaidCurrent
-                          ? 'border-slate-900 bg-slate-50/70 ring-1 ring-slate-900 shadow-sm'
+                          ? 'border-teal-600 bg-teal-50/30 ring-1 ring-teal-600 shadow-sm'
                           : isTrialCurrent
-                          ? 'border-slate-400 bg-slate-50 ring-1 ring-slate-300'
+                          ? 'border-amber-400 bg-amber-50/20 ring-1 ring-amber-300'
+                          : isHighlighted
+                          ? 'border-teal-300 bg-white shadow-sm hover:border-teal-400'
                           : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                     >
-                      <div className="space-y-3">
+                      <div className="space-y-3.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${cfg.badgeColor}`}>
                             {cfg.name}
                           </span>
                           {isPaidCurrent && (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-white bg-slate-900 px-2 py-0.5 rounded border border-slate-900">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-white bg-teal-700 px-2 py-0.5 rounded">
                               {isSw ? 'Kifurushi Hai' : 'Active Plan'}
                             </span>
                           )}
                           {isTrialCurrent && (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-900 bg-slate-200 px-2 py-0.5 rounded border border-slate-300">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
                               {isSw ? 'Majaribio Siku 7' : '7-Day Trial'}
+                            </span>
+                          )}
+                          {!isPaidCurrent && !isTrialCurrent && isHighlighted && (
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                              {isSw ? 'Chaguo Bora' : 'Popular'}
                             </span>
                           )}
                         </div>
 
                         <div>
-                          <div className="text-base font-bold text-slate-900">{cfg.priceLabel}</div>
-                          <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{cfg.tagline}</p>
+                          <div className="flex items-baseline gap-1.5 flex-wrap">
+                            <span className="text-xl font-black text-slate-900 tabular-nums">
+                              TZS {offer.priceTzs.toLocaleString()}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-500">
+                              / {isSw ? offer.baseDurationSw : offer.baseDurationEn}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{cfg.tagline}</p>
+                        </div>
+
+                        {/* First-User Bonus Offer Callout */}
+                        <div
+                          className={`rounded-lg border px-3 py-2.5 space-y-1 ${
+                            tierKey === 'Enterprise'
+                              ? 'bg-emerald-50 border-emerald-200'
+                              : tierKey === 'Professional'
+                              ? 'bg-teal-50 border-teal-200'
+                              : 'bg-amber-50 border-amber-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide ${
+                                tierKey === 'Enterprise'
+                                  ? 'text-emerald-800'
+                                  : tierKey === 'Professional'
+                                  ? 'text-teal-800'
+                                  : 'text-amber-800'
+                              }`}
+                            >
+                              <Gift className="h-3.5 w-3.5 shrink-0" />
+                              <span>{isSw ? offer.offerBadgeSw : offer.offerBadgeEn}</span>
+                            </span>
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/90 text-slate-700 border border-slate-200 whitespace-nowrap">
+                              {isSw ? `Jumla: ${offer.totalDurationSw}` : `Total: ${offer.totalDurationEn}`}
+                            </span>
+                          </div>
+                          <p className="text-[11px] font-medium text-slate-700 leading-snug">
+                            {isSw ? offer.offerSummarySw : offer.offerSummaryEn}
+                          </p>
+                          <p className="text-[10px] text-slate-500">
+                            {isSw
+                              ? 'Kwa mtumiaji wa kwanza • Kwenye kifurushi hiki pekee'
+                              : 'First-time user only • Applies to this package'}
+                          </p>
                         </div>
 
                         <div className="pt-2 border-t border-slate-100 space-y-2">
@@ -1317,7 +1426,7 @@ export default function SubscriptionModal({
                           <ul className="space-y-1.5">
                             {cfg.features.map((feat, idx) => (
                               <li key={idx} className="flex items-start gap-2 text-slate-700 text-[11px]">
-                                <CheckCircle2 className="h-3.5 w-3.5 text-slate-700 shrink-0 mt-0.5" />
+                                <CheckCircle2 className="h-3.5 w-3.5 text-teal-600 shrink-0 mt-0.5" />
                                 <span>{feat}</span>
                               </li>
                             ))}
@@ -1330,31 +1439,91 @@ export default function SubscriptionModal({
                           type="button"
                           onClick={() => {
                             setReqTier(cfg.id);
+                            setReqMonths(offer.basePeriod);
                             setActiveView('activate');
                           }}
-                          className={`w-full py-2 px-3 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
+                          className={`w-full py-2.5 px-3 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
                             isPaidCurrent
-                              ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-                              : 'bg-slate-900 hover:bg-slate-800 text-white'
+                              ? 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-50'
+                              : 'bg-teal-700 hover:bg-teal-800 text-white shadow-2xs'
                           }`}
                         >
                           {isPaidCurrent
                             ? (isSw ? 'Ongeza Muda / Weka Kifunguo Kipya' : 'Extend / Enter New Code')
-                            : (isSw ? `Washa Kifunguo cha ${cfg.id}` : `Activate ${cfg.id} Code`)}
+                            : (isSw ? `Chagua ${cfg.id} (${offer.baseDurationSw})` : `Choose ${cfg.id} (${offer.baseDurationEn})`)}
                         </button>
                         <a
                           href={buildDevTekRenewalWhatsAppUrl(activeLicense, db.getProfile()?.name, cfg.id)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="w-full py-1.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors"
+                          className="w-full py-2 px-3 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors"
                         >
-                          <Send className="h-3 w-3 text-slate-700" />
+                          <Send className="h-3 w-3 text-teal-700" />
                           <span>{isSw ? `Omba Kifunguo cha ${cfg.id} WhatsApp` : `Request ${cfg.id} Key on WhatsApp`}</span>
                         </a>
                       </div>
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Official Lipa Namba Strip */}
+              <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 shadow-2xs">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowLipaQrModal(true)}
+                    className="h-14 w-14 rounded-lg border border-slate-200 overflow-hidden shrink-0 bg-white cursor-pointer hover:ring-2 hover:ring-teal-600/30 transition-all"
+                    title={isSw ? 'Bonyeza kukuza QR ya malipo' : 'Tap to enlarge payment QR'}
+                  >
+                    <img
+                      src={DEV_TEK_LIPA_QR_IMAGE}
+                      alt={`${DEV_TEK_LIPA_NAME} Lipa Namba ${DEV_TEK_LIPA_NUMBER} QR`}
+                      className="h-full w-full object-cover object-top"
+                    />
+                  </button>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">
+                        {DEV_TEK_LIPA_PROVIDER}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        {isSw ? 'Lipa kutoka mitandao yote na Benki' : 'All mobile networks & banks'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-baseline gap-2 mt-1">
+                      <span className="text-xs font-semibold text-slate-600">
+                        {isSw ? 'Lipa Namba:' : 'Paybill / Lipa:'}
+                      </span>
+                      <strong className="font-mono text-base font-black text-slate-900 tracking-wide">
+                        {DEV_TEK_LIPA_NUMBER}
+                      </strong>
+                      <span className="text-xs font-bold text-slate-800">{DEV_TEK_LIPA_NAME}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(DEV_TEK_LIPA_NUMBER);
+                      setCopiedLipa(true);
+                      setTimeout(() => setCopiedLipa(false), 2000);
+                    }}
+                    className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedLipa ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copiedLipa ? (isSw ? 'Imenakiliwa' : 'Copied') : (isSw ? 'Nakili Namba' : 'Copy Number')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowLipaQrModal(true)}
+                    className="px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>{isSw ? 'Angalia QR' : 'View QR'}</span>
+                  </button>
+                </div>
               </div>
 
               {/* Hybrid Offline & Online Architecture Note */}
@@ -1463,8 +1632,8 @@ export default function SubscriptionModal({
                       </h4>
                       <p className="text-[11px] text-slate-500">
                         {isSw
-                          ? 'Chagua kifurushi na muda, lipia kwenda +255 620 617 098 (DEV TEK INNOVATION), kisha tuma kumbukumbu ya muamala.'
-                          : 'Select your plan and duration, pay to +255 620 617 098 (DEV TEK INNOVATION), and send your transaction code for instant activation.'}
+                          ? `Chagua kifurushi na muda, lipia kwenda Lipa Namba ${DEV_TEK_LIPA_NUMBER} (${DEV_TEK_LIPA_NAME}), kisha tuma kumbukumbu ya muamala.`
+                          : `Select your plan and duration, pay to Lipa Namba ${DEV_TEK_LIPA_NUMBER} (${DEV_TEK_LIPA_NAME}), and send your transaction code for activation.`}
                       </p>
                     </div>
                   </div>
@@ -1472,9 +1641,9 @@ export default function SubscriptionModal({
                     <span className="text-[10px] font-semibold text-slate-500 block">
                       {isSw ? 'Jumla ya Malipo:' : 'Estimated Total:'}
                     </span>
-                    <div className="flex items-center gap-1.5 justify-end">
+                    <div className="flex items-center gap-1.5 justify-end flex-wrap">
                       {getPackageDiscountLabel(reqTier, reqMonths) && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold uppercase">
                           {getPackageDiscountLabel(reqTier, reqMonths)}
                         </span>
                       )}
@@ -1482,12 +1651,81 @@ export default function SubscriptionModal({
                         TZS {getPackageTotalTzs(reqTier, reqMonths).toLocaleString()}
                       </strong>
                     </div>
+                    {getPackageOfferInfo(reqTier, reqMonths).bonusMonths ? (
+                      <span className="text-[10px] font-semibold text-teal-700 block mt-0.5">
+                        {isSw
+                          ? `Jumla ya muda: Miezi ${getPackageOfferInfo(reqTier, reqMonths).totalMonths} (Mtumiaji wa kwanza)`
+                          : `Total access: ${getPackageOfferInfo(reqTier, reqMonths).totalMonths} months (First-time user)`}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* Official Mixx by Yas / TIPS Lipa Namba Card */}
+                <div className="bg-white border border-teal-200 rounded-xl p-3.5 flex flex-col sm:flex-row items-center gap-4 shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowLipaQrModal(true)}
+                    className="group relative w-28 sm:w-24 aspect-[3/4] rounded-lg border border-slate-200 overflow-hidden bg-slate-900 shrink-0 cursor-pointer"
+                    title={isSw ? 'Bonyeza kukuza QR ya malipo' : 'Click to enlarge payment QR'}
+                  >
+                    <img
+                      src={DEV_TEK_LIPA_QR_IMAGE}
+                      alt={`${DEV_TEK_LIPA_NAME} Lipa Namba ${DEV_TEK_LIPA_NUMBER} QR`}
+                      className="h-full w-full object-cover"
+                    />
+                    <span className="absolute inset-x-0 bottom-0 bg-slate-900/85 text-white text-[9px] font-bold py-1 text-center group-hover:bg-teal-700 transition-colors">
+                      {isSw ? 'Kuza QR' : 'Zoom QR'}
+                    </span>
+                  </button>
+
+                  <div className="flex-1 w-full space-y-2 text-center sm:text-left">
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
+                      <span className="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold uppercase tracking-wide">
+                        {DEV_TEK_LIPA_PROVIDER}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                        {isSw ? 'Mitandao yote na Benki' : 'All networks & Banks'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                        {isSw ? 'Lipa Namba Rasmi' : 'Official Lipa Namba'}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+                        <strong className="font-mono text-2xl font-black text-slate-900 tracking-wider select-all">
+                          {DEV_TEK_LIPA_NUMBER}
+                        </strong>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(DEV_TEK_LIPA_NUMBER);
+                            setCopiedLipa(true);
+                            setTimeout(() => setCopiedLipa(false), 2000);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {copiedLipa ? <Check className="h-3 w-3 text-emerald-700" /> : <Copy className="h-3 w-3" />}
+                          <span>{copiedLipa ? (isSw ? 'Imenakiliwa!' : 'Copied!') : (isSw ? 'Nakili' : 'Copy')}</span>
+                        </button>
+                      </div>
+                      <div className="text-xs font-extrabold text-slate-800">
+                        {isSw ? 'Jina la Akaunti:' : 'Account Name:'} <span className="text-teal-800">{DEV_TEK_LIPA_NAME}</span>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-slate-500 leading-snug">
+                      {isSw
+                        ? 'Scan QR code hii au tumia Lipa Namba kutoka M-Pesa, Mixx by Yas, Airtel Money, HaloPesa au Benki yoyote, kisha weka kumbukumbu ya muamala hapa chini.'
+                        : 'Scan this QR code or pay using Lipa Namba from M-Pesa, Mixx by Yas, Airtel Money, HaloPesa, or any Bank, then enter your transaction reference below.'}
+                    </p>
                   </div>
                 </div>
 
                 {reqSubmittedMsg && (
-                  <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-[11px] font-semibold flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-slate-900 shrink-0" />
+                  <div className="p-2.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-900 text-[11px] font-semibold flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-teal-700 shrink-0" />
                     <span>{reqSubmittedMsg}</span>
                   </div>
                 )}
@@ -1499,12 +1737,21 @@ export default function SubscriptionModal({
                     </label>
                     <select
                       value={reqTier}
-                      onChange={e => setReqTier(e.target.value as LicenseTier)}
+                      onChange={e => {
+                        const nextTier = e.target.value as LicenseTier;
+                        setReqTier(nextTier);
+                        setReqMonths(FEATURED_PACKAGE_OFFERS[nextTier].basePeriod);
+                      }}
                       className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-900"
                     >
-                      <option value="Starter">Starter (TZS 30,000/mo)</option>
-                      <option value="Professional">Professional (TZS 75,000/mo)</option>
-                      <option value="Enterprise">Enterprise (TZS 150,000/mo)</option>
+                      {(['Starter', 'Professional', 'Enterprise'] as LicenseTier[]).map(tk => {
+                        const offer = FEATURED_PACKAGE_OFFERS[tk];
+                        return (
+                          <option key={tk} value={tk}>
+                            {tk} (TZS {offer.priceTzs.toLocaleString()} / {isSw ? offer.baseDurationSw : offer.baseDurationEn})
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
 
@@ -1517,10 +1764,21 @@ export default function SubscriptionModal({
                       onChange={e => setReqMonths(e.target.value as '1' | '3' | '6' | '12' | 'LIFETIME')}
                       className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-900"
                     >
-                      <option value="1">{isSw ? 'Mwezi 1' : '1 Month'}</option>
-                      <option value="3">{isSw ? 'Miezi 3 (Okoa 5%)' : '3 Months (Save 5%)'}</option>
-                      <option value="6">{isSw ? 'Miezi 6 (Okoa 10%)' : '6 Months (Save 10%)'}</option>
-                      <option value="12">{isSw ? 'Mwaka 1 (Okoa 15%)' : '1 Year (Save 15%)'}</option>
+                      {(['1', '3', '6', '12'] as const).map(p => {
+                        const info = getPackageOfferInfo(reqTier, p);
+                        const baseLabel =
+                          p === '1'
+                            ? isSw ? 'Mwezi 1' : '1 Month'
+                            : p === '12'
+                            ? isSw ? 'Mwaka 1' : '1 Year'
+                            : isSw ? `Miezi ${p}` : `${p} Months`;
+                        const tag = info.discountLabel ? ` (${info.discountLabel})` : '';
+                        return (
+                          <option key={p} value={p}>
+                            {baseLabel}{tag}
+                          </option>
+                        );
+                      })}
                       <option value="LIFETIME">{isSw ? 'Maisha (Lifetime)' : 'Lifetime Access'}</option>
                     </select>
                   </div>
@@ -1785,9 +2043,10 @@ export default function SubscriptionModal({
                           >
                             <option value="7">7 Days (Free Trial)</option>
                             <option value="30">30 Days (1 Month)</option>
-                            <option value="90">90 Days (3 Months)</option>
+                            <option value="90">90 Days (3 Months — Starter Offer)</option>
+                            <option value="150">150 Days (5 Months — Professional Offer)</option>
                             <option value="180">180 Days (6 Months)</option>
-                            <option value="365">365 Days (1 Year)</option>
+                            <option value="365">365 Days (1 Year — Enterprise Offer)</option>
                             <option value="LIFETIME">Lifetime Access</option>
                           </select>
                         </div>
@@ -2326,58 +2585,133 @@ export default function SubscriptionModal({
                     </div>
                   </div>
 
-                  {/* Sub-Navigation: Issued Licenses, Email Usage Tracker, and Admin Audit History */}
+                  {/* Sub-Navigation: Issued Licenses, ALL Registered Users & Emails, and Admin Audit History */}
                   {(() => {
-                    // Aggregate Email Usage Directory from Cloud UserAccounts + Cloud IssuedLicenses + Local History
-                    type EmailAggregate = {
+                    type UserDirectoryRow = {
+                      key: string;
                       email: string;
+                      displayName: string;
                       accountUids: Set<string>;
                       branchCount: number;
                       shops: Set<string>;
                       phones: Set<string>;
                       tiers: Set<string>;
+                      currentTier: LicenseTier | null;
+                      licenseStatus: 'Active' | 'Trial' | 'Expired' | 'Revoked' | 'Unknown';
+                      isTrial: boolean;
+                      isPaid: boolean;
+                      licenseExpiresAt: string;
+                      licenseKeyMasked: string;
+                      emailVerified: boolean | null;
+                      authProvider: 'email' | 'google' | 'other' | null;
+                      deviceLabel: string;
                       licenseKeysCount: number;
+                      registeredAt: string;
                       lastActivity: string;
-                      source: 'Cloud + License' | 'Cloud Backup' | 'Issued License';
+                      sources: Set<string>;
                     };
-                    const emailMap = new Map<string, EmailAggregate>();
 
-                    const upsertEmail = (emailRaw: string, src: EmailAggregate['source']) => {
-                      const clean = (emailRaw || '').trim().toLowerCase();
-                      if (!clean) return null;
-                      let existing = emailMap.get(clean);
+                    const formatShortTs = (raw?: string): string => {
+                      if (!raw) return '';
+                      const s = String(raw).trim();
+                      if (!s) return '';
+                      return s.length >= 16 ? s.slice(0, 16).replace('T', ' ') : s;
+                    };
+
+                    const userMap = new Map<string, UserDirectoryRow>();
+
+                    const upsertUser = (emailRaw: string, uidFallback: string, sourceLabel: string) => {
+                      const cleanEmail = (emailRaw || '').trim().toLowerCase();
+                      const key = cleanEmail || (uidFallback ? `uid:${uidFallback}` : '');
+                      if (!key) return null;
+                      let existing = userMap.get(key);
                       if (!existing) {
                         existing = {
-                          email: clean,
+                          key,
+                          email: cleanEmail,
+                          displayName: '',
                           accountUids: new Set<string>(),
                           branchCount: 0,
                           shops: new Set<string>(),
                           phones: new Set<string>(),
                           tiers: new Set<string>(),
+                          currentTier: null,
+                          licenseStatus: 'Unknown',
+                          isTrial: false,
+                          isPaid: false,
+                          licenseExpiresAt: '',
+                          licenseKeyMasked: '',
+                          emailVerified: null,
+                          authProvider: null,
+                          deviceLabel: '',
                           licenseKeysCount: 0,
+                          registeredAt: '',
                           lastActivity: '',
-                          source: src
+                          sources: new Set<string>()
                         };
-                        emailMap.set(clean, existing);
-                      } else if (existing.source !== src) {
-                        existing.source = 'Cloud + License';
+                        userMap.set(key, existing);
                       }
+                      existing.sources.add(sourceLabel);
                       return existing;
                     };
 
-                    cloudAccounts.forEach(acc => {
-                      const entry = upsertEmail(acc.email, 'Cloud Backup');
+                    // 1. ALL Registered Users (paid OR unpaid, verified OR unverified)
+                    cloudRegisteredUsers.forEach(reg => {
+                      const entry = upsertUser(reg.email, reg.uid, 'Registered');
                       if (!entry) return;
-                      if (acc.uid) entry.accountUids.add(acc.uid);
-                      entry.branchCount += Math.max(1, acc.workspacesCount || 1);
-                      if (acc.shopName) entry.shops.add(acc.shopName);
-                      if (acc.phone) entry.phones.add(acc.phone);
-                      if (acc.licenseTier) entry.tiers.add(acc.licenseTier);
-                      if (acc.syncedAtClient && acc.syncedAtClient > entry.lastActivity) {
-                        entry.lastActivity = acc.syncedAtClient.slice(0, 16).replace('T', ' ');
+                      if (reg.uid) entry.accountUids.add(reg.uid);
+                      if (reg.displayName && !entry.displayName) entry.displayName = reg.displayName;
+                      if (reg.shopName) entry.shops.add(reg.shopName);
+                      if (reg.phone && reg.phone !== '+255') entry.phones.add(reg.phone);
+                      if (reg.licenseTier) {
+                        entry.tiers.add(reg.licenseTier);
+                        entry.currentTier = reg.licenseTier;
+                      }
+                      if (typeof reg.emailVerified === 'boolean') entry.emailVerified = reg.emailVerified;
+                      if (reg.authProvider) entry.authProvider = reg.authProvider;
+                      if (reg.deviceLabel) entry.deviceLabel = reg.deviceLabel;
+                      if (reg.licenseExpiresAt) entry.licenseExpiresAt = reg.licenseExpiresAt;
+                      if (reg.licenseKeyMasked) entry.licenseKeyMasked = reg.licenseKeyMasked;
+                      if (reg.licenseStatus) {
+                        entry.licenseStatus = reg.licenseStatus;
+                        entry.isTrial = reg.isTrial || reg.licenseStatus === 'Trial';
+                        if (reg.licenseStatus === 'Active' && !reg.isTrial) {
+                          entry.isPaid = true;
+                        }
+                      }
+                      const regTs = formatShortTs(reg.registeredAtClient);
+                      if (regTs && (!entry.registeredAt || regTs < entry.registeredAt)) {
+                        entry.registeredAt = regTs;
+                      }
+                      const seenTs = formatShortTs(reg.lastSeenClient);
+                      if (seenTs && seenTs > entry.lastActivity) {
+                        entry.lastActivity = seenTs;
                       }
                     });
 
+                    // 2. Synced Cloud Backups (adds branch count & any older accounts)
+                    cloudAccounts.forEach(acc => {
+                      const entry = upsertUser(acc.email, acc.uid, 'Cloud Backup');
+                      if (!entry) return;
+                      if (acc.uid) entry.accountUids.add(acc.uid);
+                      entry.branchCount = Math.max(entry.branchCount, Math.max(1, acc.workspacesCount || 1));
+                      if (acc.shopName) entry.shops.add(acc.shopName);
+                      if (acc.phone && acc.phone !== '+255') entry.phones.add(acc.phone);
+                      if (acc.licenseTier) {
+                        entry.tiers.add(acc.licenseTier);
+                        if (!entry.currentTier) entry.currentTier = acc.licenseTier;
+                      }
+                      if (entry.emailVerified === null) entry.emailVerified = true;
+                      const syncTs = formatShortTs(acc.syncedAtClient);
+                      if (syncTs && syncTs > entry.lastActivity) {
+                        entry.lastActivity = syncTs;
+                      }
+                      if (!entry.registeredAt && syncTs) {
+                        entry.registeredAt = syncTs;
+                      }
+                    });
+
+                    // 3. Issued Licenses (Cloud + Local History)
                     const combinedLicenses = [
                       ...cloudIssuedLicenses.map(l => ({
                         id: l.id,
@@ -2385,7 +2719,9 @@ export default function SubscriptionModal({
                         clientEmail: l.clientEmail,
                         customerPhone: l.customerPhone,
                         tier: l.tier,
-                        issuedAt: l.issuedAt
+                        issuedAt: l.issuedAt,
+                        expiresAt: l.expiresAt,
+                        revoked: Boolean(l.revoked)
                       })),
                       ...generatedHistory.map(l => ({
                         id: l.id,
@@ -2393,7 +2729,9 @@ export default function SubscriptionModal({
                         clientEmail: l.clientEmail || '',
                         customerPhone: l.customerPhone || '',
                         tier: l.tier,
-                        issuedAt: l.issuedAt
+                        issuedAt: l.issuedAt,
+                        expiresAt: l.expiresAt,
+                        revoked: Boolean(l.revoked)
                       }))
                     ];
 
@@ -2401,34 +2739,139 @@ export default function SubscriptionModal({
                     combinedLicenses.forEach(lic => {
                       if (seenLicenseIds.has(lic.id)) return;
                       seenLicenseIds.add(lic.id);
-                      const entry = upsertEmail(lic.clientEmail, 'Issued License');
+                      const entry = upsertUser(lic.clientEmail, '', 'Issued License');
                       if (!entry) return;
                       entry.licenseKeysCount += 1;
                       if (lic.clientName) entry.shops.add(lic.clientName);
                       if (lic.customerPhone && lic.customerPhone !== '+255') entry.phones.add(lic.customerPhone);
-                      if (lic.tier) entry.tiers.add(lic.tier);
-                      if (lic.issuedAt && lic.issuedAt > entry.lastActivity) {
-                        entry.lastActivity = lic.issuedAt;
+                      if (lic.tier) {
+                        entry.tiers.add(lic.tier);
+                        if (!entry.currentTier || entry.isTrial) entry.currentTier = lic.tier;
+                      }
+                      if (!lic.revoked) {
+                        entry.isPaid = true;
+                        entry.isTrial = false;
+                        if (entry.licenseStatus === 'Unknown' || entry.licenseStatus === 'Trial') {
+                          entry.licenseStatus = 'Active';
+                        }
+                      } else if (entry.licenseStatus === 'Unknown') {
+                        entry.licenseStatus = 'Revoked';
+                      }
+                      if (lic.expiresAt && (!entry.licenseExpiresAt || entry.isTrial)) {
+                        entry.licenseExpiresAt = lic.expiresAt;
+                      }
+                      const issTs = formatShortTs(lic.issuedAt);
+                      if (issTs && issTs > entry.lastActivity) {
+                        entry.lastActivity = issTs;
+                      }
+                      if (!entry.registeredAt && issTs) {
+                        entry.registeredAt = issTs;
                       }
                     });
 
-                    const emailRows = Array.from(emailMap.values()).filter(row => {
+                    const isRegisteredWithin24h = (row: UserDirectoryRow): boolean => {
+                      const raw = row.registeredAt || row.lastActivity || '';
+                      if (!raw) return false;
+                      const parsed = Date.parse(raw.includes('T') ? raw : raw.replace(' ', 'T'));
+                      if (Number.isNaN(parsed)) return false;
+                      const diffMs = Date.now() - parsed;
+                      return diffMs >= -3600000 && diffMs <= 24 * 60 * 60 * 1000;
+                    };
+
+                    const allUserRows = Array.from(userMap.values()).sort((a, b) => {
+                      const at = a.lastActivity || a.registeredAt || '';
+                      const bt = b.lastActivity || b.registeredAt || '';
+                      return bt.localeCompare(at);
+                    });
+
+                    const statsTotal = allUserRows.length;
+                    const statsNew24h = allUserRows.filter(isRegisteredWithin24h).length;
+                    const statsPaid = allUserRows.filter(r => r.isPaid).length;
+                    const statsTrialOrUnpaid = allUserRows.filter(r => !r.isPaid).length;
+                    const statsUnverified = allUserRows.filter(r => r.emailVerified === false).length;
+
+                    const filteredUserRows = allUserRows.filter(row => {
+                      if (userFilter === 'new24h' && !isRegisteredWithin24h(row)) return false;
+                      if (userFilter === 'paid' && !row.isPaid) return false;
+                      if (userFilter === 'trial' && row.isPaid) return false;
+                      if (userFilter === 'verified' && row.emailVerified !== true) return false;
+                      if (userFilter === 'unverified' && row.emailVerified !== false) return false;
+
                       const q = emailSearchQuery.trim().toLowerCase();
                       if (!q) return true;
                       return (
                         row.email.includes(q) ||
+                        row.displayName.toLowerCase().includes(q) ||
                         Array.from(row.shops).some(s => s.toLowerCase().includes(q)) ||
-                        Array.from(row.phones).some(p => p.includes(q))
+                        Array.from(row.phones).some(p => p.toLowerCase().includes(q)) ||
+                        (row.currentTier || '').toLowerCase().includes(q)
                       );
                     });
 
-                    const totalTrackedAccounts = emailRows.reduce(
-                      (sum, r) => sum + Math.max(r.accountUids.size, r.shops.size, 1),
-                      0
-                    );
-                    const totalPhoneNumbers = emailRows.reduce((sum, r) => sum + r.phones.size, 0);
+                    const buildSmartFollowUpWhatsAppUrl = (row: UserDirectoryRow, waDigits: string): string => {
+                      const shopLabel = Array.from(row.shops)[0] || row.displayName || (isSw ? 'Mfanyabiashara' : 'there');
+                      const targetTier: LicenseTier = row.currentTier || 'Starter';
+                      const offer = FEATURED_PACKAGE_OFFERS[targetTier];
+
+                      let msg = '';
+                      if (row.emailVerified === false) {
+                        msg = isSw
+                          ? `Habari ${shopLabel}! Asante kwa kujisajili kwenye Duka OS (DEV TEK INNOVATION). Tumeona email yako (${row.email}) bado haijathibitishwa.\n\nTafadhali angalia folda ya *Inbox* au *Spam / Junk* na ubonyeze link ya uthibitisho, au ingia moja kwa moja kwa kitufe cha *Google* ili kuanza kutumia mfumo bila kusubiri. Unahitaji msaada wowote?`
+                          : `Hello ${shopLabel}! Thanks for signing up for Duka OS (DEV TEK INNOVATION). We noticed your email (${row.email}) is not verified yet.\n\nPlease check your *Inbox* or *Spam / Junk* folder and tap the verification link, or sign in directly with *Google* for instant access. Need any help?`;
+                      } else if (row.licenseStatus === 'Expired' || row.licenseStatus === 'Revoked') {
+                        msg = isSw
+                          ? `Habari ${shopLabel}! Hii ni timu ya Duka OS (DEV TEK INNOVATION). Tunaona leseni yako ya kifurushi cha *${targetTier}* imemaliza muda wake.\n\nIli kuendelea na mauzo na stoki bila kikwazo, unaweza kulipia kupitia *Lipa Namba ${DEV_TEK_LIPA_NUMBER} (${DEV_TEK_LIPA_NAME} — ${DEV_TEK_LIPA_PROVIDER})* kiasi cha TZS ${offer.priceTzs.toLocaleString()} (${offer.baseDurationSw}) kisha tutumie ujumbe hapa tukupatie kifunguo kipya mara moja.`
+                          : `Hello ${shopLabel}! From Duka OS (DEV TEK INNOVATION). We noticed your *${targetTier}* license has expired.\n\nTo continue without interruption, pay via *Lipa Namba ${DEV_TEK_LIPA_NUMBER} (${DEV_TEK_LIPA_NAME} — ${DEV_TEK_LIPA_PROVIDER})* — TZS ${offer.priceTzs.toLocaleString()} (${offer.baseDurationEn}) and share your confirmation here for an instant renewal key.`;
+                      } else if (row.isPaid) {
+                        msg = isSw
+                          ? `Habari ${shopLabel}! Asante kwa kutumia Duka OS (DEV TEK INNOVATION). Je, mfumo unaendelea vizuri dukani kwako? Kama kuna chochote ungependa tukusaidie, tupo hapa kukuhudumia.`
+                          : `Hello ${shopLabel}! Thank you for using Duka OS (DEV TEK INNOVATION). How is everything going at your shop? Let us know if you need any support.`;
+                      } else {
+                        msg = isSw
+                          ? `Habari ${shopLabel}! Karibu sana kwenye *Duka OS (DEV TEK INNOVATION)*.\n\nTumeona umejisajili hivi karibuni na bado uko kwenye majaribio. Kama mteja wa kwanza, una *ofa maalum*: ukilipia *${TIER_CONFIGS[targetTier].name}* (TZS ${offer.priceTzs.toLocaleString()} / ${offer.baseDurationSw}) unapata *+${offer.bonusMonths} Miezi Bure* (jumla ${offer.totalDurationSw}).\n\nMalipo ni kupitia *Lipa Namba ${DEV_TEK_LIPA_NUMBER} (${DEV_TEK_LIPA_NAME} — ${DEV_TEK_LIPA_PROVIDER})*. Una swali lolote au nikusaidie kuanza?`
+                          : `Hello ${shopLabel}! Welcome to *Duka OS (DEV TEK INNOVATION)*.\n\nWe saw you recently registered and are still on trial. As a first-time user, you qualify for our special offer: pay *${TIER_CONFIGS[targetTier].name}* (TZS ${offer.priceTzs.toLocaleString()} / ${offer.baseDurationEn}) and get *+${offer.bonusMonths} Months Free* (${offer.totalDurationEn} total).\n\nOfficial payment: *Lipa Namba ${DEV_TEK_LIPA_NUMBER} (${DEV_TEK_LIPA_NAME} — ${DEV_TEK_LIPA_PROVIDER})*. Any questions or would you like help getting set up?`;
+                      }
+                      return `https://api.whatsapp.com/send?phone=${waDigits}&text=${encodeURIComponent(msg)}`;
+                    };
+
+                    const handleCopyFilteredPhones = () => {
+                      const uniquePhones = Array.from(
+                        new Set(
+                          filteredUserRows.flatMap(r => Array.from(r.phones)).filter(Boolean)
+                        )
+                      );
+                      if (uniquePhones.length === 0) {
+                        setCopiedPhonesMsg(isSw ? 'Hakuna namba za simu kwenye orodha hii.' : 'No phone numbers in this list.');
+                      } else {
+                        void navigator.clipboard?.writeText(uniquePhones.join(', '));
+                        setCopiedPhonesMsg(
+                          isSw
+                            ? `Namba ${uniquePhones.length} zimenakiliwa!`
+                            : `Copied ${uniquePhones.length} phone number(s)!`
+                        );
+                      }
+                      setTimeout(() => setCopiedPhonesMsg(''), 2500);
+                    };
+
                     const currentAdminCloudSignedIn =
                       firebaseAuth.currentUser && isBootstrappedAdminEmail(firebaseAuth.currentUser.email);
+
+                    const handlePrefillIssueKey = (row: UserDirectoryRow) => {
+                      const targetTier: LicenseTier = row.currentTier || 'Starter';
+                      const firstShop = Array.from(row.shops)[0] || row.displayName || '';
+                      const firstPhone = Array.from(row.phones)[0] || '+255 ';
+                      setGenClientName(firstShop);
+                      setGenClientEmail(row.email);
+                      setGenClientPhone(firstPhone);
+                      setGenTier(targetTier);
+                      setGenDuration(String(FEATURED_PACKAGE_OFFERS[targetTier].recommendedDays));
+                      setGenValidationError('');
+                      setGenSuccessMessage(
+                        isSw
+                          ? `Taarifa za ${row.email || firstShop} zimejazwa kwenye fomu ya kutengeneza kifunguo.`
+                          : `Pre-filled generator form for ${row.email || firstShop}.`
+                      );
+                    };
 
                     return (
                       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -2444,7 +2887,7 @@ export default function SubscriptionModal({
                               }`}
                             >
                               <KeyRound className="h-3.5 w-3.5" />
-                              <span>Issued Licenses ({mergedIssuedLicenses.length})</span>
+                              <span>{isSw ? 'Leseni Zilizotolewa' : 'Issued Licenses'} ({mergedIssuedLicenses.length})</span>
                             </button>
 
                             <button
@@ -2455,12 +2898,12 @@ export default function SubscriptionModal({
                               }}
                               className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
                                 adminSubSection === 'emails'
-                                  ? 'bg-slate-900 text-white'
-                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                  ? 'bg-teal-700 text-white shadow-2xs'
+                                  : 'bg-white text-teal-800 border border-teal-200 hover:bg-teal-50'
                               }`}
                             >
-                              <Mail className="h-3.5 w-3.5" />
-                              <span>Email Usage &amp; Accounts ({emailMap.size})</span>
+                              <Users className="h-3.5 w-3.5" />
+                              <span>{isSw ? 'Watumiaji & Email Zote' : 'All Users & Emails'} ({statsTotal})</span>
                             </button>
 
                             <button
@@ -2473,7 +2916,7 @@ export default function SubscriptionModal({
                               }`}
                             >
                               <History className="h-3.5 w-3.5" />
-                              <span>Admin License Audit Log ({adminAuditLogs.length})</span>
+                              <span>{isSw ? 'Kumbukumbu (Audit)' : 'Admin Audit Log'} ({adminAuditLogs.length})</span>
                             </button>
                           </div>
 
@@ -2691,9 +3134,12 @@ export default function SubscriptionModal({
                         ) : adminSubSection === 'emails' ? (
                           <div className="p-4 space-y-4">
                             {!currentAdminCloudSignedIn && (
-                              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div className="text-[11px] text-slate-900">
-                                  <strong>Connect Admin Cloud Email</strong> to inspect live cloud backup emails, account counts, and phone numbers across all clients.
+                              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="text-xs text-slate-800">
+                                  <strong>{isSw ? 'Unganisha Email ya Msimamizi' : 'Connect Admin Cloud Email'}</strong>{' '}
+                                  {isSw
+                                    ? 'ili kuona watumiaji wote waliojisajili (waliolipia na hawajalipia), maduka yao, namba za simu na hali ya vifurushi.'
+                                    : 'to inspect every registered user (paid & unpaid), their shops, phone numbers, and package statuses.'}
                                 </div>
                                 <button
                                   type="button"
@@ -2705,119 +3151,298 @@ export default function SubscriptionModal({
                                       // ignore cancelled popup
                                     }
                                   }}
-                                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                                  className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
                                 >
                                   <LogIn className="h-3.5 w-3.5 text-white" />
-                                  <span>Sign In Admin Cloud</span>
+                                  <span>{isSw ? 'Ingia na Google Admin' : 'Sign In Admin Cloud'}</span>
                                 </button>
                               </div>
                             )}
 
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                                <span className="text-[10px] font-bold uppercase text-slate-500">Emails Used</span>
-                                <div className="text-xl font-black text-slate-900 mt-0.5">{emailRows.length}</div>
+                            {/* Summary KPI Row */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                              <div className="p-3.5 rounded-xl bg-white border border-slate-200">
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                                  {isSw ? 'Watumiaji Wote' : 'All Registered'}
+                                </span>
+                                <div className="text-2xl font-black text-slate-900 mt-0.5 tabular-nums">{statsTotal}</div>
                               </div>
-                              <div className="p-3 rounded-xl bg-slate-100 border border-slate-300">
-                                <span className="text-[10px] font-bold uppercase text-slate-700">Total Client Accounts</span>
-                                <div className="text-xl font-black text-slate-950 mt-0.5">{totalTrackedAccounts}</div>
+                              <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200">
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-teal-800">
+                                  {isSw ? 'Waliolipia (Hai)' : 'Paid / Active'}
+                                </span>
+                                <div className="text-2xl font-black text-teal-900 mt-0.5 tabular-nums">{statsPaid}</div>
                               </div>
-                              <div className="p-3 rounded-xl bg-slate-900 border border-slate-900">
-                                <span className="text-[10px] font-bold uppercase text-slate-300">Phone Numbers Linked</span>
-                                <div className="text-xl font-black text-white mt-0.5">{totalPhoneNumbers}</div>
+                              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-amber-800">
+                                  {isSw ? 'Majaribio / Hawajalipia' : 'Trial / Unpaid'}
+                                </span>
+                                <div className="text-2xl font-black text-amber-900 mt-0.5 tabular-nums">{statsTrialOrUnpaid}</div>
+                              </div>
+                              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-slate-600">
+                                  {isSw ? 'Haijathibitishwa' : 'Unverified Email'}
+                                </span>
+                                <div className="text-2xl font-black text-slate-900 mt-0.5 tabular-nums">{statsUnverified}</div>
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <input
-                                type="text"
-                                value={emailSearchQuery}
-                                onChange={e => setEmailSearchQuery(e.target.value)}
-                                placeholder="Search email, shop name, or phone number..."
-                                className="flex-1 min-w-[200px] bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => void refreshCloudDirectory()}
-                                disabled={cloudDirLoading}
-                                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-                              >
-                                <RefreshCw className={`h-3.5 w-3.5 ${cloudDirLoading ? 'animate-spin' : ''}`} />
-                                <span>Refresh Cloud List</span>
-                              </button>
+                            {/* Filter Chips + Search + Copy Phones + Refresh */}
+                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {([
+                                  { id: 'all', labelSw: `Wote (${statsTotal})`, labelEn: `All (${statsTotal})` },
+                                  { id: 'new24h', labelSw: `Wapya 24h (${statsNew24h})`, labelEn: `New 24h (${statsNew24h})` },
+                                  { id: 'trial', labelSw: `Majaribio/Hajalipia (${statsTrialOrUnpaid})`, labelEn: `Trial/Unpaid (${statsTrialOrUnpaid})` },
+                                  { id: 'paid', labelSw: `Waliolipia (${statsPaid})`, labelEn: `Paid (${statsPaid})` },
+                                  { id: 'unverified', labelSw: `Unverified (${statsUnverified})`, labelEn: `Unverified (${statsUnverified})` },
+                                  { id: 'verified', labelSw: 'Verified', labelEn: 'Verified' }
+                                ] as const).map(chip => (
+                                  <button
+                                    key={chip.id}
+                                    type="button"
+                                    onClick={() => setUserFilter(chip.id)}
+                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors border ${
+                                      userFilter === chip.id
+                                        ? chip.id === 'new24h'
+                                          ? 'bg-amber-600 text-white border-amber-600'
+                                          : 'bg-teal-700 text-white border-teal-700'
+                                        : chip.id === 'new24h' && statsNew24h > 0
+                                        ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    {isSw ? chip.labelSw : chip.labelEn}
+                                  </button>
+                                ))}
+                              </div>
+
+                              <div className="flex items-center gap-2 flex-1 lg:max-w-lg">
+                                <div className="relative flex-1">
+                                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                  <input
+                                    type="text"
+                                    value={emailSearchQuery}
+                                    onChange={e => setEmailSearchQuery(e.target.value)}
+                                    placeholder={isSw ? 'Tafuta email, duka, jina, simu...' : 'Search email, shop, name, phone...'}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={handleCopyFilteredPhones}
+                                  className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                                  title={isSw ? 'Nakili namba zote za simu zilizochujwa' : 'Copy all filtered phone numbers'}
+                                >
+                                  <Copy className="h-3.5 w-3.5" />
+                                  <span className="hidden sm:inline">{isSw ? 'Nakili Simu' : 'Copy Phones'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void refreshCloudDirectory()}
+                                  disabled={cloudDirLoading}
+                                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+                                >
+                                  <RefreshCw className={`h-3.5 w-3.5 ${cloudDirLoading ? 'animate-spin' : ''}`} />
+                                  <span className="hidden sm:inline">{isSw ? 'Sasisha' : 'Refresh'}</span>
+                                </button>
+                              </div>
                             </div>
 
-                            {cloudDirError && (
-                              <div className="text-xs text-slate-900 font-semibold">{cloudDirError}</div>
+                            {copiedPhonesMsg && (
+                              <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold flex items-center gap-1.5">
+                                <Check className="h-3.5 w-3.5 shrink-0" />
+                                <span>{copiedPhonesMsg}</span>
+                              </div>
                             )}
 
-                            {emailRows.length === 0 ? (
-                              <div className="p-6 text-center text-slate-500 text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                                No client emails tracked yet. Client emails appear here as users sign in for Cloud Backup or when you issue a key with an email.
+                            {cloudDirError && (
+                              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                                {cloudDirError}
+                              </div>
+                            )}
+
+                            {filteredUserRows.length === 0 ? (
+                              <div className="p-8 text-center text-slate-500 text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                                {isSw
+                                  ? 'Hakuna mtumiaji aliyepatikana kwa kichujio hiki. Watumiaji wapya wote wanaojisajili kwa email wataonekana hapa moja kwa moja (waliolipia na ambao hawajalipia).'
+                                  : 'No users match this filter. All newly registered email users (paid and unpaid) appear here automatically.'}
                               </div>
                             ) : (
                               <div className="overflow-x-auto border border-slate-200 rounded-xl">
                                 <table className="w-full text-left border-collapse">
                                   <thead>
                                     <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
-                                      {emailColCtrl.isVisible('email') && <th className="py-2.5 px-3">Email Address</th>}
-                                      {emailColCtrl.isVisible('accounts') && <th className="py-2.5 px-3">Accounts &amp; Branches</th>}
-                                      {emailColCtrl.isVisible('shops') && <th className="py-2.5 px-3">Businesses / Shops</th>}
-                                      {emailColCtrl.isVisible('phones') && <th className="py-2.5 px-3">Phone Numbers</th>}
-                                      {emailColCtrl.isVisible('tiers') && <th className="py-2.5 px-3">Packages</th>}
-                                      {emailColCtrl.isVisible('lastSeen') && <th className="py-2.5 px-3">Last Sync / Issued</th>}
+                                      {emailColCtrl.isVisible('email') && (
+                                        <th className="py-2.5 px-3">{isSw ? 'Email & Uthibitisho' : 'Email & Verification'}</th>
+                                      )}
+                                      {emailColCtrl.isVisible('shops') && (
+                                        <th className="py-2.5 px-3">{isSw ? 'Duka & Mmiliki' : 'Shop & Owner'}</th>
+                                      )}
+                                      {emailColCtrl.isVisible('phones') && (
+                                        <th className="py-2.5 px-3">{isSw ? 'Simu / WhatsApp' : 'Phone / WhatsApp'}</th>
+                                      )}
+                                      {emailColCtrl.isVisible('tiers') && (
+                                        <th className="py-2.5 px-3">{isSw ? 'Kifurushi & Hali' : 'Package & Status'}</th>
+                                      )}
+                                      {emailColCtrl.isVisible('registeredAt') && (
+                                        <th className="py-2.5 px-3">{isSw ? 'Muda wa Usajili' : 'Registered / Last Seen'}</th>
+                                      )}
+                                      {emailColCtrl.isVisible('actions') && (
+                                        <th className="py-2.5 px-3 text-right">{isSw ? 'Kitendo' : 'Action'}</th>
+                                      )}
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-slate-100 text-xs">
-                                    {emailRows.map(row => {
-                                      const accCount = Math.max(row.accountUids.size, row.shops.size, 1);
+                                    {filteredUserRows.map(row => {
+                                      const shopList = Array.from(row.shops).filter(Boolean);
+                                      const phoneList = Array.from(row.phones).filter(Boolean);
+                                      const primaryPhoneDigits = phoneList[0]?.replace(/[^0-9]/g, '') || '';
+                                      const waDigits = primaryPhoneDigits.startsWith('0')
+                                        ? `255${primaryPhoneDigits.slice(1)}`
+                                        : primaryPhoneDigits;
+
+                                      const tierBadgeClass = row.currentTier
+                                        ? TIER_CONFIGS[row.currentTier].badgeColor
+                                        : 'bg-slate-100 text-slate-700 border-slate-200';
+
+                                      const statusPill = (() => {
+                                        if (row.licenseStatus === 'Revoked') {
+                                          return { label: isSw ? 'Imefutwa' : 'Revoked', cls: 'bg-red-50 text-red-700 border-red-200' };
+                                        }
+                                        if (row.licenseStatus === 'Expired') {
+                                          return { label: isSw ? 'Imeisha' : 'Expired', cls: 'bg-red-50 text-red-700 border-red-200' };
+                                        }
+                                        if (row.isPaid) {
+                                          return { label: isSw ? 'Amelipia (Hai)' : 'Paid Active', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+                                        }
+                                        if (row.isTrial || row.licenseStatus === 'Trial') {
+                                          return { label: isSw ? 'Majaribio / Hajalipia' : 'Trial / Unpaid', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+                                        }
+                                        return { label: isSw ? 'Hajalipia' : 'Unpaid', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+                                      })();
+
                                       return (
-                                        <tr key={row.email} className="hover:bg-slate-50/80">
+                                        <tr key={row.key} className="hover:bg-slate-50/80 transition-colors">
                                           {emailColCtrl.isVisible('email') && (
-                                            <td className="py-2.5 px-3 font-semibold text-slate-900">
-                                              <div className="flex items-center gap-1.5">
-                                                <Mail className="h-3.5 w-3.5 text-slate-700 shrink-0" />
-                                                <span className="break-all">{row.email}</span>
+                                            <td className="py-3 px-3 align-top">
+                                              <div className="flex items-start gap-1.5 font-semibold text-slate-900">
+                                                <Mail className="h-3.5 w-3.5 text-teal-700 shrink-0 mt-0.5" />
+                                                <span className="break-all">{row.email || '—'}</span>
+                                              </div>
+                                              <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                                                {row.emailVerified === true && (
+                                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                                                    <CheckCircle2 className="h-2.5 w-2.5" />
+                                                    {isSw ? 'Verified' : 'Verified'}
+                                                  </span>
+                                                )}
+                                                {row.emailVerified === false && (
+                                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                                    <AlertTriangle className="h-2.5 w-2.5" />
+                                                    {isSw ? 'Hajathibitisha' : 'Unverified'}
+                                                  </span>
+                                                )}
+                                                {isRegisteredWithin24h(row) && (
+                                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-extrabold uppercase">
+                                                    {isSw ? 'MPYA' : 'NEW'}
+                                                  </span>
+                                                )}
+                                                {row.authProvider && (
+                                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-medium uppercase">
+                                                    {row.authProvider === 'google' ? 'Google' : 'Email'}
+                                                  </span>
+                                                )}
                                               </div>
                                             </td>
                                           )}
-                                          {emailColCtrl.isVisible('accounts') && (
-                                            <td className="py-2.5 px-3">
-                                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-900 border border-slate-300 font-bold text-[11px]">
-                                                {accCount} Account{accCount === 1 ? '' : 's'}
-                                              </span>
-                                              {row.branchCount > 0 && (
-                                                <span className="block text-[10px] text-slate-500 mt-0.5">
-                                                  {row.branchCount} Branch(es) • {row.licenseKeysCount} Key(s)
+
+                                          {emailColCtrl.isVisible('shops') && (
+                                            <td className="py-3 px-3 align-top">
+                                              <div className="font-semibold text-slate-900">
+                                                {shopList.length > 0 ? shopList.join(', ') : (isSw ? 'Duka halijawekwa' : 'Unnamed shop')}
+                                              </div>
+                                              {row.displayName && (
+                                                <div className="text-[11px] text-slate-500 mt-0.5">{row.displayName}</div>
+                                              )}
+                                              {(row.branchCount > 0 || row.licenseKeysCount > 0) && (
+                                                <div className="text-[10px] text-slate-400 mt-0.5">
+                                                  {row.branchCount > 0 ? `${row.branchCount} ${isSw ? 'tawi' : 'branch(es)'}` : ''}
+                                                  {row.branchCount > 0 && row.licenseKeysCount > 0 ? ' • ' : ''}
+                                                  {row.licenseKeysCount > 0 ? `${row.licenseKeysCount} ${isSw ? 'vifunguo' : 'key(s)'}` : ''}
+                                                </div>
+                                              )}
+                                            </td>
+                                          )}
+
+                                          {emailColCtrl.isVisible('phones') && (
+                                            <td className="py-3 px-3 align-top font-mono text-[11px] text-slate-800">
+                                              {phoneList.length > 0 ? (
+                                                <div className="space-y-1">
+                                                  <div>{phoneList.join(', ')}</div>
+                                                  {waDigits.length >= 9 && (
+                                                    <a
+                                                      href={buildSmartFollowUpWhatsAppUrl(row, waDigits)}
+                                                      target="_blank"
+                                                      rel="noopener noreferrer"
+                                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-sans text-[10px] font-semibold"
+                                                      title={isSw ? 'Tuma ujumbe wa ufuatiliaji wenye ofa na Lipa Namba' : 'Send pre-filled follow-up message with offer & Lipa Namba'}
+                                                    >
+                                                      <Send className="h-2.5 w-2.5" />
+                                                      <span>{isSw ? 'Fuatilia WhatsApp' : 'Follow up'}</span>
+                                                    </a>
+                                                  )}
+                                                </div>
+                                              ) : (
+                                                <span className="text-slate-400 font-sans text-[11px]">
+                                                  {isSw ? 'Hakuna simu' : 'No phone'}
                                                 </span>
                                               )}
                                             </td>
                                           )}
-                                          {emailColCtrl.isVisible('shops') && (
-                                            <td className="py-2.5 px-3 text-slate-700 font-medium">
-                                              {row.shops.size > 0 ? Array.from(row.shops).join(', ') : '—'}
-                                            </td>
-                                          )}
-                                          {emailColCtrl.isVisible('phones') && (
-                                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-800">
-                                              {row.phones.size > 0 ? Array.from(row.phones).join(', ') : <span className="text-slate-400">No phone</span>}
-                                            </td>
-                                          )}
+
                                           {emailColCtrl.isVisible('tiers') && (
-                                            <td className="py-2.5 px-3">
-                                              {Array.from(row.tiers).map(t => (
-                                                <span
-                                                  key={t}
-                                                  className="inline-block mr-1 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700"
-                                                >
-                                                  {t}
+                                            <td className="py-3 px-3 align-top">
+                                              <div className="flex flex-col items-start gap-1">
+                                                <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${tierBadgeClass}`}>
+                                                  {row.currentTier || (isSw ? 'Haijawekwa' : 'N/A')}
                                                 </span>
-                                              ))}
+                                                <span className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${statusPill.cls}`}>
+                                                  {statusPill.label}
+                                                </span>
+                                                {row.licenseExpiresAt && (
+                                                  <span className="text-[10px] text-slate-500 font-mono">
+                                                    {isSw ? 'Mwisho:' : 'Exp:'} {row.licenseExpiresAt}
+                                                  </span>
+                                                )}
+                                              </div>
                                             </td>
                                           )}
-                                          {emailColCtrl.isVisible('lastSeen') && (
-                                            <td className="py-2.5 px-3 font-mono text-[10px] text-slate-500 whitespace-nowrap">
-                                              {row.lastActivity || '—'}
+
+                                          {emailColCtrl.isVisible('registeredAt') && (
+                                            <td className="py-3 px-3 align-top font-mono text-[10px] text-slate-600 whitespace-nowrap">
+                                              <div className="flex items-center gap-1 text-slate-800">
+                                                <Clock className="h-3 w-3 text-slate-400 shrink-0" />
+                                                <span>{row.registeredAt || '—'}</span>
+                                              </div>
+                                              {row.lastActivity && row.lastActivity !== row.registeredAt && (
+                                                <div className="text-slate-400 mt-0.5 pl-4">
+                                                  {isSw ? 'Mwisho:' : 'Seen:'} {row.lastActivity}
+                                                </div>
+                                              )}
+                                            </td>
+                                          )}
+
+                                          {emailColCtrl.isVisible('actions') && (
+                                            <td className="py-3 px-3 align-top text-right whitespace-nowrap">
+                                              <button
+                                                type="button"
+                                                onClick={() => handlePrefillIssueKey(row)}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-[11px] cursor-pointer transition-colors"
+                                              >
+                                                <KeyRound className="h-3 w-3" />
+                                                <span>{isSw ? 'Tengeneza Kifunguo' : 'Issue Key'}</span>
+                                              </button>
                                             </td>
                                           )}
                                         </tr>
@@ -3063,6 +3688,68 @@ export default function SubscriptionModal({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Enlarged Official Lipa Namba QR Modal */}
+      {showLipaQrModal && (
+        <div
+          className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[10010] flex items-center justify-center p-4"
+          onClick={() => setShowLipaQrModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl border border-slate-200"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-bold truncate">{DEV_TEK_LIPA_NAME}</div>
+                <div className="text-[10px] text-slate-300">
+                  {DEV_TEK_LIPA_PROVIDER} • Lipa Namba: <span className="font-mono font-bold text-white">{DEV_TEK_LIPA_NUMBER}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLipaQrModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                aria-label="Close QR preview"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-50 flex flex-col items-center gap-3">
+              <img
+                src={DEV_TEK_LIPA_QR_IMAGE}
+                alt={`${DEV_TEK_LIPA_NAME} Lipa Namba ${DEV_TEK_LIPA_NUMBER} QR`}
+                className="w-full max-h-[60vh] object-contain rounded-xl border border-slate-200 bg-white"
+              />
+              <div className="w-full flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5">
+                <div>
+                  <div className="text-[10px] font-semibold uppercase text-slate-500">
+                    {isSw ? 'Lipa Namba' : 'Lipa Number'}
+                  </div>
+                  <div className="font-mono text-lg font-black text-slate-900">{DEV_TEK_LIPA_NUMBER}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(DEV_TEK_LIPA_NUMBER);
+                    setCopiedLipa(true);
+                    setTimeout(() => setCopiedLipa(false), 2000);
+                  }}
+                  className="px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedLipa ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copiedLipa ? (isSw ? 'Imenakiliwa!' : 'Copied!') : (isSw ? 'Nakili' : 'Copy')}</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-center text-slate-500">
+                {isSw
+                  ? 'Scan kwa Mixx by Yas, M-Pesa, Airtel Money, HaloPesa au App ya Benki yoyote.'
+                  : 'Scan with Mixx by Yas, M-Pesa, Airtel Money, HaloPesa, or any Banking app.'}
+              </p>
+            </div>
           </div>
         </div>
       )}

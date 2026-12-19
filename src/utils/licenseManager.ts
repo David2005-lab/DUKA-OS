@@ -39,12 +39,92 @@ export interface TierConfig {
   badgeColor: string;
 }
 
+export interface FeaturedPackageOffer {
+  tier: LicenseTier;
+  basePeriod: '1' | '3' | '6';
+  priceTzs: number;
+  baseMonths: number;
+  bonusMonths: number;
+  totalMonths: number;
+  baseDurationSw: string;
+  baseDurationEn: string;
+  priceLabelSw: string;
+  priceLabelEn: string;
+  offerBadgeSw: string;
+  offerBadgeEn: string;
+  offerSummarySw: string;
+  offerSummaryEn: string;
+  totalDurationSw: string;
+  totalDurationEn: string;
+  recommendedDays: number;
+}
+
+export const FEATURED_PACKAGE_OFFERS: Record<LicenseTier, FeaturedPackageOffer> = {
+  Starter: {
+    tier: 'Starter',
+    basePeriod: '1',
+    priceTzs: 45000,
+    baseMonths: 1,
+    bonusMonths: 2,
+    totalMonths: 3,
+    baseDurationSw: 'Mwezi 1',
+    baseDurationEn: '1 Month',
+    priceLabelSw: 'TZS 45,000 / mwezi 1',
+    priceLabelEn: 'TZS 45,000 / 1 month',
+    offerBadgeSw: 'OFA: +2 Miezi Bure',
+    offerBadgeEn: 'OFFER: +2 Months Free',
+    offerSummarySw: 'Lipia mwezi 1, pata miezi 2 bure (Jumla miezi 3)',
+    offerSummaryEn: 'Pay 1 month, get 2 months free (3 months total)',
+    totalDurationSw: 'Miezi 3',
+    totalDurationEn: '3 Months',
+    recommendedDays: 90
+  },
+  Professional: {
+    tier: 'Professional',
+    basePeriod: '3',
+    priceTzs: 128250,
+    baseMonths: 3,
+    bonusMonths: 2,
+    totalMonths: 5,
+    baseDurationSw: 'Miezi 3',
+    baseDurationEn: '3 Months',
+    priceLabelSw: 'TZS 128,250 / miezi 3',
+    priceLabelEn: 'TZS 128,250 / 3 months',
+    offerBadgeSw: 'OFA: +2 Miezi Bure',
+    offerBadgeEn: 'OFFER: +2 Months Free',
+    offerSummarySw: 'Lipia miezi 3, pata miezi 2 bure (Jumla miezi 5)',
+    offerSummaryEn: 'Pay 3 months, get 2 months free (5 months total)',
+    totalDurationSw: 'Miezi 5',
+    totalDurationEn: '5 Months',
+    recommendedDays: 150
+  },
+  Enterprise: {
+    tier: 'Enterprise',
+    basePeriod: '6',
+    priceTzs: 243000,
+    baseMonths: 6,
+    bonusMonths: 6,
+    totalMonths: 12,
+    baseDurationSw: 'Miezi 6',
+    baseDurationEn: '6 Months',
+    priceLabelSw: 'TZS 243,000 / miezi 6',
+    priceLabelEn: 'TZS 243,000 / 6 months',
+    offerBadgeSw: 'OFA: +6 Miezi Bure',
+    offerBadgeEn: 'OFFER: +6 Months Free',
+    offerSummarySw: 'Lipia miezi 6, pata miezi 6 bure (Jumla mwaka 1)',
+    offerSummaryEn: 'Pay 6 months, get 6 months free (12 months total)',
+    totalDurationSw: 'Miezi 12 (Mwaka 1)',
+    totalDurationEn: '12 Months (1 Year)',
+    recommendedDays: 365
+  }
+};
+
 export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
   Starter: {
     id: 'Starter',
     name: 'Starter Package',
     tagline: 'Essential POS & stock control for a single retail shop',
-    priceLabel: 'TZS 30,000 / month',
+    priceLabel: 'TZS 45,000 / 1 month',
     maxBranches: 1,
     maxProducts: 250,
     allowBranchTransfers: false,
@@ -63,7 +143,7 @@ export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
     id: 'Professional',
     name: 'Professional Package',
     tagline: 'Full billing, CRM, accounting & multi-branch control for growing businesses',
-    priceLabel: 'TZS 75,000 / month',
+    priceLabel: 'TZS 128,250 / 3 months',
     maxBranches: 3,
     maxProducts: 2500,
     allowBranchTransfers: true,
@@ -89,13 +169,13 @@ export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
       'Customers CRM, Suppliers, POs & Staff HR',
       'Double-Entry Accounting & Financial Ledgers'
     ],
-    badgeColor: 'bg-blue-50 text-blue-700 border-blue-200'
+    badgeColor: 'bg-teal-50 text-teal-800 border-teal-200'
   },
   Enterprise: {
     id: 'Enterprise',
     name: 'Enterprise Unlimited',
     tagline: 'Complete multi-branch ERP with Online Storefront & Business Intelligence',
-    priceLabel: 'TZS 150,000 / month',
+    priceLabel: 'TZS 243,000 / 6 months',
     maxBranches: 999,
     maxProducts: 999999,
     allowBranchTransfers: true,
@@ -122,33 +202,40 @@ export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
       'Business Intelligence & Executive Analytics',
       'Priority DEV TEK INNOVATION Support & Custom Seals'
     ],
-    badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200'
+    badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200'
   }
 };
 
 export function getPackageTotalTzs(
   tier: LicenseTier,
   period: '1' | '3' | '6' | '12' | 'LIFETIME'
-): { price: number; discountLabel?: string } {
+): { price: number; discountLabel?: string; bonusMonths?: number; totalMonths?: number } {
   if (tier === 'Starter') {
-    if (period === '3') return { price: 85500, discountLabel: 'Okoa 5%' };
-    if (period === '6') return { price: 162000, discountLabel: 'Okoa 10%' };
-    if (period === '12') return { price: 306000, discountLabel: 'Okoa 15%' };
-    if (period === 'LIFETIME') return { price: 540000 };
-    return { price: 30000 };
-  } else if (tier === 'Professional') {
-    if (period === '3') return { price: 213750, discountLabel: 'Okoa 5%' };
-    if (period === '6') return { price: 405000, discountLabel: 'Okoa 10%' };
-    if (period === '12') return { price: 765000, discountLabel: 'Okoa 15%' };
-    if (period === 'LIFETIME') return { price: 1350000 };
-    return { price: 75000 };
-  } else {
-    if (period === '3') return { price: 427500, discountLabel: 'Okoa 5%' };
-    if (period === '6') return { price: 810000, discountLabel: 'Okoa 10%' };
-    if (period === '12') return { price: 1530000, discountLabel: 'Okoa 15%' };
-    if (period === 'LIFETIME') return { price: 2700000 };
-    return { price: 150000 };
+    if (period === '1') {
+      return { price: 45000, discountLabel: 'Ofa: +2 Miezi Bure', bonusMonths: 2, totalMonths: 3 };
+    }
+    if (period === '3') return { price: 128250, discountLabel: 'Okoa 5%' };
+    if (period === '6') return { price: 243000, discountLabel: 'Okoa 10%' };
+    if (period === '12') return { price: 459000, discountLabel: 'Okoa 15%' };
+    return { price: 810000 };
   }
+  if (tier === 'Professional') {
+    if (period === '1') return { price: 45000 };
+    if (period === '3') {
+      return { price: 128250, discountLabel: 'Ofa: +2 Miezi Bure', bonusMonths: 2, totalMonths: 5 };
+    }
+    if (period === '6') return { price: 243000, discountLabel: 'Okoa 10%' };
+    if (period === '12') return { price: 459000, discountLabel: 'Okoa 15%' };
+    return { price: 810000 };
+  }
+  // Enterprise Unlimited
+  if (period === '1') return { price: 45000 };
+  if (period === '3') return { price: 128250, discountLabel: 'Okoa 5%' };
+  if (period === '6') {
+    return { price: 243000, discountLabel: 'Ofa: +6 Miezi Bure', bonusMonths: 6, totalMonths: 12 };
+  }
+  if (period === '12') return { price: 459000, discountLabel: 'Okoa 15%' };
+  return { price: 810000 };
 }
 
 const STORAGE_KEY = 'SmartERP_ActiveLicense_v1';
@@ -1170,6 +1257,10 @@ export function openSubscriptionUpgrade(featureName: string, requiredTier: Licen
 
 export const DEV_TEK_WHATSAPP_NUMBER = '+255620617098';
 export const DEV_TEK_EMAIL = 'davidmdikula@gmail.com';
+export const DEV_TEK_LIPA_NUMBER = '45809856';
+export const DEV_TEK_LIPA_NAME = 'DEV TEK INNOVATION';
+export const DEV_TEK_LIPA_PROVIDER = 'Mixx by Yas / TIPS';
+export const DEV_TEK_LIPA_QR_IMAGE = '/assets/aistudio/lipa_namba_dev_tek_324bee77.jpeg';
 
 export function buildDevTekRenewalWhatsAppUrl(
   license: LicenseInfo,
@@ -1178,6 +1269,7 @@ export function buildDevTekRenewalWhatsAppUrl(
 ): string {
   const shop = (businessName || license.clientName || 'My Shop').trim();
   const requestedTier = targetTier || license.tier;
+  const offer = FEATURED_PACKAGE_OFFERS[requestedTier];
   const daysLeft = getLicenseDaysRemaining(license);
   const statusLine =
     license.expiresAt === 'LIFETIME'
@@ -1191,7 +1283,10 @@ export function buildDevTekRenewalWhatsAppUrl(
     `I would like to request a DUKA OS Customer Activation Key / Package Renewal:\n` +
     `• Business / Shop Name: ${shop}\n` +
     `• Current Plan: ${license.tier}${license.isTrial ? ' (Trial)' : ''} (${statusLine})\n` +
-    `• Requested Package Tier: ${requestedTier} (${TIER_CONFIGS[requestedTier].priceLabel})\n\n` +
+    `• Requested Package: ${TIER_CONFIGS[requestedTier].name}\n` +
+    `• Price & Duration: TZS ${offer.priceTzs.toLocaleString()} (${offer.baseDurationSw})\n` +
+    `• First-User Offer: +${offer.bonusMonths} Miezi Bure (${offer.totalDurationSw} jumla — kwa mtumiaji wa kwanza & kifurushi alicholipia)\n` +
+    `• Payment Method: Lipa Namba ${DEV_TEK_LIPA_NUMBER} (${DEV_TEK_LIPA_NAME} — ${DEV_TEK_LIPA_PROVIDER})\n\n` +
     `Please send my activation key.`;
 
   return `https://api.whatsapp.com/send?phone=255620617098&text=${encodeURIComponent(msg)}`;
@@ -1204,13 +1299,17 @@ export function buildDevTekRenewalMailtoUrl(
 ): string {
   const shop = (businessName || license.clientName || 'My Shop').trim();
   const requestedTier = targetTier || license.tier;
+  const offer = FEATURED_PACKAGE_OFFERS[requestedTier];
   const subject = `DUKA OS Activation Key Request — ${shop} (${requestedTier} Plan)`;
   const body =
     `Hello DEV TEK INNOVATION,\n\n` +
     `Please issue a DUKA OS Customer Activation Key for our business:\n\n` +
     `Business / Shop Name: ${shop}\n` +
     `Current Package: ${license.tier} (Expires: ${license.expiresAt})\n` +
-    `Requested Package Tier: ${requestedTier} (${TIER_CONFIGS[requestedTier].priceLabel})\n\n` +
+    `Requested Package: ${TIER_CONFIGS[requestedTier].name}\n` +
+    `Price & Duration: TZS ${offer.priceTzs.toLocaleString()} (${offer.baseDurationSw})\n` +
+    `First-User Offer: +${offer.bonusMonths} Miezi Bure (${offer.totalDurationSw} jumla — kwa mtumiaji wa kwanza & kifurushi alicholipia)\n` +
+    `Payment Method: Lipa Namba ${DEV_TEK_LIPA_NUMBER} (${DEV_TEK_LIPA_NAME} — ${DEV_TEK_LIPA_PROVIDER})\n\n` +
     `Thank you.`;
 
   return `mailto:${DEV_TEK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;

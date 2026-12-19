@@ -121,6 +121,7 @@ import {
   getDirtyCloudModules,
   getLastCloudSyncMeta,
   getLastRestoredUid,
+  recordUserRegistrationInCloud,
   verifyLicenseWithCloud,
   subscribeToLiveLicenseStatus,
   isCurrentlyApplyingRemoteShopSync,
@@ -489,6 +490,12 @@ export default function App() {
       setCloudEmailVerified(Boolean(user?.emailVerified));
       setCloudAuthReady(true);
       setCloudSyncMeta(getLastCloudSyncMeta());
+
+      if (user && navigator.onLine) {
+        void recordUserRegistrationInCloud(user).catch(() => {
+          // Non-fatal
+        });
+      }
 
       if (user && user.emailVerified && navigator.onLine) {
         await runVerifiedCloudSessionInit(user);
@@ -3725,8 +3732,8 @@ export default function App() {
                         {cloudUser && !cloudEmailVerified ? (
                           <span>
                             {sw
-                              ? `Angalia kiungo kilichotumwa kwenda ${cloudUser.email} kuwasha backup.`
-                              : `Tap the verification link sent to ${cloudUser.email} to enable cloud sync.`}
+                              ? `Angalia kiungo kilichotumwa kwenda ${cloudUser.email} (kagua Inbox au Spam/Junk), au ingia kwa Google moja kwa moja.`
+                              : `Open the verification link sent to ${cloudUser.email} (check Inbox or Spam/Junk), or sign in directly with Google.`}
                           </span>
                         ) : hasLocalWorkspaceData() ? (
                           <span>

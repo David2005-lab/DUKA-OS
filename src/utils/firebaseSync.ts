@@ -46,6 +46,7 @@ import {
   getActiveLicense,
   saveActiveLicense,
   isLicenseExpired,
+  getLicenseEffectiveStatus,
   maskActivationKey,
   sha256Hex,
   applyCloudLicenseStatus,
@@ -342,6 +343,12 @@ export async function registerWithEmailPassword(
       verificationSent = false;
     }
 
+    void recordUserRegistrationInCloud(cred.user, {
+      displayName: cleanName
+    }).catch(() => {
+      // Non-fatal if offline; synced on next online auth event
+    });
+
     return { user: cred.user, verificationSent };
   } catch (err) {
     throw new Error(formatFirebaseAuthError(err));
@@ -359,6 +366,9 @@ export async function signInWithEmailPassword(email: string, password: string): 
 
   try {
     const cred = await signInWithEmailAndPassword(firebaseAuth, cleanEmail, password);
+    void recordUserRegistrationInCloud(cred.user).catch(() => {
+      // Non-fatal
+    });
     return cred.user;
   } catch (err) {
     throw new Error(formatFirebaseAuthError(err));
@@ -390,8 +400,13 @@ export async function reloadCloudUserVerification(): Promise<{
   await user.getIdToken(true);
   const refreshed = firebaseAuth.currentUser;
   const emailVerified = Boolean(refreshed?.emailVerified);
-  if (emailVerified && typeof window !== 'undefined') {
-    window.dispatchEvent(new Event('cloud-auth-verified'));
+  if (emailVerified && refreshed) {
+    void recordUserRegistrationInCloud(refreshed).catch(() => {
+      // Non-fatal
+    });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('cloud-auth-verified'));
+    }
   }
   return { user: refreshed, emailVerified };
 }
@@ -418,6 +433,9 @@ export async function signInWithGoogleEmail(): Promise<User> {
     if (credential?.accessToken && cachedGmailAccessToken) {
       cachedGmailAccessToken = credential.accessToken;
     }
+    void recordUserRegistrationInCloud(result.user).catch(() => {
+      // Non-fatal
+    });
     return result.user;
   } catch (err) {
     throw new Error(formatFirebaseAuthError(err));
@@ -767,6 +785,115 @@ export interface CloudUserAccountSummary {
   syncedAtClient: string;
 }
 
+export interface CloudRegisteredUserSummary {
+  uid: string;
+  email: string;
+  displayName: string;
+  shopName: string;
+  phone: string;
+  emailVerified: boolean;
+  authProvider: 'email' | 'google' | 'other';
+  licenseTier: LicenseTier;
+  licenseStatus: 'Trial' | 'Active' | 'Expired' | 'Revoked';
+  isTrial: boolean;
+  licenseExpiresAt: string;
+  licenseKeyMasked: string;
+  deviceLabel: string;
+  registeredAtClient: string;
+  lastSeenClient: string;
+  createdAt?: { toMillis?: () => number; toDate?: () => Date };
+  updatedAt?: { toMillis?: () => number; toDate?: () => Date };
+}
+
+function detectAuthProvider(user: User): 'email' | 'google' | 'other' {
+  const providers = (user.providerData || []).map(p => p?.providerId || '');
+  if (providers.includes('google.com')) return 'google';
+  if (providers.includes('password')) return 'email';
+  return 'other';
+}
+
+function resolveLicenseStatusLabel(license: LicenseInfo): 'Trial' | 'Active' | 'Expired' | 'Revoked' {
+  const eff = getLicenseEffectiveStatus(license);
+  if (eff === 'Revoked') return 'Revoked';
+  if (eff === 'Expired') return 'Expired';
+  if (license.isTrial) return 'Trial';
+  return 'Active';
+}
+
+/**
+ * Records or updates a lightweight registration profile in /registeredUsers/{uid}
+ * for EVERY user who registers or signs in (paid or unpaid, verified or unverified).
+ */
+export async function recordUserRegistrationInCloud(
+  user: User,
+  extra?: { displayName?: string; shopName?: string; phone?: string }
+): Promise<boolean> {
+  if (!user || !user.uid || !user.email) return false;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+
+  const profile = db.getProfile();
+  const activeLicense = getActiveLicense();
+  const nowIso = new Date().toISOString().slice(0, 40);
+  const cleanEmail = (user.email || '').trim().slice(0, 254);
+  const cleanDisplayName = (
+    extra?.displayName ||
+    user.displayName ||
+    cleanEmail.split('@')[0] ||
+    'Duka OS User'
+  )
+    .trim()
+    .slice(0, 120);
+  const cleanShopName = (
+    extra?.shopName ||
+    profile?.name ||
+    extra?.displayName ||
+    user.displayName ||
+    'DUKA OS ENTERPRISE'
+  )
+    .trim()
+    .slice(0, 120) || 'DUKA OS ENTERPRISE';
+  const cleanPhone = (extra?.phone || profile?.whatsapp || profile?.phone || '').trim().slice(0, 40);
+  const statusLabel = resolveLicenseStatusLabel(activeLicense);
+
+  const ref = doc(firestoreDb, 'registeredUsers', user.uid);
+  const path = `registeredUsers/${user.uid}`;
+
+  const mutableFields = {
+    displayName: cleanDisplayName,
+    shopName: cleanShopName,
+    phone: cleanPhone,
+    emailVerified: Boolean(user.emailVerified),
+    authProvider: detectAuthProvider(user),
+    licenseTier: activeLicense.tier,
+    licenseStatus: statusLabel,
+    isTrial: Boolean(activeLicense.isTrial),
+    licenseExpiresAt: (activeLicense.expiresAt || 'LIFETIME').slice(0, 32),
+    licenseKeyMasked: maskActivationKey(activeLicense.key).slice(0, 64),
+    deviceLabel: getDeviceLabel().slice(0, 120),
+    lastSeenClient: nowIso,
+    updatedAt: serverTimestamp()
+  };
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        uid: user.uid,
+        email: cleanEmail,
+        registeredAtClient: (user.metadata?.creationTime ? new Date(user.metadata.creationTime).toISOString() : nowIso).slice(0, 40),
+        ...mutableFields,
+        createdAt: serverTimestamp()
+      });
+    } else {
+      await updateDoc(ref, mutableFields);
+    }
+    return true;
+  } catch (error) {
+    console.warn('Could not sync registeredUsers directory entry:', path, error);
+    return false;
+  }
+}
+
 export interface CloudIssuedLicenseRecord {
   id: string;
   adminUid: string;
@@ -939,6 +1066,15 @@ export async function syncWorkspaceToCloud(
       handleFirestoreError(error, OperationType.UPDATE, accountPath);
     }
   }
+
+  // Keep lightweight admin registration directory synchronized with latest shop/phone/license status
+  void recordUserRegistrationInCloud(user, {
+    displayName: cleanDisplayName,
+    shopName: cleanShopName,
+    phone: cleanPhone
+  }).catch(() => {
+    // Non-fatal
+  });
 
   const buildPayloadForModule = (id: BackupModuleId): {
     id: BackupModuleId;
@@ -1865,31 +2001,40 @@ export function subscribeToLiveLicenseStatus(
 
 export async function fetchAdminCloudDirectory(): Promise<{
   accounts: CloudUserAccountSummary[];
+  registeredUsers: CloudRegisteredUserSummary[];
   issuedLicenses: CloudIssuedLicenseRecord[];
 }> {
   const user = firebaseAuth.currentUser;
   if (!user || !isBootstrappedAdminEmail(user.email)) {
-    return { accounts: [], issuedLicenses: [] };
+    return { accounts: [], registeredUsers: [], issuedLicenses: [] };
   }
 
   let accounts: CloudUserAccountSummary[] = [];
+  let registeredUsers: CloudRegisteredUserSummary[] = [];
   let issuedLicenses: CloudIssuedLicenseRecord[] = [];
 
   try {
-    const accountsSnap = await getDocs(query(collection(firestoreDb, 'userAccounts'), limit(200)));
+    const regSnap = await getDocs(query(collection(firestoreDb, 'registeredUsers'), limit(300)));
+    registeredUsers = regSnap.docs.map(d => d.data() as CloudRegisteredUserSummary);
+  } catch (error) {
+    console.warn('Could not list registeredUsers:', error);
+  }
+
+  try {
+    const accountsSnap = await getDocs(query(collection(firestoreDb, 'userAccounts'), limit(300)));
     accounts = accountsSnap.docs.map(d => d.data() as CloudUserAccountSummary);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'userAccounts');
   }
 
   try {
-    const licensesSnap = await getDocs(query(collection(firestoreDb, 'issuedLicenses'), limit(200)));
+    const licensesSnap = await getDocs(query(collection(firestoreDb, 'issuedLicenses'), limit(300)));
     issuedLicenses = licensesSnap.docs.map(d => d.data() as CloudIssuedLicenseRecord);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'issuedLicenses');
   }
 
-  return { accounts, issuedLicenses };
+  return { accounts, registeredUsers, issuedLicenses };
 }
 
 // =========================================================================

@@ -111,6 +111,39 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidRegisteredUser(data, expectedUid) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'shopName', 'phone',
+        'emailVerified', 'authProvider', 'licenseTier', 'licenseStatus',
+        'isTrial', 'licenseExpiresAt', 'licenseKeyMasked', 'deviceLabel',
+        'registeredAtClient', 'lastSeenClient', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'shopName', 'phone',
+        'emailVerified', 'authProvider', 'licenseTier', 'licenseStatus',
+        'isTrial', 'licenseExpiresAt', 'licenseKeyMasked', 'deviceLabel',
+        'registeredAtClient', 'lastSeenClient', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == expectedUid &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.displayName is string && data.displayName.size() <= 120 &&
+      data.shopName is string && data.shopName.size() <= 120 &&
+      data.phone is string && data.phone.size() <= 40 &&
+      data.emailVerified is bool &&
+      data.authProvider in ['email', 'google', 'other'] &&
+      data.licenseTier in ['Starter', 'Professional', 'Enterprise'] &&
+      data.licenseStatus in ['Trial', 'Active', 'Expired', 'Revoked'] &&
+      data.isTrial is bool &&
+      data.licenseExpiresAt is string && data.licenseExpiresAt.size() <= 32 &&
+      data.licenseKeyMasked is string && data.licenseKeyMasked.size() <= 64 &&
+      data.deviceLabel is string && data.deviceLabel.size() <= 120 &&
+      data.registeredAtClient is string && data.registeredAtClient.size() <= 40 &&
+      data.lastSeenClient is string && data.lastSeenClient.size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     function isValidBackupModule(data, expectedOwnerId, expectedModuleId) {
       return data.keys().hasAll([
         'ownerId', 'moduleName', 'recordCount', 'items', 'config', 'createdAt', 'updatedAt'
@@ -470,6 +503,43 @@ service cloud.firestore {
       allow create: if isValidId(adminId) && isBootstrappedAdmin() && isValidAdminRole(incoming(), adminId) && incoming().grantedAt == request.time;
       allow update: if isValidId(adminId) && isBootstrappedAdmin() && isValidAdminRole(incoming(), adminId) && incoming().uid == existing().uid;
       allow delete: if isValidId(adminId) && isBootstrappedAdmin();
+    }
+
+    match /registeredUsers/{userId} {
+      // PII isolation: strictly self or verified admin
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      // Admin-only list query so administrator sees every registered user (paid or unpaid, verified or unverified)
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && request.auth.uid == userId
+        && isValidRegisteredUser(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().emailVerified == (request.auth.token.email_verified == true)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidRegisteredUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.uid == userId
+            && incoming().email == existing().email
+            && incoming().registeredAtClient == existing().registeredAtClient
+            && incoming().emailVerified == (request.auth.token.email_verified == true)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'shopName', 'phone', 'emailVerified', 'authProvider',
+              'licenseTier', 'licenseStatus', 'isTrial', 'licenseExpiresAt',
+              'licenseKeyMasked', 'deviceLabel', 'lastSeenClient', 'updatedAt'
+            ]))
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(userId) && (request.auth.uid == userId || isAdmin());
     }
 
     match /userAccounts/{userId} {
