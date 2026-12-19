@@ -1086,38 +1086,38 @@ export default function SubscriptionModal({
 
   return (
     <div
-      className={`fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[9999] flex animate-fade-in ${
+      className={`fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-[9999] flex animate-fade-in overflow-hidden ${
         isFullScreenGenerator
-          ? 'p-0 items-stretch justify-stretch overflow-hidden'
-          : 'items-center justify-center p-3 sm:p-6 overflow-y-auto'
+          ? 'p-0 items-stretch justify-stretch'
+          : 'items-stretch sm:items-center justify-center p-0 sm:p-6'
       }`}
     >
       <div
-        className={`bg-white flex flex-col overflow-hidden ${
+        className={`bg-white flex flex-col overflow-hidden w-full ${
           isFullScreenGenerator
-            ? 'w-screen h-[100dvh] max-w-none max-h-none rounded-none border-0 m-0 shadow-none'
-            : 'border border-slate-200 rounded-2xl max-w-5xl w-full shadow-2xl my-auto max-h-[92vh]'
+            ? 'h-[100dvh] max-w-none max-h-none rounded-none border-0 m-0 shadow-none'
+            : 'h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-w-5xl rounded-none sm:rounded-2xl border-0 sm:border sm:border-slate-200 shadow-none sm:shadow-2xl sm:my-auto'
         }`}
       >
-        {/* Top Modal Header */}
-        <div className="p-5 bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-white shadow-sm shrink-0">
-              <KeyRound className="h-5 w-5" />
+        {/* Top Modal Header — Compact & pinned close button on mobile */}
+        <div className="px-4 py-3 sm:p-5 bg-slate-900 text-white flex items-start sm:items-center justify-between gap-3 shrink-0">
+          <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg sm:rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-white shadow-sm shrink-0">
+              <KeyRound className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold tracking-tight text-white">
-                  {isSw ? 'Vifurushi vya Usajili & Kifunguo cha Leseni' : 'Subscription Packages & License Activation'}
+                <h2 className="text-sm sm:text-base font-bold tracking-tight text-white leading-snug">
+                  {isSw ? 'Vifurushi & Kifunguo cha Leseni' : 'Subscription Packages & License'}
                 </h2>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">
+                <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">
                   Powered by DEV TEK INNOVATION
                 </span>
               </div>
-              <p className="text-xs text-slate-300 mt-0.5">
+              <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 truncate sm:whitespace-normal">
                 {isSw
-                  ? 'Leseni ya PWA Inayofanya Kazi Mtandaoni na Offline • Washa kifurushi chako au simamia leseni.'
-                  : 'Offline & Online Hybrid PWA Licensing • Activate your customer package key or manage issued licenses.'}
+                  ? 'Powered by DEV TEK INNOVATION • Online & Offline PWA'
+                  : 'Powered by DEV TEK INNOVATION • Online & Offline PWA'}
               </p>
             </div>
           </div>
@@ -1126,17 +1126,18 @@ export default function SubscriptionModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer self-end sm:self-auto"
+              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white transition-colors cursor-pointer shrink-0"
               title={isSw ? 'Funga Dirisha' : 'Close Window'}
+              aria-label={isSw ? 'Funga Dirisha' : 'Close Window'}
             >
               <X className="h-4 w-4" />
             </button>
           )}
         </div>
 
-        {/* Active License Summary Banner */}
-        <div className="bg-slate-50 border-b border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0 text-xs">
-          <div className="flex flex-wrap items-center gap-3">
+        {/* Active License Summary Banner — Visible pinned on Desktop/Tablet only; renders inside scroll area on Mobile */}
+        <div className="hidden sm:flex bg-slate-50 border-b border-slate-200 px-5 py-3 flex-wrap items-center justify-between gap-3 shrink-0 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="text-slate-500 font-medium">{isSw ? 'Kifurushi cha Sasa:' : 'Current Active Plan:'}</span>
             <span
               className={`px-2.5 py-1 rounded-md font-bold border text-xs flex items-center gap-1.5 ${
@@ -1150,142 +1151,176 @@ export default function SubscriptionModal({
             {renderStatusBadge(currentEffectiveStatus)}
 
             {activeLicense.isTrial && !expired && (
-              <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-900 border border-slate-300 text-[10px] font-bold uppercase tracking-wider">
+              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold uppercase tracking-wider">
                 {isSw ? 'Majaribio ya Siku 7' : '7-Day Free Trial'}
               </span>
             )}
 
-            <span className="text-slate-400">•</span>
+            <span className="text-slate-300">•</span>
             <span className="text-slate-600 font-medium flex items-center gap-1">
               <Building2 className="h-3.5 w-3.5 text-slate-400" />
               <span>{isSw ? 'Imetolewa kwa:' : 'Licensed to:'}</span>
               <strong className="text-slate-900">{activeLicense.clientName}</strong>
             </span>
 
-            <span className="text-slate-400">•</span>
+            <span className="text-slate-300">•</span>
             <span className="text-slate-600 font-medium flex items-center gap-1">
               <Calendar className="h-3.5 w-3.5 text-slate-400" />
               <LiveLicenseCountdown license={activeLicense} language={language} variant="status" />
             </span>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-800 bg-slate-100 border border-slate-300 px-2.5 py-1 rounded-md">
-            <HardDrive className="h-3.5 w-3.5 text-slate-700" />
-            <span>{isSw ? 'Inafanya Kazi Mtandaoni & Offline' : 'Works Online & Offline'}</span>
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 px-2.5 py-1 rounded-md">
+            <HardDrive className="h-3.5 w-3.5 text-teal-700" />
+            <span>{isSw ? 'Mtandaoni & Offline' : 'Online & Offline'}</span>
           </div>
         </div>
 
-        {/* Locked Module Alert Banner */}
-        {lockedFeatureName && requiredTier && (
-          <div className="bg-slate-100 border-b border-slate-300 px-5 py-3 flex items-center justify-between gap-3 text-xs text-slate-900 shrink-0">
-            <div className="flex items-center gap-2.5">
-              <Lock className="h-4 w-4 text-slate-700 shrink-0" />
-              <span>
-                {isSw ? (
-                  <>Moduli ya <strong>{lockedFeatureName}</strong> inahitaji kifurushi cha <strong>{TIER_CONFIGS[requiredTier].name}</strong> (au zaidi). Weka kifunguo cha mteja kupandisha daraja.</>
-                ) : (
-                  <>The <strong>{lockedFeatureName}</strong> module requires the <strong>{TIER_CONFIGS[requiredTier].name}</strong> (or higher). Enter a customer activation code to upgrade.</>
-                )}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveView('activate')}
-              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shrink-0 cursor-pointer transition-colors"
-            >
-              {isSw ? 'Weka Kifunguo' : 'Enter Activation Code'}
-            </button>
-          </div>
-        )}
-
-        {/* Expired, Clock Tampering, or Revoked Lock Alert Banner */}
-        {expired && (
-          <div className="bg-slate-100 border-b border-slate-300 px-5 py-3 flex items-center justify-between gap-3 text-xs text-slate-900 shrink-0">
-            <div className="flex items-center gap-2.5">
-              <AlertTriangle className="h-4 w-4 text-slate-900 shrink-0" />
-              <span>
-                <strong>
-                  {isClockTampered()
-                    ? (isSw ? 'Tarehe ya Kifaa Imebadilishwa Nyuma:' : 'System Clock Rollback Detected:')
-                    : currentEffectiveStatus === 'Revoked'
-                    ? (isSw ? 'Leseni Imefutwa:' : 'Subscription License Revoked:')
-                    : (isSw ? 'Muda wa Kifurushi Umeisha:' : 'Subscription Expired:')}
-                </strong>{' '}
-                {isClockTampered()
-                  ? (isSw
-                      ? 'Tarehe au saa ya kifaa imerudishwa nyuma. Rejesha saa/tarehe sahihi au unganisha intaneti ili kuendelea.'
-                      : 'The device date or time was moved backward. Restore your accurate date/time or reconnect online to continue.')
-                  : currentEffectiveStatus === 'Revoked'
-                  ? (isSw
-                      ? 'Leseni ya kifaa hiki imefutwa au imefungwa kutokana na matumizi ya maduka mengi.'
-                      : 'The active license on this terminal has been revoked or locked due to multi-shop sharing.')
-                  : (isSw
-                      ? `Kifurushi chako kiliisha tarehe ${activeLicense.expiresAt}.`
-                      : `Your package expired on ${activeLicense.expiresAt}.`)}{' '}
-                {isSw
-                  ? 'Data zako zote za biashara, stoki na mahesabu zipo salama kwenye kifaa hiki. Weka kifunguo halali kuendelea au pakua hifadhi yako muda wowote.'
-                  : 'All your business records, inventory, and accounting data are safely stored on this device. Enter a valid activation code or download a backup anytime.'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleEmergencyJsonExport}
-              className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-[11px] flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
-            >
-              <Download className="h-3.5 w-3.5 text-slate-700" />
-              <span>{isSw ? 'Pakua Backup (.JSON)' : 'Download Backup (.JSON)'}</span>
-            </button>
-          </div>
-        )}
-
-        {/* Navigation Tabs */}
-        <div className="px-5 pt-3 border-b border-slate-200 bg-white flex flex-wrap gap-2 shrink-0">
+        {/* Navigation Tabs — Always single clean horizontal row */}
+        <div className="px-2 sm:px-5 pt-2 sm:pt-3 border-b border-slate-200 bg-white flex flex-nowrap overflow-x-auto gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setActiveView('packages')}
-            className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               activeView === 'packages'
-                ? 'border-slate-900 text-slate-900'
+                ? 'border-teal-700 text-teal-800'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <Layers className="h-3.5 w-3.5" />
-            <span>{isSw ? 'Vifurushi & Daraja' : 'Customer Packages & Tiers'}</span>
+            <Layers className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">{isSw ? 'Vifurushi' : 'Packages'}</span>
+            <span className="hidden sm:inline">{isSw ? 'Vifurushi & Daraja' : 'Customer Packages & Tiers'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveView('activate')}
-            className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               activeView === 'activate'
-                ? 'border-slate-900 text-slate-900'
+                ? 'border-teal-700 text-teal-800'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>{isSw ? 'Weka Kifunguo (Activation Code)' : 'Enter Activation Code'}</span>
+            <KeyRound className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">{isSw ? 'Weka Kifunguo' : 'Activate'}</span>
+            <span className="hidden sm:inline">{isSw ? 'Weka Kifunguo (Activation Code)' : 'Enter Activation Code'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveView('generator')}
-            className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ml-auto ${
+            className={`px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 sm:ml-auto ${
               activeView === 'generator'
-                ? 'border-slate-900 text-slate-900'
+                ? 'border-teal-700 text-teal-800'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <Sparkles className="h-3.5 w-3.5 text-slate-800" />
-            <span>{isSw ? 'Jenereta ya Msimamizi' : 'Pro Master Key Generator'}</span>
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">{isSw ? 'Msimamizi' : 'Admin'}</span>
+            <span className="hidden sm:inline">{isSw ? 'Jenereta ya Msimamizi' : 'Pro Master Key Generator'}</span>
           </button>
         </div>
 
-        {/* Scrollable Body */}
+        {/* Scrollable Body — Full remaining viewport height on mobile */}
         <div
-          className={`overflow-y-auto flex-1 space-y-5 text-xs ${
-            isFullScreenGenerator ? 'p-4 sm:p-6 lg:px-8 bg-slate-50/40' : 'p-5'
+          className={`overflow-y-auto overscroll-contain flex-1 min-h-0 space-y-4 sm:space-y-5 text-xs ${
+            isFullScreenGenerator ? 'p-3.5 sm:p-6 lg:px-8 bg-slate-50/40' : 'p-3.5 sm:p-5'
           }`}
         >
+          {/* Compact Mobile-Only Current License Strip (scrolls cleanly with body) */}
+          <div className="sm:hidden bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span
+                className={`px-2 py-0.5 rounded-md font-bold border text-[11px] flex items-center gap-1 ${
+                  TIER_CONFIGS[activeLicense.tier].badgeColor
+                }`}
+              >
+                <Crown className="h-3 w-3" />
+                <span>{TIER_CONFIGS[activeLicense.tier].name}</span>
+              </span>
+              <div className="flex items-center gap-1.5">
+                {renderStatusBadge(currentEffectiveStatus)}
+                {activeLicense.isTrial && !expired && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold uppercase">
+                    {isSw ? 'Trial' : 'Trial'}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 flex-wrap">
+              <span className="flex items-center gap-1 min-w-0">
+                <Building2 className="h-3 w-3 text-slate-400 shrink-0" />
+                <strong className="text-slate-900 truncate">{activeLicense.clientName}</strong>
+              </span>
+              <span className="flex items-center gap-1 shrink-0">
+                <Calendar className="h-3 w-3 text-slate-400 shrink-0" />
+                <LiveLicenseCountdown license={activeLicense} language={language} variant="status" />
+              </span>
+            </div>
+          </div>
+
+          {/* Locked Module Alert Banner */}
+          {lockedFeatureName && requiredTier && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-900">
+              <div className="flex items-start gap-2.5">
+                <Lock className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                <span>
+                  {isSw ? (
+                    <>Moduli ya <strong>{lockedFeatureName}</strong> inahitaji kifurushi cha <strong>{TIER_CONFIGS[requiredTier].name}</strong> (au zaidi). Weka kifunguo cha mteja kupandisha daraja.</>
+                  ) : (
+                    <>The <strong>{lockedFeatureName}</strong> module requires the <strong>{TIER_CONFIGS[requiredTier].name}</strong> (or higher). Enter a customer activation code to upgrade.</>
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveView('activate')}
+                className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs shrink-0 cursor-pointer transition-colors self-start sm:self-center"
+              >
+                {isSw ? 'Weka Kifunguo' : 'Enter Activation Code'}
+              </button>
+            </div>
+          )}
+
+          {/* Expired, Clock Tampering, or Revoked Lock Alert Banner */}
+          {expired && (
+            <div className="rounded-xl bg-red-50 border border-red-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-900">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="h-4 w-4 text-red-700 shrink-0 mt-0.5" />
+                <span>
+                  <strong>
+                    {isClockTampered()
+                      ? (isSw ? 'Tarehe ya Kifaa Imebadilishwa Nyuma:' : 'System Clock Rollback Detected:')
+                      : currentEffectiveStatus === 'Revoked'
+                      ? (isSw ? 'Leseni Imefutwa:' : 'Subscription License Revoked:')
+                      : (isSw ? 'Muda wa Kifurushi Umeisha:' : 'Subscription Expired:')}
+                  </strong>{' '}
+                  {isClockTampered()
+                    ? (isSw
+                        ? 'Tarehe au saa ya kifaa imerudishwa nyuma. Rejesha saa/tarehe sahihi au unganisha intaneti ili kuendelea.'
+                        : 'The device date or time was moved backward. Restore your accurate date/time or reconnect online to continue.')
+                    : currentEffectiveStatus === 'Revoked'
+                    ? (isSw
+                        ? 'Leseni ya kifaa hiki imefutwa au imefungwa kutokana na matumizi ya maduka mengi.'
+                        : 'The active license on this terminal has been revoked or locked due to multi-shop sharing.')
+                    : (isSw
+                        ? `Kifurushi chako kiliisha tarehe ${activeLicense.expiresAt}.`
+                        : `Your package expired on ${activeLicense.expiresAt}.`)}{' '}
+                  {isSw
+                    ? 'Data zako zote za biashara, stoki na mahesabu zipo salama kwenye kifaa hiki. Weka kifunguo halali kuendelea au pakua hifadhi yako muda wowote.'
+                    : 'All your business records, inventory, and accounting data are safely stored on this device. Enter a valid activation code or download a backup anytime.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleEmergencyJsonExport}
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-red-200 text-slate-900 font-bold text-[11px] flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap self-start sm:self-center"
+              >
+                <Download className="h-3.5 w-3.5 text-slate-700" />
+                <span>{isSw ? 'Pakua Backup (.JSON)' : 'Download Backup (.JSON)'}</span>
+              </button>
+            </div>
+          )}
           {activationSuccess && (
             <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-semibold">
@@ -2853,6 +2888,66 @@ export default function SubscriptionModal({
                       setTimeout(() => setCopiedPhonesMsg(''), 2500);
                     };
 
+                    const handleExportUsersCsv = () => {
+                      const csvEscape = (val: string | number | null | undefined) => {
+                        const s = String(val ?? '').replace(/\r?\n/g, ' ');
+                        return `"${s.replace(/"/g, '""')}"`;
+                      };
+                      const headers = [
+                        'Email',
+                        'Verified',
+                        'Auth Provider',
+                        'Shop Name',
+                        'Owner Name',
+                        'Phone',
+                        'Package Tier',
+                        'Payment Status',
+                        'License Status',
+                        'Expires At',
+                        'Branches',
+                        'Keys Count',
+                        'Registered At',
+                        'Last Seen'
+                      ];
+                      const rows = filteredUserRows.map(r => [
+                        r.email,
+                        r.emailVerified === true ? 'Yes' : r.emailVerified === false ? 'No' : 'Unknown',
+                        r.authProvider || '',
+                        Array.from(r.shops).join(' | '),
+                        r.displayName || '',
+                        Array.from(r.phones).join(' | '),
+                        r.currentTier || '',
+                        r.isPaid ? 'Paid' : 'Unpaid / Trial',
+                        r.licenseStatus,
+                        r.licenseExpiresAt || '',
+                        r.branchCount,
+                        r.licenseKeysCount,
+                        r.registeredAt || '',
+                        r.lastActivity || ''
+                      ]);
+                      const csvContent =
+                        '\uFEFF' +
+                        [headers, ...rows]
+                          .map(line => line.map(csvEscape).join(','))
+                          .join('\n');
+                      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      const dateStamp = new Date().toISOString().slice(0, 10);
+                      a.href = url;
+                      a.download = `DUKA_OS_Users_${dateStamp}.csv`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      URL.revokeObjectURL(url);
+                      setCopiedPhonesMsg(
+                        isSw
+                          ? `Faili ya CSV yenye watumiaji ${filteredUserRows.length} imepakuliwa!`
+                          : `Downloaded CSV with ${filteredUserRows.length} user(s)!`
+                      );
+                      setTimeout(() => setCopiedPhonesMsg(''), 3000);
+                    };
+
                     const currentAdminCloudSignedIn =
                       firebaseAuth.currentUser && isBootstrappedAdminEmail(firebaseAuth.currentUser.email);
 
@@ -3239,6 +3334,16 @@ export default function SubscriptionModal({
                                 </button>
                                 <button
                                   type="button"
+                                  onClick={handleExportUsersCsv}
+                                  disabled={filteredUserRows.length === 0}
+                                  className="px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+                                  title={isSw ? 'Pakua orodha ya watumiaji (CSV / Excel)' : 'Download users list (CSV / Excel)'}
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                  <span className="hidden sm:inline">{isSw ? 'Pakua CSV' : 'Export CSV'}</span>
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => void refreshCloudDirectory()}
                                   disabled={cloudDirLoading}
                                   className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
@@ -3517,13 +3622,17 @@ export default function SubscriptionModal({
           )}
         </div>
 
-        {/* Modal Footer */}
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck className="h-4 w-4 text-slate-900" />
-            <span>Cryptographic Offline & Online License Verification</span>
+        {/* Modal Footer — Clean single-row on mobile, never clipped */}
+        <div className="px-4 sm:px-5 py-2.5 sm:py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-slate-500 shrink-0">
+          <div className="hidden sm:flex items-center gap-1.5 min-w-0">
+            <ShieldCheck className="h-4 w-4 text-teal-700 shrink-0" />
+            <span className="truncate">Cryptographic Offline &amp; Online License Verification</span>
           </div>
-          <div className="font-semibold uppercase tracking-wider text-slate-500">
+          <div className="flex items-center gap-1.5 sm:hidden text-slate-600 font-medium">
+            <ShieldCheck className="h-3.5 w-3.5 text-teal-700 shrink-0" />
+            <span>{isSw ? 'Offline & Online' : 'Offline & Online'}</span>
+          </div>
+          <div className="font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap shrink-0">
             Powered by <strong className="text-slate-900">DEV TEK INNOVATION</strong>
           </div>
         </div>
