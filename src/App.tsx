@@ -53,7 +53,10 @@ import {
   getRequiredTierForTab,
   openSubscriptionUpgrade,
   buildDevTekRenewalWhatsAppUrl,
-  buildDevTekRenewalMailtoUrl
+  buildDevTekRenewalMailtoUrl,
+  buildLicenseFromEmailAssignment,
+  saveActiveLicense,
+  isLicenseExpired
 } from './utils/licenseManager';
 
 import {
@@ -124,6 +127,7 @@ import {
   recordUserRegistrationInCloud,
   verifyLicenseWithCloud,
   subscribeToLiveLicenseStatus,
+  fetchAssignedLicensesForCurrentUser,
   isCurrentlyApplyingRemoteShopSync,
   getJoinedShopMeta,
   leaveJoinedShop,
@@ -1052,7 +1056,7 @@ export default function App() {
   useEffect(() => {
     if (!isOnline || !activeLicense?.key) return;
     let active = true;
-    void verifyLicenseWithCloud(activeLicense.key)
+    void verifyLicenseWithCloud(activeLicense.key, activeLicense.keyHash)
       .then(res => {
         if (!active) return;
         if (res.changed || res.revoked) {
@@ -1072,30 +1076,70 @@ export default function App() {
         // Offline-safe
       });
 
-    const unsub = subscribeToLiveLicenseStatus(activeLicense.key, revoked => {
-      if (!active) return;
-      setActiveLicense(getActiveLicense());
-      if (revoked) {
-        setSubscriptionModalOpen(true);
-        setSyncErrorToast(
-          db.getLanguage() === 'SW'
-            ? 'Msimamizi amesitisha leseni hii ya kifurushi mtandaoni.'
-            : 'Administrator revoked this subscription license online.'
-        );
-      } else {
-        showTimedSyncToast(
-          db.getLanguage() === 'SW'
-            ? 'Hali ya leseni ya kifurushi chako imesasishwa kutoka mtandaoni.'
-            : 'Your subscription license status was updated from the cloud.'
-        );
-      }
-    });
+    const unsub = subscribeToLiveLicenseStatus(
+      activeLicense.key,
+      revoked => {
+        if (!active) return;
+        setActiveLicense(getActiveLicense());
+        if (revoked) {
+          setSubscriptionModalOpen(true);
+          setSyncErrorToast(
+            db.getLanguage() === 'SW'
+              ? 'Msimamizi amesitisha leseni hii ya kifurushi mtandaoni.'
+              : 'Administrator revoked this subscription license online.'
+          );
+        } else {
+          showTimedSyncToast(
+            db.getLanguage() === 'SW'
+              ? 'Hali ya leseni ya kifurushi chako imesasishwa kutoka mtandaoni.'
+              : 'Your subscription license status was updated from the cloud.'
+          );
+        }
+      },
+      activeLicense.keyHash
+    );
 
     return () => {
       active = false;
       unsub();
     };
-  }, [activeLicense.key, isOnline]);
+  }, [activeLicense.key, activeLicense.keyHash, isOnline]);
+
+  // Automatically accept & activate a paid license assigned directly to the signed-in verified email
+  useEffect(() => {
+    if (!cloudUser || !cloudEmailVerified || !isOnline) return;
+    let cancelled = false;
+    void fetchAssignedLicensesForCurrentUser()
+      .then(list => {
+        if (cancelled || list.length === 0) return;
+        const current = getActiveLicense();
+        const isCurrentInactive = Boolean(
+          current.isTrial || current.revoked || isLicenseExpired(current)
+        );
+        if (!isCurrentInactive) return;
+        const top = list[0];
+        const nextLicense = buildLicenseFromEmailAssignment(top);
+        if (
+          current.key === nextLicense.key ||
+          (current.keyHash && nextLicense.keyHash && current.keyHash === nextLicense.keyHash)
+        ) {
+          return;
+        }
+        saveActiveLicense(nextLicense);
+        setActiveLicense(nextLicense);
+        showTimedSyncToast(
+          db.getLanguage() === 'SW'
+            ? `Kifurushi cha ${TIER_CONFIGS[nextLicense.tier].name} kimewashwa moja kwa moja kupitia ${cloudUser.email}!`
+            : `${TIER_CONFIGS[nextLicense.tier].name} package auto-activated for ${cloudUser.email}!`
+        );
+      })
+      .catch(() => {
+        // Offline-safe
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUser, cloudEmailVerified, isOnline]);
 
   // Automatically fallback to dashboard if current activeTab is not allowed on newly switched package tier
   useEffect(() => {

@@ -641,8 +641,12 @@ service cloud.firestore {
     }
 
     match /issuedLicenses/{licenseId} {
-      allow get: if isValidId(licenseId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(licenseId) && (
+        isAdmin() || (isVerifiedUser() && existing().clientEmail == request.auth.token.email)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().clientEmail == request.auth.token.email
+      );
 
       allow create: if isValidId(licenseId)
         && isAdmin()

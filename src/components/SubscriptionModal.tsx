@@ -6,7 +6,8 @@
  * Powered by DEV TEK INNOVATION
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { User, onAuthStateChanged } from 'firebase/auth';
 import {
   ShieldCheck,
   KeyRound,
@@ -65,6 +66,7 @@ import {
   FEATURED_PACKAGE_OFFERS,
   verifyActivationCode,
   generateActivationCode,
+  buildLicenseFromEmailAssignment,
   saveActiveLicense,
   isLicenseExpired,
   getLicenseEffectiveStatus,
@@ -105,6 +107,7 @@ import {
   resetLicenseBindingInCloud,
   fetchBoundKeyHashesForAdmin,
   fetchAdminCloudDirectory,
+  fetchAssignedLicensesForCurrentUser,
   recordUserRegistrationInCloud,
   syncWorkspaceToCloud,
   markDirtyCloudModuleByStorageKey,
@@ -113,6 +116,7 @@ import {
   CloudIssuedLicenseRecord,
   CloudLicenseBindingRecord
 } from '../utils/firebaseSync';
+import { CloudAuthForm } from './CloudAuthForm';
 import { captureOfflineRecoverySnapshot, syncLocalToVaultNow } from '../utils/indexedDbVault';
 import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 
@@ -142,8 +146,18 @@ export default function SubscriptionModal({
   const [activationSuccess, setActivationSuccess] = useState('');
   const [isVerifyingCloud, setIsVerifyingCloud] = useState(false);
 
+  // Customer Cloud Email Login & Direct Email-Assigned License states
+  const [cloudUser, setCloudUser] = useState<User | null>(() => firebaseAuth.currentUser);
+  const [cloudEmailVerified, setCloudEmailVerified] = useState<boolean>(() =>
+    Boolean(firebaseAuth.currentUser?.emailVerified)
+  );
+  const [assignedLicenses, setAssignedLicenses] = useState<CloudIssuedLicenseRecord[]>([]);
+  const [assignedLoading, setAssignedLoading] = useState(false);
+  const [assignedActivatedMsg, setAssignedActivatedMsg] = useState('');
+
   // Pro Master Key Generator Administrator Access states (held strictly in memory)
   const [isDistributorUnlocked, setIsDistributorUnlocked] = useState(false);
+  const [adminEmailInput, setAdminEmailInput] = useState('');
   const [adminAccessInput, setAdminAccessInput] = useState('');
   const [showAdminAccessInput, setShowAdminAccessInput] = useState(false);
   const [adminAccessError, setAdminAccessError] = useState('');
@@ -402,13 +416,104 @@ export default function SubscriptionModal({
     void refreshCloudDirectory();
   };
 
+  const applyAssignedEmailLicense = useCallback(
+    (rec: CloudIssuedLicenseRecord, isAuto = false) => {
+      const nextLicense = buildLicenseFromEmailAssignment(rec);
+      saveActiveLicense(nextLicense);
+      onLicenseChange(nextLicense);
+      void syncLocalToVaultNow();
+      void captureOfflineRecoverySnapshot('pre-license', `Email License (${rec.clientEmail})`);
+      recordAdminLicenseAudit(
+        'KEY_ACTIVATED',
+        nextLicense,
+        `${isAuto ? 'Auto-activated' : 'Activated'} ${nextLicense.tier} package directly via verified email ${rec.clientEmail} (Expires: ${nextLicense.expiresAt}).`
+      );
+      db.logAudit(
+        'UPDATE',
+        'SubscriptionLicense',
+        `${isAuto ? 'Auto-activated' : 'Activated'} ${nextLicense.tier} subscription directly via verified email ${rec.clientEmail}`,
+        'System License Gate'
+      );
+      const msg = isSw
+        ? `${isAuto ? 'Kifurushi kimewashwa moja kwa moja' : 'Kifurushi kimewashwa'}: ${TIER_CONFIGS[nextLicense.tier].name} kupitia ${rec.clientEmail}.`
+        : `${isAuto ? 'Package auto-activated' : 'Package activated'}: ${TIER_CONFIGS[nextLicense.tier].name} via ${rec.clientEmail}.`;
+      setAssignedActivatedMsg(msg);
+      setActivationSuccess(msg);
+      setActivationError('');
+    },
+    [isSw, onLicenseChange]
+  );
+
+  const checkAssignedEmailLicenses = useCallback(
+    async (autoActivateIfNeeded = true) => {
+      const user = firebaseAuth.currentUser;
+      if (!user || !user.emailVerified) {
+        setAssignedLicenses([]);
+        return;
+      }
+      setAssignedLoading(true);
+      try {
+        const list = await fetchAssignedLicensesForCurrentUser();
+        setAssignedLicenses(list);
+        if (autoActivateIfNeeded && list.length > 0) {
+          const top = list[0];
+          const isCurrentInactive = Boolean(
+            activeLicense.isTrial || activeLicense.revoked || isLicenseExpired(activeLicense)
+          );
+          const alreadyThisLicense =
+            activeLicense.key === `EMAIL-${top.id}` ||
+            Boolean(activeLicense.keyHash && top.keyHash && activeLicense.keyHash.toLowerCase() === top.keyHash.toLowerCase());
+          if (isCurrentInactive && !alreadyThisLicense) {
+            applyAssignedEmailLicense(top, true);
+          }
+        }
+      } catch {
+        // Offline-safe
+      } finally {
+        setAssignedLoading(false);
+      }
+    },
+    [activeLicense, applyAssignedEmailLicense]
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const unsub = onAuthStateChanged(firebaseAuth, user => {
+      setCloudUser(user);
+      setCloudEmailVerified(Boolean(user?.emailVerified));
+      if (user && user.emailVerified) {
+        void checkAssignedEmailLicenses(true);
+      } else {
+        setAssignedLicenses([]);
+        setAssignedActivatedMsg('');
+      }
+    });
+    const onVerified = () => {
+      const refreshed = firebaseAuth.currentUser;
+      setCloudUser(refreshed);
+      setCloudEmailVerified(Boolean(refreshed?.emailVerified));
+      if (refreshed && refreshed.emailVerified) {
+        void checkAssignedEmailLicenses(true);
+      }
+    };
+    window.addEventListener('cloud-auth-verified', onVerified);
+    return () => {
+      unsub();
+      window.removeEventListener('cloud-auth-verified', onVerified);
+    };
+  }, [isOpen, checkAssignedEmailLicenses]);
+
   useEffect(() => {
     if (isOpen) {
       refreshAdminRecords();
       setActivationError('');
       setActivationSuccess('');
+      setAssignedActivatedMsg('');
       setGenValidationError('');
       setGenSuccessMessage('');
+      if (firebaseAuth.currentUser?.emailVerified) {
+        void checkAssignedEmailLicenses(true);
+      }
       if (expired) {
         setActiveView('activate');
       } else if (lockedFeatureName) {
@@ -583,26 +688,46 @@ export default function SubscriptionModal({
     e.preventDefault();
     setAdminAccessError('');
 
-    const candidate = adminAccessInput.trim();
-    if (!candidate) {
-      setAdminAccessError('Please enter the Administrator Access Key to unlock the Pro Master Key Generator.');
+    const emailCandidate = adminEmailInput.trim().toLowerCase();
+    const keyCandidate = adminAccessInput.trim();
+
+    if (!emailCandidate) {
+      setAdminAccessError(
+        isSw
+          ? 'Tafadhali weka Barua Pepe ya Msimamizi ili kuendelea.'
+          : 'Please enter the Administrator Email address to continue.'
+      );
       return;
     }
 
-    if (verifyAdminMasterAccessKey(candidate)) {
-      setIsDistributorUnlocked(true);
-      setAdminAccessInput('');
-      setAdminAccessError('');
-      refreshAdminRecords();
-    } else {
+    if (!keyCandidate) {
       setAdminAccessError(
-        'Access Denied: Invalid Administrator Access Key. Only authorized administrators may access the Pro Master Key Generator.'
+        isSw
+          ? 'Tafadhali weka Kifunguo cha Msimamizi ili kufungua Jenereta ya Msimamizi.'
+          : 'Please enter the Administrator Access Key to unlock the Pro Master Key Generator.'
       );
+      return;
     }
+
+    if (!isBootstrappedAdminEmail(emailCandidate) || !verifyAdminMasterAccessKey(keyCandidate)) {
+      setAdminAccessError(
+        isSw
+          ? 'Ufikiaji Umekataliwa: Barua Pepe ya Msimamizi au Kifunguo si sahihi. Wasimamizi walioidhinishwa pekee wanaweza kuingia.'
+          : 'Access Denied: Invalid Administrator Email or Access Key. Only authorized administrators may access the Pro Master Key Generator.'
+      );
+      return;
+    }
+
+    setIsDistributorUnlocked(true);
+    setAdminEmailInput('');
+    setAdminAccessInput('');
+    setAdminAccessError('');
+    refreshAdminRecords();
   };
 
   const handleLockGenerator = () => {
     setIsDistributorUnlocked(false);
+    setAdminEmailInput('');
     setAdminAccessInput('');
     setAdminAccessError('');
     setSelectedLicenseForReview(null);
@@ -1587,6 +1712,161 @@ export default function SubscriptionModal({
               ===================================================================== */}
           {activeView === 'activate' && (
             <div className="max-w-xl mx-auto space-y-5 py-2">
+              {/* Direct Email / Gmail Login & Auto-Accept Assigned License */}
+              <div className="bg-white border border-teal-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-2xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-10 w-10 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-800 shrink-0">
+                      <Mail className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm text-slate-900">
+                        {isSw
+                          ? 'Ingia kwa Email / Gmail (Washa Kifurushi Moja kwa Moja)'
+                          : 'Sign In with Email / Gmail (Direct Auto-Activation)'}
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        {isSw
+                          ? 'Kama msimamizi ametengeneza kifurushi kwa email yako, ingia hapa chini kikubalike moja kwa moja bila kuhitaji kunakili kodi.'
+                          : 'If your administrator issued a package for your email, sign in below to accept it directly without typing a code.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <CloudAuthForm
+                  compact
+                  user={cloudUser}
+                  emailVerified={cloudEmailVerified}
+                  language={language}
+                  onAuthenticated={signedUser => {
+                    setCloudUser(signedUser);
+                    setCloudEmailVerified(Boolean(signedUser.emailVerified));
+                    if (signedUser.emailVerified) {
+                      void checkAssignedEmailLicenses(true);
+                    }
+                  }}
+                  onVerified={verifiedUser => {
+                    setCloudUser(verifiedUser);
+                    setCloudEmailVerified(true);
+                    void checkAssignedEmailLicenses(true);
+                  }}
+                />
+
+                {cloudUser && cloudEmailVerified && (
+                  <div className="space-y-2.5 pt-1">
+                    {assignedActivatedMsg && (
+                      <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-semibold flex items-start gap-2">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
+                        <span>{assignedActivatedMsg}</span>
+                      </div>
+                    )}
+
+                    {assignedLoading ? (
+                      <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-[11px] flex items-center gap-2">
+                        <RefreshCw className="h-3.5 w-3.5 animate-spin text-teal-700 shrink-0" />
+                        <span>
+                          {isSw
+                            ? `Inatafuta kifurushi kilichounganishwa na ${cloudUser.email}...`
+                            : `Checking for packages assigned to ${cloudUser.email}...`}
+                        </span>
+                      </div>
+                    ) : assignedLicenses.length > 0 ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-teal-800 uppercase tracking-wide">
+                            {isSw
+                              ? `Kifurushi Kimepatikana (${assignedLicenses.length})`
+                              : `Assigned Package Found (${assignedLicenses.length})`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void checkAssignedEmailLicenses(false)}
+                            className="text-[11px] font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <RefreshCw className="h-3 w-3" />
+                            <span>{isSw ? 'Onyesha Upya' : 'Refresh'}</span>
+                          </button>
+                        </div>
+
+                        {assignedLicenses.map(rec => {
+                          const isCurrent =
+                            activeLicense.key === `EMAIL-${rec.id}` ||
+                            Boolean(
+                              activeLicense.keyHash &&
+                                rec.keyHash &&
+                                activeLicense.keyHash.toLowerCase() === rec.keyHash.toLowerCase()
+                            );
+                          return (
+                            <div
+                              key={rec.id}
+                              className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                            >
+                              <div className="space-y-0.5 min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-xs font-extrabold text-slate-900">
+                                    {TIER_CONFIGS[rec.tier].name}
+                                  </span>
+                                  {isCurrent && (
+                                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold uppercase">
+                                      {isSw ? 'INATUMIKA SASA' : 'ACTIVE NOW'}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-700">
+                                  {rec.clientName} •{' '}
+                                  <strong className="font-mono text-slate-900">
+                                    {rec.expiresAt === 'LIFETIME'
+                                      ? isSw ? 'Leseni ya Maisha' : 'Lifetime'
+                                      : `${isSw ? 'Mwisho' : 'Expires'}: ${rec.expiresAt}`}
+                                  </strong>
+                                </div>
+                                <div className="text-[10px] font-mono text-slate-500 truncate">
+                                  {rec.maskedKey} {rec.durationLabel ? `• ${rec.durationLabel}` : ''}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => applyAssignedEmailLicense(rec, false)}
+                                className={`shrink-0 px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                                  isCurrent
+                                    ? 'bg-white border border-teal-300 text-teal-800 hover:bg-teal-100/60'
+                                    : 'bg-teal-700 hover:bg-teal-800 text-white shadow-2xs'
+                                }`}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                <span>
+                                  {isCurrent
+                                    ? isSw ? 'Sasisha / Tumia' : 'Re-sync'
+                                    : isSw ? 'Washa Moja kwa Moja' : 'Activate Now'}
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {isSw
+                            ? `Hakuna kifurushi kilichounganishwa na ${cloudUser.email} bado. Unaweza pia kuweka kifunguo (DUKAOS-...) hapa chini.`
+                            : `No package assigned to ${cloudUser.email} yet. You can also enter a manual key (DUKAOS-...) below.`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void checkAssignedEmailLicenses(true)}
+                          className="text-teal-700 hover:text-teal-900 font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          <span>{isSw ? 'Angalia Tena' : 'Check Again'}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-2xs">
                 <div className="flex items-center gap-3">
                   <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-800">
@@ -1594,7 +1874,7 @@ export default function SubscriptionModal({
                   </div>
                   <div>
                     <h3 className="font-bold text-sm text-slate-900">
-                      {isSw ? 'Weka Kifunguo cha Mteja (Activation Code)' : 'Enter Customer Activation Code'}
+                      {isSw ? 'Au Weka Kifunguo cha Mteja (Activation Code)' : 'Or Enter Customer Activation Code'}
                     </h3>
                     <p className="text-[11px] text-slate-500">
                       {isSw
@@ -1896,13 +2176,31 @@ export default function SubscriptionModal({
                         </h3>
                         <p className="text-[11px] text-slate-500">
                           {isSw
-                            ? 'Eneo Maalumu la Msimamizi • Weka Kifunguo cha Msimamizi kuendelea.'
-                            : 'Restricted Administrator Portal • Enter your Administrator Access Key to continue.'}
+                            ? 'Eneo Maalumu la Msimamizi • Weka Barua Pepe ya Msimamizi na Kifunguo kuendelea.'
+                            : 'Restricted Administrator Portal • Enter your Administrator Email and Access Key to continue.'}
                         </p>
                       </div>
                     </div>
 
                     <form onSubmit={handleUnlockGenerator} className="space-y-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          {isSw ? 'Barua Pepe ya Msimamizi (Admin Email) *' : 'Administrator Email *'}
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="email"
+                            value={adminEmailInput}
+                            onChange={e => setAdminEmailInput(e.target.value)}
+                            placeholder={isSw ? 'Weka email ya msimamizi' : 'Enter administrator email'}
+                            autoComplete="username"
+                            className="w-full bg-slate-50 border border-slate-300 rounded-lg pl-9 pr-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
+                            required
+                          />
+                          <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                        </div>
+                      </div>
+
                       <div>
                         <label className="block font-semibold text-slate-700 mb-1">
                           {isSw ? 'Kifunguo cha Kuingia Msimamizi *' : 'Administrator Access Key *'}
@@ -1913,7 +2211,7 @@ export default function SubscriptionModal({
                             value={adminAccessInput}
                             onChange={e => setAdminAccessInput(e.target.value)}
                             placeholder={isSw ? 'Weka Kifunguo cha Msimamizi' : 'Enter Administrator Access Key'}
-                            autoComplete="off"
+                            autoComplete="current-password"
                             className="w-full bg-slate-50 border border-slate-300 rounded-lg pl-3 pr-9 py-2.5 font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
                             required
                           />
@@ -1932,21 +2230,21 @@ export default function SubscriptionModal({
                         </div>
                         <span className="text-[10px] text-slate-400 block mt-1.5">
                           {isSw
-                            ? 'Kwa wasimamizi walioidhinishwa wa DEV TEK INNOVATION pekee. Kifunguo hiki ni cha kufungua jenereta tu na ni tofauti na vifunguo vya wateja.'
-                            : 'Authorized DEV TEK INNOVATION administrators only. This entry key is strictly for unlocking the generator and is separate from customer activation keys.'}
+                            ? 'Kwa wasimamizi walioidhinishwa wa DEV TEK INNOVATION pekee. Lazima uweke Barua Pepe ya Msimamizi na Kifunguo chake sahihi.'
+                            : 'Authorized DEV TEK INNOVATION administrators only. Both your Administrator Email and Access Key are required.'}
                         </span>
                       </div>
 
                       {adminAccessError && (
-                        <div className="p-3 rounded-lg bg-slate-100 border border-slate-400 text-slate-900 text-[11px] font-semibold flex items-start gap-2">
-                          <AlertTriangle className="h-4 w-4 shrink-0 text-slate-900 mt-0.5" />
+                        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-[11px] font-semibold flex items-start gap-2">
+                          <AlertTriangle className="h-4 w-4 shrink-0 text-red-700 mt-0.5" />
                           <span>{adminAccessError}</span>
                         </div>
                       )}
 
                       <button
                         type="submit"
-                        className="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer transition-colors shadow-xs"
+                        className="w-full py-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs cursor-pointer transition-colors shadow-xs"
                       >
                         {isSw ? 'Thibitisha na Fungua Jenereta' : 'Verify Administrator Access'}
                       </button>
@@ -2088,15 +2386,22 @@ export default function SubscriptionModal({
 
                         <div>
                           <label className="block font-semibold text-slate-700 mb-1">
-                            Customer Email (Backup &amp; Tracking)
+                            {isSw
+                              ? 'Email / Gmail ya Mteja (Uwasilishaji Moja kwa Moja)'
+                              : 'Customer Email / Gmail (Direct Auto-Activation)'}
                           </label>
                           <input
                             type="email"
                             value={genClientEmail}
                             onChange={e => setGenClientEmail(e.target.value)}
-                            placeholder="client@business.com"
+                            placeholder="mteja@gmail.com"
                             className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
                           />
+                          <span className="text-[10px] text-teal-700 block mt-1">
+                            {isSw
+                              ? 'Ukiweka Gmail/email ya mteja, kifurushi kitakubalika moja kwa moja akiingia kwa akaunti hiyo (pia anaweza kuweka tokeni ya DUKAOS-...).'
+                              : 'Entering the customer’s Gmail/email automatically delivers the package directly to their verified account (manual DUKAOS-... token still works too).'}
+                          </span>
                         </div>
 
                         <div>

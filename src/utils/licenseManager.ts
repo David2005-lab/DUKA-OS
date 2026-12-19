@@ -23,6 +23,9 @@ export interface LicenseInfo {
   isTrial?: boolean;
   revoked?: boolean;
   revokedAt?: string;
+  keyHash?: string;
+  assignedEmail?: string;
+  source?: 'key' | 'email';
 }
 
 export interface TierConfig {
@@ -532,19 +535,78 @@ function decodeLegacyPayload(token: string): { tierCode: string; expCode: string
 /**
  * Checks if a license key hash is on the administrator revocation list
  */
-export function isLicenseKeyRevoked(rawKey: string): boolean {
-  const cleanHash = sha256Hex((rawKey || '').trim().toUpperCase());
+export function isLicenseKeyRevoked(rawKey: string, overrideKeyHash?: string): boolean {
+  const cleanKey = (rawKey || '').trim().toUpperCase();
+  const cleanHash = overrideKeyHash && /^[a-fA-F0-9]{64}$/.test(overrideKeyHash)
+    ? overrideKeyHash.toLowerCase()
+    : sha256Hex(cleanKey);
   try {
     const stored = localStorage.getItem(REVOKED_KEYS_STORAGE);
     const hashes: string[] = stored ? JSON.parse(stored) : [];
-    if (hashes.includes(cleanHash)) return true;
+    if (hashes.includes(cleanHash) || hashes.includes(sha256Hex(cleanKey))) return true;
   } catch {
     // ignore storage parse error
   }
 
   const history = getGeneratedLicensesHistory();
-  const match = history.find(item => item.key.toUpperCase() === (rawKey || '').trim().toUpperCase());
+  const match = history.find(
+    item =>
+      item.key.toUpperCase() === cleanKey ||
+      (overrideKeyHash && sha256Hex(item.key.trim().toUpperCase()) === overrideKeyHash.toLowerCase())
+  );
   return Boolean(match?.revoked);
+}
+
+/**
+ * Constructs a valid local LicenseInfo from a verified email's cloud issuedLicenses record
+ * without exposing the raw activation key string in Firestore.
+ */
+export function buildLicenseFromEmailAssignment(record: {
+  id: string;
+  clientName: string;
+  clientEmail: string;
+  tier: LicenseTier;
+  keyHash: string;
+  durationLabel?: string;
+  issuedAt: string;
+  expiresAt: string;
+  maxBranches?: number;
+  revoked?: boolean;
+  revokedAt?: string;
+}): LicenseInfo {
+  const issuedMs = Date.parse(`${record.issuedAt}T00:00:00`) || getEffectiveNowMs();
+  let expiresAtMs: number | undefined;
+  if (record.expiresAt && record.expiresAt !== 'LIFETIME') {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(record.expiresAt.trim());
+    if (match) {
+      expiresAtMs = new Date(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+        23,
+        59,
+        59,
+        999
+      ).getTime();
+    }
+  }
+  return {
+    key: `EMAIL-${record.id}`,
+    keyHash: (record.keyHash || '').toLowerCase(),
+    assignedEmail: (record.clientEmail || '').trim().toLowerCase(),
+    source: 'email',
+    tier: record.tier,
+    clientName: (record.clientName || 'Licensed Business Account').trim(),
+    issuedAt: record.issuedAt || toLocalDateString(issuedMs),
+    expiresAt: record.expiresAt || 'LIFETIME',
+    issuedAtMs: issuedMs,
+    expiresAtMs,
+    maxBranches: record.maxBranches || TIER_CONFIGS[record.tier].maxBranches,
+    durationLabel: record.durationLabel || '',
+    isTrial: false,
+    revoked: Boolean(record.revoked),
+    revokedAt: record.revokedAt || undefined
+  };
 }
 
 /**
@@ -552,6 +614,7 @@ export function isLicenseKeyRevoked(rawKey: string): boolean {
  */
 export function applyCloudLicenseStatus(params: {
   rawKey: string;
+  keyHash?: string;
   revoked: boolean;
   revokedAt?: string;
   tier?: LicenseTier;
@@ -559,8 +622,13 @@ export function applyCloudLicenseStatus(params: {
   maxBranches?: number;
 }): boolean {
   const cleanKey = (params.rawKey || '').trim().toUpperCase();
-  if (!cleanKey) return false;
-  const keyHash = sha256Hex(cleanKey);
+  const keyHash =
+    params.keyHash && /^[a-fA-F0-9]{64}$/.test(params.keyHash)
+      ? params.keyHash.toLowerCase()
+      : cleanKey
+      ? sha256Hex(cleanKey)
+      : '';
+  if (!keyHash) return false;
 
   // Sync local revocation hash cache
   try {
@@ -580,13 +648,15 @@ export function applyCloudLicenseStatus(params: {
     // ignore storage errors
   }
 
-  // Update active license if matching
+  // Update active license if matching by key OR by bound keyHash (email-assigned license)
   let changed = false;
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const current: LicenseInfo = JSON.parse(stored);
-      if (current.key.trim().toUpperCase() === cleanKey) {
+      const matchesKey = Boolean(cleanKey && current.key.trim().toUpperCase() === cleanKey);
+      const matchesHash = Boolean(current.keyHash && current.keyHash.toLowerCase() === keyHash);
+      if (matchesKey || matchesHash) {
         const nextRevoked = Boolean(params.revoked);
         const nextTier = params.tier || current.tier;
         const nextExpires = params.expiresAt || current.expiresAt;
@@ -1091,7 +1161,7 @@ export interface LicenseTimeRemaining {
 }
 
 export function getLicenseTimeRemaining(license: LicenseInfo): LicenseTimeRemaining {
-  if (license.revoked || isLicenseKeyRevoked(license.key)) {
+  if (license.revoked || isLicenseKeyRevoked(license.key, license.keyHash)) {
     return {
       expired: true,
       revoked: true,
@@ -1209,7 +1279,7 @@ export function getActiveLicense(): LicenseInfo {
         );
 
       if (!isLegacyAutoPlaceholder) {
-        if (isLicenseKeyRevoked(parsed.key)) {
+        if (isLicenseKeyRevoked(parsed.key, parsed.keyHash)) {
           parsed.revoked = true;
         }
         return parsed;

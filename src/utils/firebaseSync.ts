@@ -1783,18 +1783,22 @@ export interface CloudLicenseBindingRecord {
  */
 export async function claimOrVerifyLicenseBindingOnline(
   rawKey: string,
-  shopLabel: string
+  shopLabel: string,
+  overrideKeyHash?: string
 ): Promise<{
   allowed: boolean;
   reason?: string;
   boundToAccount?: boolean;
 }> {
   const cleanKey = (rawKey || '').trim().toUpperCase();
-  if (!cleanKey || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+  if ((!cleanKey && !overrideKeyHash) || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return { allowed: true, boundToAccount: false };
   }
 
-  const keyHash = sha256Hex(cleanKey);
+  const keyHash =
+    overrideKeyHash && /^[a-fA-F0-9]{64}$/.test(overrideKeyHash)
+      ? overrideKeyHash.toLowerCase()
+      : sha256Hex(cleanKey);
   if (!/^[a-fA-F0-9]{64}$/.test(keyHash)) {
     return { allowed: true, boundToAccount: false };
   }
@@ -1901,31 +1905,44 @@ export async function fetchBoundKeyHashesForAdmin(): Promise<Record<string, Clou
  * Checks Firestore licenseStatuses/{keyHash} and licenseBindings/{keyHash} for the terminal's active license.
  * If revoked by admin or claimed by another unrelated business, locks locally immediately.
  */
-export async function verifyLicenseWithCloud(rawKey: string): Promise<{
+export async function verifyLicenseWithCloud(
+  rawKey: string,
+  overrideKeyHash?: string
+): Promise<{
   checked: boolean;
   revoked: boolean;
   changed: boolean;
   bindingConflict?: string;
 }> {
   const cleanKey = (rawKey || '').trim().toUpperCase();
-  if (!cleanKey || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-    return { checked: false, revoked: false, changed: false };
-  }
-
-  const keyHash = sha256Hex(cleanKey);
-  if (!/^[a-fA-F0-9]{64}$/.test(keyHash)) {
+  if ((!cleanKey && !overrideKeyHash) || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return { checked: false, revoked: false, changed: false };
   }
 
   const activeLicense = getActiveLicense();
+  const resolvedHash =
+    overrideKeyHash && /^[a-fA-F0-9]{64}$/.test(overrideKeyHash)
+      ? overrideKeyHash.toLowerCase()
+      : activeLicense.key.trim().toUpperCase() === cleanKey &&
+        activeLicense.keyHash &&
+        /^[a-fA-F0-9]{64}$/.test(activeLicense.keyHash)
+      ? activeLicense.keyHash.toLowerCase()
+      : sha256Hex(cleanKey);
+
+  if (!/^[a-fA-F0-9]{64}$/.test(resolvedHash)) {
+    return { checked: false, revoked: false, changed: false };
+  }
+
   if (!activeLicense.isTrial) {
     const bindingCheck = await claimOrVerifyLicenseBindingOnline(
       cleanKey,
-      db.getProfile()?.name || activeLicense.clientName || 'Duka OS Shop'
+      db.getProfile()?.name || activeLicense.clientName || 'Duka OS Shop',
+      resolvedHash
     );
     if (!bindingCheck.allowed) {
       applyCloudLicenseStatus({
         rawKey: cleanKey,
+        keyHash: resolvedHash,
         revoked: true,
         revokedAt: new Date().toISOString().split('T')[0]
       });
@@ -1938,15 +1955,16 @@ export async function verifyLicenseWithCloud(rawKey: string): Promise<{
     }
   }
 
-  const path = `licenseStatuses/${keyHash}`;
+  const path = `licenseStatuses/${resolvedHash}`;
   try {
-    const snap = await getDoc(doc(firestoreDb, 'licenseStatuses', keyHash));
+    const snap = await getDoc(doc(firestoreDb, 'licenseStatuses', resolvedHash));
     if (!snap.exists()) {
       return { checked: true, revoked: false, changed: false };
     }
     const statusData = snap.data() as CloudLicenseStatusRecord;
     const changed = applyCloudLicenseStatus({
       rawKey: cleanKey,
+      keyHash: resolvedHash,
       revoked: Boolean(statusData.revoked),
       revokedAt: statusData.revokedAt || '',
       tier: statusData.tier,
@@ -1968,11 +1986,20 @@ export async function verifyLicenseWithCloud(rawKey: string): Promise<{
  */
 export function subscribeToLiveLicenseStatus(
   rawKey: string,
-  onRevocationDetected: (revoked: boolean) => void
+  onRevocationDetected: (revoked: boolean) => void,
+  overrideKeyHash?: string
 ): () => void {
   const cleanKey = (rawKey || '').trim().toUpperCase();
-  if (!cleanKey) return () => {};
-  const keyHash = sha256Hex(cleanKey);
+  if (!cleanKey && !overrideKeyHash) return () => {};
+  const activeLicense = getActiveLicense();
+  const keyHash =
+    overrideKeyHash && /^[a-fA-F0-9]{64}$/.test(overrideKeyHash)
+      ? overrideKeyHash.toLowerCase()
+      : activeLicense.key.trim().toUpperCase() === cleanKey &&
+        activeLicense.keyHash &&
+        /^[a-fA-F0-9]{64}$/.test(activeLicense.keyHash)
+      ? activeLicense.keyHash.toLowerCase()
+      : sha256Hex(cleanKey);
   if (!/^[a-fA-F0-9]{64}$/.test(keyHash)) return () => {};
 
   const path = `licenseStatuses/${keyHash}`;
@@ -1983,6 +2010,7 @@ export function subscribeToLiveLicenseStatus(
       const statusData = snap.data() as CloudLicenseStatusRecord;
       const changed = applyCloudLicenseStatus({
         rawKey: cleanKey,
+        keyHash,
         revoked: Boolean(statusData.revoked),
         revokedAt: statusData.revokedAt || '',
         tier: statusData.tier,
@@ -1997,6 +2025,66 @@ export function subscribeToLiveLicenseStatus(
       handleFirestoreError(error, OperationType.GET, path);
     }
   );
+}
+
+/**
+ * Fetches active non-revoked licenses assigned directly to the currently signed-in verified email.
+ * Allows seamless one-tap or automatic activation on the customer's Gmail/Email account without
+ * exposing raw activation tokens in Firestore.
+ */
+export async function fetchAssignedLicensesForCurrentUser(): Promise<CloudIssuedLicenseRecord[]> {
+  const user = firebaseAuth.currentUser;
+  if (!user || !user.email || !user.emailVerified) {
+    return [];
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return [];
+  }
+
+  const normalizedEmail = user.email.trim().toLowerCase();
+  try {
+    const q = query(
+      collection(firestoreDb, 'issuedLicenses'),
+      where('clientEmail', '==', normalizedEmail),
+      limit(20)
+    );
+    const snap = await getDocs(q);
+    const records = snap.docs
+      .map(d => d.data() as CloudIssuedLicenseRecord)
+      .filter(r => r && !r.revoked);
+
+    // Filter out expired records using local end-of-day comparison
+    const now = Date.now();
+    const active = records.filter(r => {
+      if (r.expiresAt === 'LIFETIME') return true;
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((r.expiresAt || '').trim());
+      if (!match) return false;
+      const endMs = new Date(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+        23,
+        59,
+        59,
+        999
+      ).getTime();
+      return endMs >= now;
+    });
+
+    const tierRank: Record<string, number> = { Enterprise: 3, Professional: 2, Starter: 1 };
+    active.sort((a, b) => {
+      if (a.expiresAt === 'LIFETIME' && b.expiresAt !== 'LIFETIME') return -1;
+      if (b.expiresAt === 'LIFETIME' && a.expiresAt !== 'LIFETIME') return 1;
+      const expCmp = (b.expiresAt || '').localeCompare(a.expiresAt || '');
+      if (expCmp !== 0) return expCmp;
+      return (tierRank[b.tier] || 0) - (tierRank[a.tier] || 0);
+    });
+
+    return active;
+  } catch (error) {
+    console.warn('Could not fetch assigned licenses for email:', error);
+    return [];
+  }
 }
 
 export async function fetchAdminCloudDirectory(): Promise<{
