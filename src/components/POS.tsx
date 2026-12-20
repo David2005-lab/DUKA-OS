@@ -1651,7 +1651,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 </button>
               </div>
             ) : (
-              <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-3 pr-1 pb-1">
+              <div className="flex-1 overflow-y-auto min-h-0 grid grid-cols-2 sm:grid-cols-3 gap-3 pr-1 pb-1 touch-pan-y">
                 {filteredProducts.map((p) => {
                   const qty = p.branchStock[currentBranch] ?? p.quantity;
                   const isLow = qty <= p.reorderLevel;
@@ -1766,7 +1766,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
           </div>
 
           {/* POS Cart Summary - Col 6 on md, 5 on lg */}
-          <div className="sm:col-span-6 lg:col-span-5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col h-auto min-h-[45vh] sm:h-full overflow-hidden shadow-2xs">
+          <div className="sm:col-span-6 lg:col-span-5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col h-[70vh] sm:h-full overflow-hidden shadow-2xs">
             
             {/* Compact Cart Header */}
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 flex justify-between items-center gap-2 shrink-0">
@@ -2311,7 +2311,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             )}
 
             {/* Cart items panel */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            <div className="flex-1 overflow-y-auto min-h-0 p-4 space-y-3 touch-pan-y">
               {cart.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-slate-400 text-center py-10">
                   <ShoppingCart className="h-8 w-8 text-slate-300 mb-2" />
