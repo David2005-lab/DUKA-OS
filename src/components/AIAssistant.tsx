@@ -227,20 +227,10 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
   }, [language]);
 
   return (
-    <div className="space-y-6 text-xs">
+    <div className="space-y-4 text-xs">
       {/* Page Header */}
-      <div className="bg-white border border-slate-200 p-6 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200 text-[10px] font-semibold uppercase tracking-wider">
-              {isSw ? 'Uchambuzi wa Biashara' : 'Business Intelligence'}
-            </span>
-            {lastUpdated && (
-              <span className="text-[11px] text-slate-400 font-medium">
-                {isSw ? `Imechambuliwa saa ${lastUpdated}` : `Last analyzed at ${lastUpdated}`}
-              </span>
-            )}
-          </div>
+      <div className="bg-white border border-slate-200 px-4 py-3.5 rounded-xl shadow-2xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div className="space-y-0.5 min-w-0">
           <h1 className="text-lg font-bold text-slate-900 tracking-tight">
             {isSw ? 'Ufanisi wa Biashara & Taarifa za Kifedha' : 'Business Performance & Financial Insights'}
           </h1>
@@ -248,6 +238,11 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
             {isSw
               ? 'Uchambuzi wa moja kwa moja wa mzunguko wa fedha, njia za malipo, faida za bidhaa, na mahitaji ya kuongeza stoki.'
               : 'Automated analysis of your cash flow, payment channels, gross product margins, and inventory reorder needs based on live business data.'}
+            {lastUpdated && (
+              <span className="text-slate-400 ml-1.5">
+                · {isSw ? `Saa ${lastUpdated}` : `Updated ${lastUpdated}`}
+              </span>
+            )}
           </p>
         </div>
 
@@ -265,10 +260,10 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Left Context & Data Sources Column */}
-        <div className="lg:col-span-3 space-y-4 bg-white p-5 border border-slate-200 rounded-xl">
-          <h2 className="font-bold text-xs text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2.5">
+        <div className="lg:col-span-3 space-y-3.5 bg-white p-4 border border-slate-200 rounded-xl shadow-2xs">
+          <h2 className="font-bold text-xs text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2">
             {isSw ? 'Vyanzo vya Data Vilivyochambuliwa' : 'Data Sources Analyzed'}
           </h2>
 
@@ -318,7 +313,7 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
         </div>
 
         {/* Right Main Analysis Report */}
-        <div className="lg:col-span-9 bg-white p-6 rounded-xl border border-slate-200 min-h-[420px]">
+        <div className="lg:col-span-9 bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-2xs">
           {loading && (
             <div className="flex flex-col items-center justify-center py-20 text-center space-y-3 text-slate-500">
               <RefreshCw className="h-8 w-8 text-slate-800 animate-spin" />

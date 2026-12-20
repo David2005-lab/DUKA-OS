@@ -314,15 +314,15 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
     .sort((a, b) => b.metrics.outstandingDebt - a.metrics.outstandingDebt);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-5 rounded-xl border border-slate-200 shadow-xs gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
-            <Users className="h-5 w-5" />
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white px-4 py-3.5 rounded-xl border border-slate-200 shadow-2xs gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <Users className="h-4.5 w-4.5" />
           </div>
-          <div>
-            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">
+          <div className="min-w-0">
+            <h2 className="font-bold text-lg text-slate-900 tracking-tight leading-snug">
               {isSw ? 'Wateja, Daftari la Mikopo & Vikumbusho vya WhatsApp' : 'Customers, Credit Ledger & WhatsApp Debt Reminders'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -363,7 +363,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
       </div>
 
       {/* Customer Debt & Receivables Summary Strip */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">

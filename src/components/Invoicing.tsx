@@ -30,6 +30,12 @@ import { translations } from '../translations';
 import { printElement, printCanvasToPDF, debugPrintableCanvas } from '../utils/print';
 import { openQRGenerator, buildInvoiceQrPayload } from '../utils/qrUtils';
 import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
+import {
+  DocumentLetterhead,
+  OfficialRubberStamp,
+  PaymentDetailsStrip,
+  DocumentSignatureRow
+} from './doc/OfficialDocPrimitives';
 
 interface InvoicingProps {
   language: 'EN' | 'SW';
@@ -379,15 +385,15 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
   const profileConfig = db.getProfile();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
-            <Layers className="h-5 w-5" />
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white px-4 py-3.5 rounded-xl border border-slate-200 shadow-2xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <Layers className="h-4.5 w-4.5" />
           </div>
-          <div>
-            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">Invoices & Commercial Billing</h2>
+          <div className="min-w-0">
+            <h2 className="font-bold text-lg text-slate-900 tracking-tight leading-snug">Invoices & Commercial Billing</h2>
             <p className="text-xs text-slate-500 mt-0.5">Create tax-compliant invoices, track payment status, and export verified PDF statements.</p>
           </div>
         </div>
@@ -403,13 +409,13 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
       {/* Invoice Creator Drawer Panel */}
       {showCreate && (
-        <div className="bg-white dark:bg-slate-950 p-6 rounded-xl border shadow-xl space-y-4 animate-fade-in text-xs">
-          <div className="flex justify-between items-center border-b pb-2">
-            <span className="font-extrabold text-xs text-slate-850 dark:text-white uppercase">Corporate Invoice Formulator</span>
-            <button onClick={() => setShowCreate(false)} className="text-slate-400 font-bold underline hover:text-slate-900">Close Form</button>
+        <div className="bg-white dark:bg-slate-950 p-4 sm:p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4 animate-fade-in text-xs">
+          <div className="flex justify-between items-center border-b border-slate-100 pb-2.5">
+            <span className="font-bold text-sm text-slate-900 dark:text-white">New Invoice</span>
+            <button type="button" onClick={() => setShowCreate(false)} className="text-slate-500 font-semibold hover:text-slate-900 cursor-pointer">Close</button>
           </div>
 
-          <form onSubmit={handleCreateSubmit} className="space-y-6">
+          <form onSubmit={handleCreateSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               
               {/* Client Selection */}
@@ -582,7 +588,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
       )}
 
       {/* Main invoices manager table & Selected PDF templates print workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         
         {/* Left column Invoice Lists - Col 4 */}
         <div className="lg:col-span-4 bg-white dark:bg-slate-950 p-4 border rounded-xl overflow-y-auto max-h-[80vh] space-y-3">
@@ -989,163 +995,251 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
               })()}
 
               {/* ACTIVE RENDERED INVOICE VIEW TEMPLATE SHEET */}
-              <div 
-                className={`${tStyles.card} ${showPrinterDebugger ? "ring-2 ring-slate-900 border-slate-400 relative before:content-['A4_SIMULATED_PAGE_BOUNDS'] before:absolute before:top-2 before:right-2 before:text-[8px] before:font-bold before:bg-slate-900 before:text-white before:px-1.5 before:py-0.5 before:rounded before:z-50 shadow-2xl transition-all" : ""}`} 
+              <div
+                className={`bg-white text-slate-900 rounded-md border border-slate-200 shadow-lg p-6 sm:p-9 mx-auto max-w-[820px] ${
+                  showPrinterDebugger ? "ring-2 ring-slate-900 border-slate-400 relative" : ""
+                }`}
                 id="printable-area-canvas"
-                style={showPrinterDebugger ? { padding: `${printPadding}mm` } : undefined}
+                style={{
+                  color: '#0f172a',
+                  backgroundColor: '#ffffff',
+                  ...(showPrinterDebugger ? { padding: `${printPadding}mm` } : {})
+                }}
               >
-                
-                {/* Visual Label Branding row */}
-                <div className="flex justify-between items-start border-b pb-6 mb-6 border-slate-200">
-                  <div>
-                    {profileConfig?.logoUrl ? (
-                      <img src={profileConfig.logoUrl} className="h-12 w-auto object-contain mb-2" alt="Business Logo" referrerPolicy="no-referrer" />
-                    ) : (
-                      <span className="text-xl font-black text-slate-900 border-l-4 border-slate-900 pl-2 uppercase">{profileConfig?.name || 'DUKA OS Suite'}</span>
-                    )}
-                    <h2 className="text-xl font-extrabold tracking-tight mt-1 uppercase text-slate-800">{selectedInvoice.invoiceNumber}</h2>
-                    <span className="text-[10px] font-mono text-slate-400 block mt-1">Status: <span className="font-bold text-slate-900 uppercase">{selectedInvoice.status}</span></span>
-                  </div>
+                {(() => {
+                  const statusTone =
+                    selectedInvoice.status === 'Paid'
+                      ? 'paid'
+                      : selectedInvoice.status === 'Partial'
+                      ? 'partial'
+                      : selectedInvoice.status === 'Overdue'
+                      ? 'overdue'
+                      : 'pending';
+                  const paidAmt = Number(selectedInvoice.amountPaid || 0);
+                  const balanceDue = Math.max(0, selectedInvoice.grandTotal - paidAmt);
 
-                  {/* QR Invoice Authenticator Verification box with full invoice details */}
-                  <div className="text-right flex flex-col items-end">
-                    <div className="bg-slate-50 dark:bg-slate-900 p-2.5 border rounded-lg flex items-center gap-2.5 text-stone-900 dark:text-stone-100">
-                      <div className="bg-white p-1.5 rounded border shrink-0">
-                        <QRCodeSVG 
-                          value={buildInvoiceQrPayload(selectedInvoice, profileConfig, 'details')}
-                          size={96}
-                          level="L"
-                          fgColor="#000000"
-                          bgColor="#ffffff"
-                          includeMargin={true}
-                        />
-                      </div>
-                      <div className="text-left font-mono text-[8.5px] leading-snug text-slate-600 dark:text-slate-300 space-y-0.5">
-                        <span className="font-bold block text-slate-900 dark:text-slate-100">VERIFIED INVOICE QR RECORD</span>
-                        <div>Invoice: <strong>{selectedInvoice.invoiceNumber}</strong> • Ref: <strong>{selectedInvoice.refNumber}</strong></div>
-                        <div>Client: <strong>{selectedInvoice.customerDetails?.fullName || 'Walk-In'}</strong></div>
-                        <div>Total: <strong>TZS {selectedInvoice.grandTotal.toLocaleString()}</strong> ({selectedInvoice.status})</div>
-                        <div>Date: {selectedInvoice.invoiceDate} • {selectedInvoice.items?.length || 0} Item(s)</div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                  return (
+                    <div className="space-y-5">
+                      <DocumentLetterhead
+                        profile={profileConfig}
+                        documentTitle={language === 'SW' ? 'ANKARA YA KODI' : 'TAX INVOICE'}
+                        documentSubtitle={language === 'SW' ? 'Risiti na Ankara Rasmi ya Biashara' : 'Official Commercial Tax Invoice'}
+                        documentNumber={selectedInvoice.invoiceNumber}
+                        tone="Modern"
+                        metaRows={[
+                          { label: language === 'SW' ? 'Tarehe' : 'Issue Date', value: selectedInvoice.invoiceDate },
+                          { label: language === 'SW' ? 'Mwisho Malipo' : 'Due Date', value: selectedInvoice.dueDate },
+                          { label: 'Ref', value: selectedInvoice.refNumber },
+                          { label: language === 'SW' ? 'Hali' : 'Status', value: selectedInvoice.status.toUpperCase(), mono: false }
+                        ]}
+                      />
 
-                {/* Seller & Buyer details row side-by-side */}
-                <div className="grid grid-cols-2 gap-8 text-slate-705 text-xs mb-6">
-                  <div>
-                    <span className="font-bold uppercase tracking-wider block text-slate-400 text-[10px] mb-1">Seller details (Muuza bidhaa)</span>
-                    <strong className="text-sm dark:text-white">{profileConfig?.name || 'DUKA OS Enterprise Ltd'}</strong>
-                    <div className="mt-1 space-y-0.5 font-normal text-slate-500">
-                      <div>Address: {profileConfig?.address || 'HQ Suite, Region'}</div>
-                      <div>TIN Number: {profileConfig?.tinNumber || '000-000-000'}</div>
-                      <div>VAT Code: {profileConfig?.vatNumber || '00-000000'}</div>
-                      <div>Contact email: {profileConfig?.email || 'sales@enterprise.com'}</div>
-                      <div>Phone Whatsapp: {profileConfig?.phone || '000'}</div>
-                      {profileConfig?.lipaNamba && (
-                        <div className="font-mono font-bold text-slate-900 pt-0.5">
-                          {profileConfig.lipaNetwork || 'Lipa Namba'}: {profileConfig.lipaNamba}
-                          {profileConfig.lipaAccountName ? ` (${profileConfig.lipaAccountName})` : ''}
+                      {/* Bill To & Summary Anchor */}
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-stretch text-[11px]">
+                        <div className="sm:col-span-7 space-y-1">
+                          <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                            {language === 'SW' ? 'Ankara Kwa (Mnunuzi)' : 'Bill To'}
+                          </div>
+                          <div className="text-sm font-extrabold text-slate-900">
+                            {selectedInvoice.customerDetails.fullName}
+                          </div>
+                          {selectedInvoice.customerDetails.companyName && (
+                            <div className="font-semibold text-slate-700">
+                              {selectedInvoice.customerDetails.companyName}
+                            </div>
+                          )}
+                          <div className="text-slate-600 leading-relaxed text-[10.5px]">
+                            {[selectedInvoice.customerDetails.address, selectedInvoice.customerDetails.region]
+                              .filter(Boolean)
+                              .join(', ') || (language === 'SW' ? 'Mteja wa Dukani' : 'Walk-in Customer')}
+                          </div>
+                          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-600 font-mono">
+                            {selectedInvoice.customerDetails.phone && (
+                              <span>Tel: {selectedInvoice.customerDetails.phone}</span>
+                            )}
+                            {selectedInvoice.customerDetails.tinNumber && (
+                              <span>TIN: {selectedInvoice.customerDetails.tinNumber}</span>
+                            )}
+                            {selectedInvoice.customerDetails.vatNumber && (
+                              <span>VRN: {selectedInvoice.customerDetails.vatNumber}</span>
+                            )}
+                          </div>
+                          {(selectedInvoice.patientName || selectedInvoice.prescriberName || selectedInvoice.prescriptionRef) && (
+                            <div className="mt-1.5 pt-1.5 border-t border-slate-200 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-700">
+                              {selectedInvoice.patientName && (
+                                <span><strong>{language === 'SW' ? 'Mgonjwa:' : 'Patient:'}</strong> {selectedInvoice.patientName}</span>
+                              )}
+                              {selectedInvoice.prescriberName && (
+                                <span><strong>{language === 'SW' ? 'Daktari:' : 'Prescriber:'}</strong> {selectedInvoice.prescriberName}</span>
+                              )}
+                              {selectedInvoice.prescriptionRef && (
+                                <span className="font-mono"><strong>Rx:</strong> {selectedInvoice.prescriptionRef}</span>
+                              )}
+                            </div>
+                          )}
                         </div>
-                      )}
-                      <div className="pt-1.5 mt-1.5 border-t border-slate-200/60 text-[10px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 leading-none">
-                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-slate-900 dark:bg-slate-100 shrink-0"></span>
-                        <span>{language === 'SW' ? 'Muuza Bidhaa:' : 'Sales Cashier:'}</span>
-                        <span className="font-extrabold">{selectedInvoice.salesperson || 'HQ Retail Staff'}</span>
+
+                        <div className="sm:col-span-5 border border-slate-200 bg-slate-50/70 rounded-md p-3.5 flex flex-col justify-between">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                                {selectedInvoice.status === 'Paid'
+                                  ? (language === 'SW' ? 'Jumla Iliyolipwa' : 'Total Paid')
+                                  : (language === 'SW' ? 'Kiasi Kinachodaiwa' : 'Balance Due')}
+                              </div>
+                              <div className="text-xl font-black font-mono tabular-nums text-slate-950 tracking-tight mt-0.5">
+                                TZS {(selectedInvoice.status === 'Paid' ? selectedInvoice.grandTotal : balanceDue).toLocaleString()}
+                              </div>
+                            </div>
+                            <OfficialRubberStamp
+                              label={selectedInvoice.status}
+                              subLabel={selectedInvoice.invoiceDate}
+                              tone={statusTone}
+                            />
+                          </div>
+                          <div className="text-[9.5px] text-slate-500 pt-2 mt-2 border-t border-slate-200 flex justify-between">
+                            <span>{language === 'SW' ? 'Mhudumu:' : 'Prepared by:'}</span>
+                            <strong className="text-slate-800">{selectedInvoice.salesperson || 'Sales Officer'}</strong>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Numbered Commercial Items Table */}
+                      <div className="border border-slate-300 rounded-sm overflow-hidden">
+                        <table className="w-full text-left border-collapse text-[11px]">
+                          <thead>
+                            <tr className="bg-slate-900 text-white uppercase text-[9px] font-bold tracking-wider">
+                              <th className="py-2.5 px-2.5 text-center w-9">#</th>
+                              <th className="py-2.5 px-3">{language === 'SW' ? 'Maelezo ya Bidhaa' : 'Item Description'}</th>
+                              <th className="py-2.5 px-2.5 text-center w-14">{language === 'SW' ? 'Idadi' : 'Qty'}</th>
+                              <th className="py-2.5 px-3 text-right w-28">{language === 'SW' ? 'Bei (TZS)' : 'Unit Price'}</th>
+                              <th className="py-2.5 px-2.5 text-right w-24">{language === 'SW' ? 'Punguzo' : 'Discount'}</th>
+                              <th className="py-2.5 px-3 text-right w-28">{language === 'SW' ? 'Jumla (TZS)' : 'Amount (TZS)'}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 text-slate-800">
+                            {selectedInvoice.items.map((it, idx) => (
+                              <tr key={it.id} className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}>
+                                <td className="py-2.5 px-2.5 text-center font-mono text-[10px] text-slate-500 tabular-nums">
+                                  {idx + 1}
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <div className="font-bold text-slate-900 leading-snug">{it.productName}</div>
+                                  {(it.sku || it.barcode) && (
+                                    <div className="text-[9px] text-slate-500 font-mono mt-0.5">
+                                      {[it.sku ? `SKU: ${it.sku}` : '', it.barcode ? `BAR: ${it.barcode}` : '']
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </div>
+                                  )}
+                                  {it.dosageNote?.trim() && (
+                                    <div className="text-[9.5px] font-semibold text-slate-800 mt-1 pl-2 border-l-2 border-teal-600">
+                                      {language === 'SW' ? 'Matumizi (Rx):' : 'Dosage (Rx):'} {it.dosageNote.trim()}
+                                    </div>
+                                  )}
+                                  {(it.batchNumber || it.expiryDate) && (
+                                    <div className="text-[9px] font-mono text-slate-500 mt-0.5">
+                                      {[it.batchNumber ? `Batch: ${it.batchNumber}` : '', it.expiryDate ? `Exp: ${it.expiryDate}` : '']
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-2.5 text-center font-mono font-bold tabular-nums">{it.quantity}</td>
+                                <td className="py-2.5 px-3 text-right font-mono tabular-nums">{it.unitPrice.toLocaleString()}</td>
+                                <td className="py-2.5 px-2.5 text-right font-mono text-slate-600 tabular-nums">
+                                  {it.discount > 0 ? `-${it.discount.toLocaleString()}` : '—'}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-950 tabular-nums">
+                                  {it.total.toLocaleString()}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Totals + Payment Instructions */}
+                      <div className="totals-row print-avoid-break grid grid-cols-1 sm:grid-cols-12 gap-5 items-start pt-1">
+                        <div className="sm:col-span-7 space-y-3">
+                          <PaymentDetailsStrip profile={profileConfig} language={language} />
+                          <div className="text-[9.5px] text-slate-500 leading-relaxed">
+                            <span className="font-bold text-slate-700 block mb-0.5">
+                              {language === 'SW' ? 'Masharti ya Malipo:' : 'Terms & Notes:'}
+                            </span>
+                            {language === 'SW'
+                              ? 'Bidhaa zilizouzwa hazirudishwi baada ya siku 7 bila risiti hii halisi. Asante kwa kufanya biashara nasi.'
+                              : 'Goods remain the property of the seller until paid in full. Please retain this invoice for warranty and verification.'}
+                          </div>
+                        </div>
+
+                        <div className="sm:col-span-5 text-[11px] space-y-1.5">
+                          <div className="flex justify-between text-slate-600">
+                            <span>{language === 'SW' ? 'Jumla Ndogo' : 'Subtotal'}</span>
+                            <span className="font-mono tabular-nums">TZS {selectedInvoice.subTotal.toLocaleString()}</span>
+                          </div>
+                          {selectedInvoice.discountTotal > 0 && (
+                            <div className="flex justify-between text-slate-600">
+                              <span>{language === 'SW' ? 'Punguzo' : 'Discount'}</span>
+                              <span className="font-mono tabular-nums">- TZS {selectedInvoice.discountTotal.toLocaleString()}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between text-slate-600">
+                            <span>{language === 'SW' ? 'Kodi (VAT 18%)' : 'VAT (18%)'}</span>
+                            <span className="font-mono tabular-nums">TZS {selectedInvoice.taxTotal.toLocaleString()}</span>
+                          </div>
+                          <div className="flex justify-between items-baseline border-t-2 border-b-2 border-slate-900 py-2 mt-1.5 font-black text-sm text-slate-950">
+                            <span>{language === 'SW' ? 'JUMLA KUU' : 'TOTAL DUE'}</span>
+                            <span className="font-mono tabular-nums">TZS {selectedInvoice.grandTotal.toLocaleString()}</span>
+                          </div>
+                          {paidAmt > 0 && (
+                            <div className="flex justify-between text-[10.5px] text-emerald-700 font-semibold pt-0.5">
+                              <span>{language === 'SW' ? 'Imelipwa' : 'Amount Paid'}</span>
+                              <span className="font-mono tabular-nums">TZS {paidAmt.toLocaleString()}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Authentic Signatures & Official Circular Seal */}
+                      <DocumentSignatureRow
+                        profile={profileConfig}
+                        preparedBy={selectedInvoice.salesperson || 'Sales Officer'}
+                        customerSignature={selectedInvoice.customerSignature}
+                        sellerSignature={selectedInvoice.sellerSignature}
+                        dateLabel={selectedInvoice.invoiceDate}
+                        language={language}
+                      />
+
+                      {/* QR Authentication Footer */}
+                      <div className="qr-seal-block print-avoid-break flex items-center justify-between gap-4 pt-4 border-t border-slate-200 text-[9px] text-slate-500">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="font-bold text-slate-800 uppercase tracking-wider text-[9px]">
+                            {language === 'SW' ? 'Uhakiki wa Dijitali (QR)' : 'Digital Authenticity Verification'}
+                          </div>
+                          <div>
+                            {language === 'SW'
+                              ? 'Scan msimbo huu wa QR kuhakiki uhalali wa ankara hii.'
+                              : 'Scan this QR code to verify this invoice record and seller details.'}
+                          </div>
+                          <div className="font-mono text-slate-600">
+                            {selectedInvoice.invoiceNumber} · Ref: {selectedInvoice.refNumber} · {selectedInvoice.invoiceDate}
+                          </div>
+                        </div>
+                        <div className="bg-white p-1.5 border border-slate-200 rounded-sm shrink-0">
+                          <QRCodeSVG
+                            value={buildInvoiceQrPayload(selectedInvoice, profileConfig, 'details')}
+                            size={72}
+                            level="L"
+                            fgColor="#0f172a"
+                            bgColor="#ffffff"
+                            includeMargin={false}
+                          />
+                        </div>
                       </div>
                     </div>
-                  </div>
-
-                  <div>
-                    <span className="font-bold uppercase tracking-wider block text-slate-400 text-[10px] mb-1">Purchaser details (Mnunuzi)</span>
-                    <strong className="text-sm text-slate-900 dark:text-slate-100">{selectedInvoice.customerDetails.fullName}</strong>
-                    <div className="mt-1 space-y-0.5 text-slate-500">
-                      {selectedInvoice.customerDetails.companyName && <div>Company: {selectedInvoice.customerDetails.companyName}</div>}
-                      <div>Address: {selectedInvoice.customerDetails.address}, {selectedInvoice.customerDetails.region}</div>
-                      <div>TIN Number: {selectedInvoice.customerDetails.tinNumber || 'N/A (Individual)'}</div>
-                      {selectedInvoice.customerDetails.vatNumber && <div>VAT Number: {selectedInvoice.customerDetails.vatNumber}</div>}
-                      <div>Phone Contact: {selectedInvoice.customerDetails.phone}</div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Core Invoices Specifics table */}
-                <div className="border border-slate-200/60 rounded-xl overflow-hidden mb-6 text-xs bg-white">
-                  <table className="w-full text-left">
-                    <thead className={tStyles.tableHead}>
-                      <tr>
-                        <th className="p-3">Product Name spec</th>
-                        <th className="p-3 text-center">Qty</th>
-                        <th className="p-3 text-right">Unit Price (TZS)</th>
-                        <th className="p-3 text-right">Discount (TZS)</th>
-                        <th className="p-3 text-right">Total (TZS)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-800">
-                      {selectedInvoice.items.map((it) => (
-                        <tr key={it.id}>
-                          <td className="p-3">
-                            <span className="font-bold block">{it.productName}</span>
-                            <span className="text-[10px] text-slate-400 font-mono">SKU: {it.sku} | Barcode: {it.barcode}</span>
-                          </td>
-                          <td className="p-3 text-center font-bold">{it.quantity}</td>
-                          <td className="p-3 text-right font-mono">{it.unitPrice.toLocaleString()}</td>
-                          <td className="p-3 text-right font-mono text-slate-600">-{it.discount.toLocaleString()}</td>
-                          <td className="p-3 text-right font-mono font-bold tracking-tight">{(it.total).toLocaleString()}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Subtotals calculations row matching ERP outputs */}
-                <div className="flex justify-end mb-6 text-xs">
-                  <div className="w-72 space-y-1.5 border-t border-slate-200 pt-3">
-                    <div className="flex justify-between text-slate-500"><span>Gross Subtotal:</span> <span className="font-mono">TZS {selectedInvoice.subTotal.toLocaleString()}</span></div>
-                    <div className="flex justify-between text-slate-600"><span>Rebates Discount:</span> <span className="font-mono">- TZS {selectedInvoice.discountTotal.toLocaleString()}</span></div>
-                    <div className="flex justify-between text-slate-500"><span>Value Added Tax (18%):</span> <span className="font-mono">TZS {selectedInvoice.taxTotal.toLocaleString()}</span></div>
-                    <div className="flex justify-between border-t border-slate-500 font-black text-slate-900 border-double pt-1.5 text-sm dark:text-white">
-                      <span>Grand Absolute Total:</span> 
-                      <span className="font-mono text-slate-900 dark:text-slate-100">TZS {selectedInvoice.grandTotal.toLocaleString()}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Digital Stamps Seals & Signature Pad values render */}
-                <div className="grid grid-cols-3 gap-6 pt-6 border-t border-dashed border-slate-200 text-[10px] text-slate-400">
-                  <div className="text-center font-serif">
-                    <span className="block mb-6 uppercase tracking-wider text-[9px] text-slate-400">Buyer Digital Receipt</span>
-                    <div className="border border-slate-100 p-3 rounded bg-slate-50/50 italic text-stone-700 font-bold font-serif text-center relative pointer-events-none select-none">
-                      {selectedInvoice.customerSignature || 'UNSIGNED'}
-                    </div>
-                  </div>
-
-                  <div className="text-center">
-                    <span className="block mb-6 uppercase tracking-wider text-[9px] text-slate-400">ERP Official Seal</span>
-                    {profileConfig?.companyStamp ? (
-                      <div className="flex items-center justify-center p-2 rounded bg-slate-100 border border-slate-300 max-w-[120px] mx-auto min-h-12 text-center text-[10px] font-bold uppercase italic text-slate-900">
-                        {profileConfig.companyStamp}
-                      </div>
-                    ) : (
-                      <div className="border border-slate-300 text-slate-900 bg-slate-50 p-2 font-mono rounded font-bold uppercase italic max-w-[120px] mx-auto min-h-12 flex items-center justify-center">
-                        SECURE PAY-OK
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="text-center font-serif">
-                    <span className="block mb-6 uppercase tracking-wider text-[9px] text-slate-400">Authorized Accountant</span>
-                    <div className="border border-slate-100 p-3 rounded bg-slate-50/50 italic text-stone-700 font-bold font-serif text-center relative pointer-events-none select-none">
-                      {selectedInvoice.sellerSignature || 'VERIFIED ELECTRONIC'}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Security tracking licenses footer */}
-                <div className="text-center text-[9px] font-mono text-slate-400 mt-8 pt-6 border-t border-slate-100 uppercase tracking-widest leading-none">
-                  ERP Pro Max Authentic Invoice - Secure Digital signature ledger keys synchronised.
-                </div>
-
+                  );
+                })()}
               </div>
 
             </div>

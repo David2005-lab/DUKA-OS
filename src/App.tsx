@@ -35,6 +35,8 @@ import { OnboardingChecklistCard } from './components/OnboardingChecklistCard';
 import ZReportModal from './components/ZReportModal';
 import QRCodeGeneratorModal from './components/QRCodeGeneratorModal';
 import SubscriptionModal from './components/SubscriptionModal';
+import RequiredWhatsAppModal from './components/RequiredWhatsAppModal';
+import { isValidWhatsAppNumber } from './utils/phone';
 import LiveLicenseCountdown from './components/LiveLicenseCountdown';
 import UniversalQRVerifierModal from './components/UniversalQRVerifierModal';
 import { openQRGenerator } from './utils/qrUtils';
@@ -346,7 +348,6 @@ export default function App() {
     }
     setIsSyncing(true);
     try {
-      await optimizeStoredImagesForCloudSync();
       const dirtyBefore = getDirtyCloudModules();
       const res = await syncWorkspaceToCloud(
         targetUser,
@@ -643,12 +644,12 @@ export default function App() {
           ? 'SmartERP_ActiveLicense_v1'
           : (ev as CustomEvent<{ key?: string }>).detail?.key;
 
-      // Always mirror local changes into the IndexedDB offline safety vault + schedule offline snapshot
+      // Always mirror local changes into the IndexedDB offline safety vault + schedule fast offline snapshot
       void syncLocalToVaultNow();
       if (offlineDebounceTimer) clearTimeout(offlineDebounceTimer);
       offlineDebounceTimer = setTimeout(() => {
         void captureOfflineRecoverySnapshot('auto');
-      }, 4000);
+      }, 600);
 
       if (isCurrentlyApplyingRemoteShopSync() || isLiveDemoActive()) {
         return;
@@ -657,9 +658,20 @@ export default function App() {
       setCloudSyncMeta(getLastCloudSyncMeta());
       if (cloudDebounceTimer) clearTimeout(cloudDebounceTimer);
       if (cloudUser && cloudEmailVerified && navigator.onLine) {
-        cloudDebounceTimer = setTimeout(() => {
+        const isCriticalImmediateEvent =
+          ev.type === 'license-updated' ||
+          changedStorageKey === 'SmartERP_ActiveLicense_v1' ||
+          changedStorageKey === 'SmartERP_Profile' ||
+          changedStorageKey === 'SmartERP_Invoices' ||
+          changedStorageKey === 'SmartERP_Transactions';
+
+        if (isCriticalImmediateEvent) {
           void runCloudSync(cloudUser, true);
-        }, 1800);
+        } else {
+          cloudDebounceTimer = setTimeout(() => {
+            void runCloudSync(cloudUser, true);
+          }, 250);
+        }
 
         if (
           db.getProducts().length > 0 &&
@@ -673,12 +685,12 @@ export default function App() {
             void publishPublicStoreCatalog(currentBranch, true).catch(() => {
               // background refresh errors ignored; manual Publish button remains available
             });
-          }, 3500);
+          }, 1200);
         }
       }
     };
 
-    // Periodic heartbeat every 30 seconds when online & dirty (plus 60s offline vault snapshot)
+    // Fast periodic heartbeat every 10 seconds when online & dirty (zero extra writes when idle)
     const periodicAutoBackupTimer = setInterval(() => {
       if (isLiveDemoActive()) return;
       void captureOfflineRecoverySnapshot('auto');
@@ -688,12 +700,11 @@ export default function App() {
         navigator.onLine &&
         (hasPendingCloudSync() ||
           getDirtyCloudModules().length > 0 ||
-          !getLastCloudSyncMeta().lastSyncedAt ||
-          joinedShop?.shopId)
+          !getLastCloudSyncMeta().lastSyncedAt)
       ) {
         void runCloudSync(cloudUser, true);
       }
-    }, 30_000);
+    }, 10_000);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
@@ -1501,8 +1512,20 @@ export default function App() {
 
   useEffect(() => {
     const handleOpenPromo = () => setShowPromoPosters(true);
+    const handleOpenStaffTab = () => {
+      try {
+        localStorage.setItem('DukaOS_OpenSuppliersSubTab', 'employees');
+      } catch {
+        // ignore
+      }
+      setActiveTab('suppliers');
+    };
     window.addEventListener('open-promo-posters', handleOpenPromo);
-    return () => window.removeEventListener('open-promo-posters', handleOpenPromo);
+    window.addEventListener('dukaos-open-staff-tab', handleOpenStaffTab);
+    return () => {
+      window.removeEventListener('open-promo-posters', handleOpenPromo);
+      window.removeEventListener('dukaos-open-staff-tab', handleOpenStaffTab);
+    };
   }, []);
 
   // Low stock toast notification when viewing dashboard with existing low-stock products
@@ -1656,7 +1679,7 @@ export default function App() {
         return <BackupHub language={language} userEmail={currentUser.email} />;
       default:
         return (
-          <div className="space-y-6 animate-fade-in text-xs">
+          <div className="space-y-4 animate-fade-in text-xs">
             {!checklistDismissed && (
               <OnboardingChecklistCard
                 language={language}
@@ -1697,12 +1720,12 @@ export default function App() {
             )}
 
             {/* Workspace Page Title & Quick Actions Bar */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white border border-slate-200 px-5 py-4 rounded-xl gap-4 shadow-2xs">
+            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white border border-slate-200 px-4 py-3.5 rounded-xl gap-3 shadow-2xs">
               <div className="min-w-0">
-                <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+                <h1 className="text-lg font-bold text-slate-900 tracking-tight">
                   {sw ? 'Muhtasari wa Biashara' : 'Business Overview'}
                 </h1>
-                <p className="text-xs sm:text-[13px] text-slate-600 mt-1 leading-relaxed">
+                <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
                   {sw ? (
                     <>
                       Mwenendo wa mauzo ya moja kwa moja, akaunti za wateja, ankara zinazosubiri, na viwango vya stoki kwa{' '}
@@ -2082,32 +2105,21 @@ export default function App() {
 
               return (
                 <div className="space-y-3">
-                  {/* KPI Summary Cards Area Header & Export Action */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                  {/* KPI Summary Cards Area Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
                         {sw ? 'Vipimo Muhimu vya Utendaji (KPI)' : 'Key Performance Indicators'}
                       </span>
-                      <span className="text-xs text-slate-500 font-medium">
-                        {sw
-                          ? '• Buruta kadi kubadili mpangilio au weka kipanya kuona uchambuzi'
-                          : '• Drag cards to reorder or hover for detailed breakdowns'}
+                      <span className="hidden sm:inline text-xs text-slate-500">
+                        {sw ? '· Buruta kadi kubadili mpangilio' : '· Drag cards to reorder'}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleExportKpiReport}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 shadow-2xs text-xs font-semibold transition-colors cursor-pointer"
-                      title={sw ? 'Pakua muhtasari wa KPI kama PDF' : 'Download current KPI Summary metrics as a PDF report'}
-                    >
-                      <Download className="h-3.5 w-3.5 text-blue-600" />
-                      <span>{sw ? 'Pakua PDF' : 'Export'}</span>
-                    </button>
                   </div>
 
                   {draggedKpiId && (
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs text-amber-900 animate-fade-in">
-                      <div className="flex items-center gap-2.5">
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2 flex items-center justify-between text-xs text-amber-900 animate-fade-in">
+                      <div className="flex items-center gap-2">
                         <span className="h-2.5 w-2.5 rounded-sm bg-amber-600" />
                         <span className="font-semibold">
                           {sw
@@ -2128,12 +2140,12 @@ export default function App() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 select-none">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 select-none items-stretch">
                     {isDataLoading
                       ? Array.from({ length: 4 }).map((_, i) => (
                           <div
                             key={i}
-                            className="relative bg-white p-5 border border-slate-200 rounded-xl flex items-center justify-between animate-pulse"
+                            className="relative bg-white p-4 border border-slate-200 rounded-xl flex items-center justify-between animate-pulse"
                           >
                             <div className="space-y-3 w-full pr-3">
                               <div className="h-3 w-24 bg-slate-200 rounded-md" />
@@ -2164,7 +2176,7 @@ export default function App() {
                             onDragEnd: handleDragEnd
                           };
 
-                          const cardStyle = `kpi-card p-5 flex items-start justify-between cursor-grab active:cursor-grabbing select-none relative group ${
+                          const cardStyle = `kpi-card p-4 h-full flex items-stretch justify-between cursor-grab active:cursor-grabbing select-none relative group ${
                             isDragging ? 'kpi-dragging' : ''
                           } ${isOver ? 'kpi-drag-over' : ''}`;
 
@@ -2528,13 +2540,13 @@ export default function App() {
             })()}
 
             {/* Middle Row: 5-Day Financial Trend Chart & Data/Asset Import Hub */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-7 flex flex-col">
                 {(() => {
                   const chartData = getLastFiveDaysMetrics();
                   const maxVal = Math.max(...chartData.map(d => Math.max(d.sales, d.expenses)), 100000);
                   return (
-                    <div className="widget-card p-6 space-y-5 h-full flex flex-col justify-between">
+                    <div className="widget-card p-4 sm:p-5 space-y-4 h-full flex flex-col justify-between">
                       <div className="flex flex-wrap justify-between items-center border-b border-slate-100 pb-3 gap-2">
                         <div>
                           <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
@@ -2564,15 +2576,33 @@ export default function App() {
                       </div>
 
                       {transactions.length === 0 ? (
-                        <div className="py-14 text-center text-slate-500 my-auto space-y-2">
-                          <p className="text-sm font-semibold text-slate-800">
-                            {sw ? 'Hakuna miamala iliyorekodiwa bado' : 'No transaction data recorded yet'}
-                          </p>
-                          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                            {sw
-                              ? 'Kamilisha mauzo kwenye POS au rekodi manunuzi kuona mwenendo wa siku 5.'
-                              : 'Complete a sale in Point of Sale or record a purchase order to view your 5-day financial trend.'}
-                          </p>
+                        <div className="py-10 text-center text-slate-500 my-auto space-y-3">
+                          <div className="space-y-1">
+                            <p className="text-sm font-semibold text-slate-800">
+                              {sw ? 'Hakuna miamala iliyorekodiwa bado' : 'No transaction data recorded yet'}
+                            </p>
+                            <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                              {sw
+                                ? 'Kamilisha mauzo kwenye POS au rekodi manunuzi kuona mwenendo wa siku 5.'
+                                : 'Complete a sale in Point of Sale or record a purchase order to view your 5-day financial trend.'}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('pos')}
+                              className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer transition-colors"
+                            >
+                              {sw ? 'Anza Mauzo (POS)' : 'Start a Sale'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('inventory')}
+                              className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs cursor-pointer transition-colors"
+                            >
+                              {sw ? 'Ongeza Bidhaa' : 'Add Product'}
+                            </button>
+                          </div>
                         </div>
                       ) : (
                         <div className="pt-4 pb-2">
@@ -2662,7 +2692,7 @@ export default function App() {
                 })()}
               </div>
 
-              <div className="lg:col-span-5">
+              <div className="lg:col-span-5 flex flex-col">
                 <QuickUploadHub
                   language={language}
                   userEmail={currentUser.email}
@@ -2673,9 +2703,9 @@ export default function App() {
             </div>
 
             {/* Bottom Row: Recent General Ledger Transactions & Inventory Stock Alerts */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
               {/* Recent Ledger Transactions - Col 8 */}
-              <div className="lg:col-span-8 widget-card p-6 space-y-4">
+              <div className="lg:col-span-8 widget-card p-4 sm:p-5 space-y-3.5 flex flex-col">
                 <div className="border-b border-slate-100 pb-3 flex items-center justify-between flex-wrap gap-2">
                   <div>
                     <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
@@ -2726,15 +2756,24 @@ export default function App() {
                     ))}
                   </div>
                 ) : transactions.length === 0 ? (
-                  <div className="text-center py-12 space-y-2">
-                    <p className="text-sm font-semibold text-slate-800">
-                      {sw ? 'Hakuna miamala ya leja bado' : 'No ledger transactions recorded yet'}
-                    </p>
-                    <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                      {sw
-                        ? 'Miamala itaonekana hapa moja kwa moja unapouza kwenye POS, kulipa ankara au kuingiza manunuzi.'
-                        : 'Transactions appear automatically when you process sales in Point of Sale, collect invoice payments, or receive purchase orders.'}
-                    </p>
+                  <div className="text-center py-8 my-auto space-y-3">
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-slate-800">
+                        {sw ? 'Hakuna miamala ya leja bado' : 'No ledger transactions recorded yet'}
+                      </p>
+                      <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                        {sw
+                          ? 'Miamala itaonekana hapa moja kwa moja unapouza kwenye POS, kulipa ankara au kuingiza manunuzi.'
+                          : 'Transactions appear automatically when you process sales in Point of Sale, collect invoice payments, or receive purchase orders.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('pos')}
+                      className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer transition-colors"
+                    >
+                      {sw ? 'Fungua Mauzo (POS)' : 'Open Point of Sale'}
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1 custom-scrollbar">
@@ -2767,8 +2806,8 @@ export default function App() {
               </div>
 
               {/* Right Column: Inventory Stock Status - Col 4 */}
-              <div className="lg:col-span-4 space-y-4">
-                <div className="widget-card p-6 space-y-4">
+              <div className="lg:col-span-4 flex flex-col">
+                <div className="widget-card p-4 sm:p-5 space-y-3.5 h-full flex flex-col">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <div>
                       <h2 className="font-bold text-sm text-slate-900">
@@ -2788,15 +2827,24 @@ export default function App() {
                   </div>
 
                   {products.length === 0 ? (
-                    <div className="text-center py-10 space-y-2">
-                      <p className="text-sm font-semibold text-slate-800">
-                        {sw ? 'Hakuna bidhaa kwenye katalogi' : 'No products in catalog'}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {sw
-                          ? 'Ongeza bidhaa kwenye Stoki & Uhamisho au pakia faili la CSV.'
-                          : 'Add products in Inventory & Transfers or import a CSV spreadsheet.'}
-                      </p>
+                    <div className="text-center py-8 my-auto space-y-3">
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-slate-800">
+                          {sw ? 'Hakuna bidhaa kwenye katalogi' : 'No products in catalog'}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {sw
+                            ? 'Ongeza bidhaa kwenye Stoki & Uhamisho au pakia faili la CSV.'
+                            : 'Add products in Inventory & Transfers or import a CSV spreadsheet.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('inventory')}
+                        className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer transition-colors"
+                      >
+                        {sw ? 'Ongeza Bidhaa ya Kwanza' : 'Add First Product'}
+                      </button>
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1 custom-scrollbar">
@@ -3288,10 +3336,10 @@ export default function App() {
       />
 
       {/* Main Workspace Container */}
-      <main className="flex-1 min-w-0 transition-all duration-200 pt-16 md:pt-5 px-3.5 sm:px-5 lg:px-8 pb-10 animate-fade-in">
-        <div className="w-full max-w-7xl mx-auto space-y-4">
+      <main className="flex-1 min-w-0 transition-all duration-200 pt-16 md:pt-4 px-3 sm:px-5 lg:px-6 pb-8 animate-fade-in">
+        <div className="w-full max-w-[1440px] mx-auto space-y-3.5">
           {/* Top Workspace Header Matching Screenshot Layout */}
-          <header className="bg-white border border-slate-200 rounded-xl px-4 py-3 space-y-2.5 shadow-2xs">
+          <header className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 space-y-2 shadow-2xs">
             {/* Row 1: Breadcrumbs */}
             <div className="flex items-center justify-between gap-2 min-w-0 text-xs">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -3315,7 +3363,8 @@ export default function App() {
               </div>
             </div>
 
-            {/* Row 2: Action & Context Controls Bar */}
+            {/* Row 2: Action & Context Controls Bar (Dashboard only) */}
+            {activeTab === 'dashboard' && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {/* Language Switcher */}
               <div
@@ -3532,6 +3581,7 @@ export default function App() {
                 <span className="hidden xl:inline">{sw ? 'Funga App' : 'Exit App'}</span>
               </button>
             </div>
+            )}
           </header>
 
           {/* Live Sync Feedback Toasts */}
@@ -3579,11 +3629,28 @@ export default function App() {
             const showWeeklyJsonReminder =
               !demoActive && hasLocalData && daysSinceBackup >= 7 && !jsonReminderDismissed;
 
-            const showUpdateBanner = Boolean(availableUpdateInfo?.hasUpdate && !updateBannerDismissed);
+            const updateVersionKey = availableUpdateInfo?.latestVersion
+              ? `DukaOS_UpdateToastSeen_${availableUpdateInfo.latestVersion}`
+              : '';
+            const wasUpdateSeenOnce = (() => {
+              if (!updateVersionKey) return false;
+              try {
+                return localStorage.getItem(updateVersionKey) === '1';
+              } catch {
+                return false;
+              }
+            })();
+            const showUpdateBanner = Boolean(
+              availableUpdateInfo?.hasUpdate && !updateBannerDismissed && !wasUpdateSeenOnce
+            );
             const showPrivateBanner = Boolean(isPrivateModeRisk && !privateWarningDismissed);
             const showStorageBanner = Boolean(storageQuotaWarning);
             const showCloudPrompt = Boolean(
-              cloudAuthReady && (!cloudUser || !cloudEmailVerified) && !cloudPromptDismissed && !demoActive
+              activeTab === 'dashboard' &&
+                cloudAuthReady &&
+                (!cloudUser || !cloudEmailVerified) &&
+                !cloudPromptDismissed &&
+                !demoActive
             );
 
             const timeLeft = getLicenseTimeRemaining(activeLicense);
@@ -3597,8 +3664,8 @@ export default function App() {
             const isUrgentExpiry = timeLeft.expired || daysLeft <= 3;
 
             return (
-              <div className="space-y-2.5">
-                {!demoActive && <PWAInstallBanner language={language} />}
+              <div className="space-y-2">
+                {!demoActive && activeTab === 'dashboard' && <PWAInstallBanner language={language} />}
 
                 {demoActive && (
                   <div className="bg-gradient-to-r from-indigo-600 to-blue-600 text-white px-4 py-2.5 rounded-xl text-xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shadow-sm">
@@ -3652,42 +3719,62 @@ export default function App() {
                 )}
 
                 {showUpdateBanner && (
-                  <div className="bg-indigo-600 text-white px-4 py-2.5 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 text-amber-300 shrink-0" />
-                      <span>
-                        <strong>{sw ? 'Update Mpya Inapatikana: ' : 'System Update Available: '}</strong>
-                        {sw
-                          ? 'Toleo jipya lipo mtandaoni (data zako zitabaki salama).'
-                          : 'A newer version is live online (your business data remains safe).'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => void handleApplyUpdateNow()}
-                        disabled={applyingUpdate}
-                        className="px-3 py-1 rounded-lg bg-white hover:bg-slate-100 text-indigo-700 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <RefreshCw className={`h-3.5 w-3.5 ${applyingUpdate ? 'animate-spin' : ''}`} />
-                        <span>
-                          {applyingUpdate
-                            ? sw
-                              ? 'Inapakua...'
-                              : 'Updating...'
-                            : sw
-                            ? 'Pakua Update'
-                            : 'Update Now'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUpdateBannerDismissed(true)}
-                        className="px-1.5 py-1 text-white/80 hover:text-white font-bold cursor-pointer"
-                        aria-label="Dismiss update banner"
-                      >
-                        ✕
-                      </button>
+                  <div
+                    className="fixed bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-5 z-[95] w-[calc(100%-2rem)] max-w-sm"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <div className="bg-slate-900/95 text-white border border-slate-700/80 shadow-2xl backdrop-blur-md rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-8 w-8 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center shrink-0">
+                          <RefreshCw className={`h-4 w-4 text-emerald-400 ${applyingUpdate ? 'animate-spin' : ''}`} />
+                        </div>
+                        <div className="min-w-0 leading-tight">
+                          <div className="text-xs font-bold text-white truncate">
+                            {sw ? 'Update mpya ipo tayari' : 'New update ready'}
+                          </div>
+                          <div className="text-[11px] text-slate-300 truncate">
+                            {sw ? 'Data zako zote ziko salama.' : 'Your business data stays safe.'}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (availableUpdateInfo?.latestVersion) {
+                              try {
+                                localStorage.setItem(`DukaOS_UpdateToastSeen_${availableUpdateInfo.latestVersion}`, '1');
+                              } catch {
+                                // ignore
+                              }
+                            }
+                            setUpdateBannerDismissed(true);
+                            void handleApplyUpdateNow();
+                          }}
+                          disabled={applyingUpdate}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer transition-colors whitespace-nowrap"
+                        >
+                          {applyingUpdate ? (sw ? 'Inapakua...' : 'Updating...') : (sw ? 'Weka Sasa' : 'Update')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (availableUpdateInfo?.latestVersion) {
+                              try {
+                                localStorage.setItem(`DukaOS_UpdateToastSeen_${availableUpdateInfo.latestVersion}`, '1');
+                              } catch {
+                                // ignore
+                              }
+                            }
+                            setUpdateBannerDismissed(true);
+                          }}
+                          className="h-7 w-7 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center text-xs font-bold cursor-pointer transition-colors"
+                          aria-label="Dismiss update notice"
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -4856,6 +4943,39 @@ export default function App() {
           </div>
         </div>
       )}
+      {/* Mandatory WhatsApp Number Gate (un-dismissible until valid business WhatsApp is saved) */}
+      <RequiredWhatsAppModal
+        isOpen={
+          !isLiveDemoActive() &&
+          !subscriptionModalOpen &&
+          !isValidWhatsAppNumber(profile?.whatsapp)
+        }
+        language={language}
+        businessName={profile?.name}
+        initialValue={profile?.whatsapp || profile?.phone || ''}
+        onSave={(formattedPhone) => {
+          const currentProf = db.getProfile();
+          const hasCustomPhone =
+            Boolean(currentProf.phone?.trim()) &&
+            currentProf.phone.trim() !== '+255 754 000 111' &&
+            currentProf.phone.trim() !== '+255 784 222 333';
+          db.saveProfile(
+            {
+              ...currentProf,
+              whatsapp: formattedPhone,
+              phone: hasCustomPhone ? currentProf.phone : formattedPhone
+            },
+            currentUser.email || 'Owner'
+          );
+          markDirtyCloudModuleByStorageKey('SmartERP_Profile');
+          void syncLocalToVaultNow();
+          if (cloudUser && cloudEmailVerified && navigator.onLine) {
+            void runCloudSync(cloudUser, true);
+          }
+          window.dispatchEvent(new Event('storage'));
+          loadData();
+        }}
+      />
     </div>
   );
 }

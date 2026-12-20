@@ -66,8 +66,11 @@ import {
   ShopInviteRecord,
   ShopMemberRecord,
   ShopRole,
-  firebaseAuth
+  firebaseAuth,
+  connectGmailWithGoogle,
+  getGmailAccessToken
 } from '../utils/firebaseSync';
+import { sendEmailViaGmailApi } from '../utils/gmailSender';
 import { CloudAuthForm } from './CloudAuthForm';
 import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 
@@ -81,6 +84,9 @@ interface BackupSettings {
   cycle: 'manual' | 'five_days';
   enabled: boolean;
   lastBackupDate: string | null;
+  emailBackupAddress?: string;
+  autoEmailBackup?: boolean;
+  lastEmailBackupAt?: string | null;
 }
 
 export default function BackupHub({ language, userEmail }: BackupHubProps) {
@@ -97,6 +103,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [triggerSuccess, setTriggerSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [emailBackupSending, setEmailBackupSending] = useState(false);
+  const [emailBackupInput, setEmailBackupInput] = useState('');
+  const [gmailReady, setGmailReady] = useState(() => Boolean(getGmailAccessToken()));
 
   // Dynamic system report compiler states
   const [stockSummary, setStockSummary] = useState({ totalItems: 0, lowStockCount: 0, totalValuation: 0 });
@@ -190,10 +199,12 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
     const onOfflineBackup = () => {
       void refreshOfflineRecoveryList();
     };
+    const onGmailAuth = () => setGmailReady(Boolean(getGmailAccessToken()));
     window.addEventListener('cloud-sync-status', onMeta);
     window.addEventListener('shop-sync-meta', onShopMeta);
     window.addEventListener('cloud-auth-verified', onVerified);
     window.addEventListener('offline-backup-updated', onOfflineBackup);
+    window.addEventListener('gmail-auth-updated', onGmailAuth);
     void refreshOfflineRecoveryList();
     return () => {
       unsub();
@@ -201,6 +212,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       window.removeEventListener('shop-sync-meta', onShopMeta);
       window.removeEventListener('cloud-auth-verified', onVerified);
       window.removeEventListener('offline-backup-updated', onOfflineBackup);
+      window.removeEventListener('gmail-auth-updated', onGmailAuth);
     };
   }, []);
 
@@ -210,11 +222,19 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
     const stored = localStorage.getItem('SmartERP_BackupSettings_v2');
     if (stored) {
       try {
-        setSettings(JSON.parse(stored));
+        const parsed = JSON.parse(stored) as BackupSettings;
+        setSettings(parsed);
+        setEmailBackupInput(
+          parsed.emailBackupAddress ||
+            firebaseAuth.currentUser?.email ||
+            db.getProfile()?.email ||
+            ''
+        );
       } catch (e) {
         console.error("Error loaded backup settings", e);
       }
     } else {
+      setEmailBackupInput(firebaseAuth.currentUser?.email || db.getProfile()?.email || '');
       // Look up and fallback to profile whatsapp number if present
       const profile = db.getProfile();
       if (profile?.whatsapp) {
@@ -289,83 +309,206 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
     setTimeout(() => setSaveSuccess(false), 3000);
   };
 
-  const handleManualBackupTrigger = async () => {
-    setIsLoading(true);
-    
-    // Simulated live compiling sequence with zero-delay
-    setTimeout(() => {
-      const nowString = new Date().toLocaleTimeString() + ' ' + new Date().toLocaleDateString();
-      const updatedSettings = {
-        ...settings,
-        lastBackupDate: nowString
-      };
-      setSettings(updatedSettings);
-      localStorage.setItem('SmartERP_BackupSettings_v2', JSON.stringify(updatedSettings));
-      
-      setTriggerSuccess(true);
-      db.logAudit('CREATE', 'SystemBackup', `Generated system security backup summary manually and queued WhatsApp dispatch`, userEmail);
-      setIsLoading(false);
-      
-      // WhatsApp payload compiling
-      const profile = db.getProfile();
-      let msg = "";
+  const buildBackupReportText = (nowString: string): string => {
+    const profile = db.getProfile();
+    if (isSwahili) {
+      let msg = `HIFADHI YA MFUMO NA RIPOTI RASMI - ${profile?.name?.toUpperCase() || 'DUKA OS'}\n`;
+      msg += `Tarehe na Saa: ${nowString}\n`;
+      msg += `Mwendeshaji: ${cloudUser?.email || userEmail}\n`;
+      msg += `-----------------------------------------------\n\n`;
+      msg += `1. MAELEZO YA STOKI (INVENTORY)\n`;
+      msg += `• Jumla ya Bidhaa: ${stockSummary.totalItems} aina tofauti\n`;
+      msg += `• Bidhaa zenye upungufu: ${stockSummary.lowStockCount}\n`;
+      msg += `• Thamani ya Bidhaa Ghala: TZS ${stockSummary.totalValuation.toLocaleString()}\n\n`;
+      msg += `2. MAUZO (SIKU 7 ZILIZOPITA)\n`;
+      msg += `• Idadi ya miamala: ${recentSales.count}\n`;
+      msg += `• Jumla ya Mapato: TZS ${recentSales.totalVolume.toLocaleString()}\n\n`;
+      msg += `3. MZIGO ULIOINGIA (STOCK-INS)\n`;
+      msg += `• Oda zilizopokelewa: ${recentPurchases.count}\n`;
+      msg += `• Thamani ya mzigo: TZS ${recentPurchases.totalCost.toLocaleString()}\n\n`;
+      msg += `4. USALAMA & LOGINS (AUDIT)\n`;
+      msg += `• Vikao vya kuingia: ${loginActivities.length}\n`;
+      msg += `• Matukio ya mfumo: ${recentAudits.length}\n\n`;
+      msg += `Thibitisha ripoti: ${window.location.origin}/verify?type=backupReport&date=${encodeURIComponent(nowString)}&items=${stockSummary.totalItems}&sales=${recentSales.totalVolume}\n`;
+      return msg;
+    }
+    let msg = `CORE SYSTEM BACKUP REPORT - ${profile?.name?.toUpperCase() || 'DUKA OS'}\n`;
+    msg += `Timestamp: ${nowString}\n`;
+    msg += `Operator: ${cloudUser?.email || userEmail}\n`;
+    msg += `-----------------------------------------------\n\n`;
+    msg += `1. STOCK & WAREHOUSE\n`;
+    msg += `• Unique SKUs Registered: ${stockSummary.totalItems}\n`;
+    msg += `• Critical Reorder Alerts: ${stockSummary.lowStockCount}\n`;
+    msg += `• Asset Valuation: TZS ${stockSummary.totalValuation.toLocaleString()}\n\n`;
+    msg += `2. SALES (PAST 7 DAYS)\n`;
+    msg += `• Settled Transactions: ${recentSales.count}\n`;
+    msg += `• Total Revenues: TZS ${recentSales.totalVolume.toLocaleString()}\n\n`;
+    msg += `3. PURCHASES RECEIVED\n`;
+    msg += `• PO Restocks: ${recentPurchases.count}\n`;
+    msg += `• Goods Received Value: TZS ${recentPurchases.totalCost.toLocaleString()}\n\n`;
+    msg += `4. SECURITY & AUDIT LOGS\n`;
+    msg += `• Login Sessions: ${loginActivities.length}\n`;
+    msg += `• Audit Events: ${recentAudits.length}\n\n`;
+    msg += `Verify report: ${window.location.origin}/verify?type=backupReport&date=${encodeURIComponent(nowString)}&items=${stockSummary.totalItems}&sales=${recentSales.totalVolume}\n`;
+    return msg;
+  };
 
-      if (isSwahili) {
-        msg = `🔒 *HIFADHI YA MFUMO NA RIPOTI RASMI - ${profile?.name?.toUpperCase() || 'SMART ERP'}*\n`;
-        msg += `📅 *Tarehe na Saa:* ${nowString}\n`;
-        msg += `📱 *Mwendeshaji:* ${userEmail}\n`;
-        msg += `-----------------------------------------------\n\n`;
-        msg += `📊 *1. MAELEZO YA STOKI (INVENTORY)*\n`;
-        msg += `• Jumuia ya Bidhaa: ${stockSummary.totalItems} aina tofauti\n`;
-        msg += `• Bidhaa zenye upungufu: ${stockSummary.lowStockCount} (Inahitaji Restock)\n`;
-        msg += `• Thamani ya Bidhaa Ghala: TZS ${stockSummary.totalValuation.toLocaleString()}\n\n`;
-        msg += `📈 *2. MAUZO (SALES - SIKU 7 ZILIZOPITA)*\n`;
-        msg += `• Idadi ya Invoices zilizofanyika: ${recentSales.count}\n`;
-        msg += `• Jumla ya Mapato Mauzo: TZS ${recentSales.totalVolume.toLocaleString()}\n\n`;
-        msg += `📦 *3. MZIGO ULIOINGIA (STOCK-INS)*\n`;
-        msg += `• Ununuzi mpya (POs): ${recentPurchases.count} zilizopokelewa\n`;
-        msg += `• Thamani ya mzigo: TZS ${recentPurchases.totalCost.toLocaleString()}\n\n`;
-        msg += `🔑 *4. USALAMA & LOGINS (AUDIT)*\n`;
-        msg += `• Kuingia kwa watumishi (Logins hivi karibuni): ${loginActivities.length > 0 ? loginActivities.length : '0 active'}\n`;
-        msg += `• Matukio ya Mfumo Yaliyorekodiwa: ${recentAudits.length} matukio\n\n`;
-        msg += `-----------------------------------------------\n`;
-        msg += `📁 *Thibitisha Ripoti Kamili na PDF katika ERP yako:* \n${window.location.origin}/verify?type=backupReport&date=${encodeURIComponent(nowString)}&items=${stockSummary.totalItems}&sales=${recentSales.totalVolume}\n\n`;
-        msg += `_Hifadhi hii imetengenezwa kwa ulinzi wa kidijitali wa Smart ERP._`;
-      } else {
-        msg = `🔒 *CORE SYSTEM BACKUP & DISPATCH REPORT - ${profile?.name?.toUpperCase() || 'SMART ERP'}*\n`;
-        msg += `📅 *Timestamp:* ${nowString}\n`;
-        msg += `📱 *Operator:* ${userEmail}\n`;
-        msg += `-----------------------------------------------\n\n`;
-        msg += `📊 *1. STOCK & WAREHOUSE LEDGER*\n`;
-        msg += `• Unique SKUs Registered: ${stockSummary.totalItems}\n`;
-        msg += `• Critical Reorder Alerts: ${stockSummary.lowStockCount}\n`;
-        msg += `• Current Asset Valuation: TZS ${stockSummary.totalValuation.toLocaleString()}\n\n`;
-        msg += `📈 *2. COMMERCIAL OUTFLOW (PAST 7 DAYS)*\n`;
-        msg += `• Settled Transactions Count: ${recentSales.count}\n`;
-        msg += `• Total Revenues Generated: TZS ${recentSales.totalVolume.toLocaleString()}\n\n`;
-        msg += `📦 *3. SUPPLY REPLENISHMENTS (STOCK-IN)*\n`;
-        msg += `• Registered PO Restocks: ${recentPurchases.count}\n`;
-        msg += `• Value of Goods Received: TZS ${recentPurchases.totalCost.toLocaleString()}\n\n`;
-        msg += `🔑 *4. SECURITY ACCESS & LOGIN AUDIT*\n`;
-        msg += `• Employee Login Attendance sessions: ${loginActivities.length}\n`;
-        msg += `• System Trace audits compiled: ${recentAudits.length} logs\n\n`;
-        msg += `-----------------------------------------------\n`;
-        msg += `📁 *Review full certified system state & verification backup PDF here:* \n${window.location.origin}/verify?type=backupReport&date=${encodeURIComponent(nowString)}&items=${stockSummary.totalItems}&sales=${recentSales.totalVolume}\n\n`;
-        msg += `_Protected by Smart ERP Digital Security Hub._`;
+  const handleSendInstantEmailBackup = async (targetEmailOverride?: string) => {
+    const profile = db.getProfile();
+    const targetEmail = (
+      targetEmailOverride ||
+      emailBackupInput ||
+      cloudUser?.email ||
+      profile?.email ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+
+    if (!targetEmail || !targetEmail.includes('@')) {
+      setBackupToast({
+        type: 'error',
+        text: isSwahili
+          ? 'Tafadhali weka anwani sahihi ya Email ya kupokea backup.'
+          : 'Please enter a valid recipient email address for backup.'
+      });
+      return;
+    }
+
+    setEmailBackupSending(true);
+    const nowString = new Date().toLocaleTimeString() + ' ' + new Date().toLocaleDateString();
+    const subject = isSwahili
+      ? `DUKA OS Backup - ${profile?.name || 'Duka'} (${new Date().toISOString().split('T')[0]})`
+      : `DUKA OS Backup - ${profile?.name || 'Shop'} (${new Date().toISOString().split('T')[0]})`;
+    const body = buildBackupReportText(nowString);
+
+    try {
+      // Save preferred email immediately
+      const nextSettings: BackupSettings = {
+        ...settings,
+        emailBackupAddress: targetEmail
+      };
+      setSettings(nextSettings);
+      localStorage.setItem('SmartERP_BackupSettings_v2', JSON.stringify(nextSettings));
+
+      // Fast path 1: Gmail API if authorized in memory
+      if (getGmailAccessToken()) {
+        const gRes = await sendEmailViaGmailApi({
+          toEmail: targetEmail,
+          subject,
+          body,
+          fromName: profile?.name || 'Duka OS',
+          replyToEmail: cloudUser?.email || profile?.email || undefined
+        });
+        if (gRes.ok) {
+          const stamped = {
+            ...nextSettings,
+            lastEmailBackupAt: new Date().toISOString(),
+            lastBackupDate: nowString
+          };
+          setSettings(stamped);
+          localStorage.setItem('SmartERP_BackupSettings_v2', JSON.stringify(stamped));
+          db.logAudit('CREATE', 'EmailBackup', `Dispatched instant backup email via Gmail API to ${targetEmail}`, userEmail);
+          setBackupToast({
+            type: 'success',
+            text: isSwahili
+              ? `Backup ya Email imetumwa mara moja kwenda ${targetEmail} kupitia Gmail!`
+              : `Email backup sent immediately to ${targetEmail} via Gmail!`
+          });
+          return;
+        }
       }
 
-      // WhatsApp mobile-friendly trigger
-      const cleanPhone = settings.phone.replace(/\D/g, '');
-      const link = document.createElement("a");
+      // Fast path 2: Server SMTP proxy (/api/send-email)
+      const res = await fetch('/api/send-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          senderName: profile?.name || 'Duka OS',
+          senderEmail: cloudUser?.email || profile?.email || '',
+          recipientEmail: targetEmail,
+          subject,
+          body,
+          language
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        const stamped = {
+          ...nextSettings,
+          lastEmailBackupAt: new Date().toISOString(),
+          lastBackupDate: nowString
+        };
+        setSettings(stamped);
+        localStorage.setItem('SmartERP_BackupSettings_v2', JSON.stringify(stamped));
+        db.logAudit('CREATE', 'EmailBackup', `Dispatched instant backup email via SMTP to ${targetEmail}`, userEmail);
+        setBackupToast({
+          type: 'success',
+          text: isSwahili
+            ? `Backup ya Email imetumwa mara moja kwenda ${targetEmail}!`
+            : `Email backup sent immediately to ${targetEmail}!`
+        });
+      } else {
+        setBackupToast({
+          type: 'error',
+          text:
+            data?.error ||
+            (isSwahili
+              ? 'Bonyeza "Unganisha Gmail" hapa chini ili kutuma backup za email moja kwa moja bila kuchelewa.'
+              : 'Click "Authorize Gmail" below to send instant email backups directly without delay.')
+        });
+      }
+    } catch {
+      setBackupToast({
+        type: 'error',
+        text: isSwahili
+          ? 'Imeshindwa kuunganisha mtandao wa kutuma email. Angalia intaneti yako.'
+          : 'Failed to reach email dispatch service. Check your internet connection.'
+      });
+    } finally {
+      setEmailBackupSending(false);
+    }
+  };
+
+  const handleManualBackupTrigger = async () => {
+    setIsLoading(true);
+    const nowString = new Date().toLocaleTimeString() + ' ' + new Date().toLocaleDateString();
+    const updatedSettings = {
+      ...settings,
+      lastBackupDate: nowString
+    };
+    setSettings(updatedSettings);
+    localStorage.setItem('SmartERP_BackupSettings_v2', JSON.stringify(updatedSettings));
+
+    setTriggerSuccess(true);
+    db.logAudit('CREATE', 'SystemBackup', `Generated instant system security backup summary and queued dispatch`, userEmail);
+
+    // Trigger instant cloud sync in parallel if verified & online
+    if (cloudUser && cloudEmailVerified && typeof navigator !== 'undefined' && navigator.onLine) {
+      void syncWorkspaceToCloud(cloudUser).then(() => setCloudMeta(getLastCloudSyncMeta())).catch(() => {});
+    }
+
+    // Trigger instant email backup in parallel if enabled
+    if (settings.autoEmailBackup && (emailBackupInput || cloudUser?.email)) {
+      void handleSendInstantEmailBackup(emailBackupInput || cloudUser?.email || '');
+    }
+
+    const msg = buildBackupReportText(nowString);
+
+    // WhatsApp mobile-friendly trigger (zero artificial delay)
+    const cleanPhone = settings.phone.replace(/\D/g, '');
+    if (cleanPhone) {
+      const link = document.createElement('a');
       link.href = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(msg)}`;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+    }
 
-      setTimeout(() => setTriggerSuccess(false), 4000);
-    }, 1200);
+    setIsLoading(false);
+    setTimeout(() => setTriggerSuccess(false), 3500);
   };
 
   const downloadBackupPDF = () => {
@@ -662,36 +805,34 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
   const profile = db.getProfile();
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto select-none animate-fade-in text-xs text-slate-800 dark:text-slate-200">
+    <div className="space-y-4 select-none animate-fade-in text-xs text-slate-800 dark:text-slate-200">
       
       {/* HEADER SECTION */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 bg-white dark:bg-slate-950 rounded-2xl border border-slate-250 dark:border-slate-800">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="p-2 bg-slate-900/10 dark:bg-white/10 text-slate-900 dark:text-white rounded-xl">
-              <Database className="h-6 w-6" />
-            </span>
-            <div>
-              <h2 className="text-base font-black uppercase tracking-tight text-slate-900 dark:text-white">
-                {isSwahili ? 'Kitovu cha Hifadhi & WhatsApp (Backup Hub)' : 'System Automation Backups & WhatsApp Hub'}
-              </h2>
-              <p className="text-[10px] text-slate-400">
-                {isSwahili 
-                  ? 'Fanya nakala ya stoki, mizigo iliyoingia, ripoti za mauzo na logins na kuituma kwa mteja au sasa hivi.' 
-                  : 'Maintain enterprise compliance: compile, print, export, and secure transaction snapshots to digital streams.'}
-              </p>
-            </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4 py-3.5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 bg-slate-100 dark:bg-white/10 border border-slate-200/80 text-slate-700 dark:text-white rounded-lg flex items-center justify-center shrink-0">
+            <Database className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-snug">
+              {isSwahili ? 'Kitovu cha Hifadhi & WhatsApp (Backup Hub)' : 'System Automation Backups & WhatsApp Hub'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isSwahili 
+                ? 'Fanya nakala ya stoki, mizigo iliyoingia, ripoti za mauzo na logins na kuituma kwa mteja au sasa hivi.' 
+                : 'Maintain enterprise compliance: compile, print, export, and secure transaction snapshots to digital streams.'}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <span className={`px-2.5 py-1 text-[9.5px] font-black uppercase rounded-lg border flex items-center gap-1.5 ${
+        <div className="flex items-center gap-2 shrink-0">
+          <span className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border flex items-center gap-1.5 ${
             settings.enabled 
               ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-950' 
               : 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-900 dark:text-slate-400'
           }`}>
-            <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse"></span>
-            <span>{settings.enabled ? (isSwahili ? 'AUTO-BACKUP IPO ACTV' : 'AUTO-BACKUP ACTIVE') : (isSwahili ? 'AUTO-BACKUP IMEZIMWA' : 'AUTO-BACKUP SUSPENDED')}</span>
+            <span className="h-1.5 w-1.5 rounded-full bg-current"></span>
+            <span>{settings.enabled ? (isSwahili ? 'Auto-Backup Active' : 'Auto-Backup Active') : (isSwahili ? 'Auto-Backup Off' : 'Auto-Backup Suspended')}</span>
           </span>
           
           <button
@@ -1100,6 +1241,95 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                 </button>
               </>
             ) : null}
+          </div>
+        </div>
+
+        {/* Instant Email Backup Bar (Gmail API or Server SMTP, zero delay) */}
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Mail className="h-4 w-4 text-teal-700 shrink-0" />
+              <div className="min-w-0">
+                <span className="font-bold text-xs text-slate-900 block">
+                  {isSwahili ? 'Backup ya Haraka kwa Email (Moja kwa Moja)' : 'Instant Direct Email Backup'}
+                </span>
+                <span className="text-[10.5px] text-slate-500 block">
+                  {settings.lastEmailBackupAt
+                    ? isSwahili
+                      ? `Ilitumwa mwisho: ${new Date(settings.lastEmailBackupAt).toLocaleString()}`
+                      : `Last emailed: ${new Date(settings.lastEmailBackupAt).toLocaleString()}`
+                    : isSwahili
+                      ? 'Tuma ripoti ya stoki, mauzo na usalama moja kwa moja kwenye Email bila kuchelewa.'
+                      : 'Send stock, sales, and security backup summaries straight to your email with zero delay.'}
+                </span>
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={Boolean(settings.autoEmailBackup)}
+                onChange={e => {
+                  const next = { ...settings, autoEmailBackup: e.target.checked };
+                  setSettings(next);
+                  localStorage.setItem('SmartERP_BackupSettings_v2', JSON.stringify(next));
+                }}
+                className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+              />
+              <span>{isSwahili ? 'Auto-Email Backup' : 'Auto-Email on Trigger'}</span>
+            </label>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="email"
+              value={emailBackupInput}
+              onChange={e => setEmailBackupInput(e.target.value)}
+              placeholder={isSwahili ? 'Email ya kupokea backup (mf. duka@gmail.com)' : 'Recipient email (e.g. shop@gmail.com)'}
+              className="flex-1 min-w-0 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
+            />
+            {!gmailReady && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const { user } = await connectGmailWithGoogle();
+                    setCloudUser(user);
+                    setCloudEmailVerified(Boolean(user.emailVerified));
+                    setGmailReady(true);
+                    if (!emailBackupInput && user.email) setEmailBackupInput(user.email);
+                    setBackupToast({
+                      type: 'success',
+                      text: isSwahili
+                        ? `Gmail imeunganishwa (${user.email}). Sasa unaweza kutuma backup za email papo hapo!`
+                        : `Gmail connected (${user.email}). You can now send instant email backups!`
+                    });
+                  } catch (err) {
+                    setBackupToast({
+                      type: 'error',
+                      text: err instanceof Error ? err.message : 'Failed to connect Gmail.'
+                    });
+                  }
+                }}
+                className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              >
+                <Mail className="h-3.5 w-3.5 text-teal-700" />
+                <span>{isSwahili ? 'Unganisha Gmail' : 'Authorize Gmail'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={emailBackupSending}
+              onClick={() => void handleSendInstantEmailBackup()}
+              className="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50"
+            >
+              <Send className={`h-3.5 w-3.5 ${emailBackupSending ? 'animate-pulse' : ''}`} />
+              <span>
+                {emailBackupSending
+                  ? isSwahili ? 'Inatuma...' : 'Sending...'
+                  : isSwahili ? 'Tuma Backup Kwa Email' : 'Send Email Backup Now'}
+              </span>
+            </button>
           </div>
         </div>
 
@@ -1537,11 +1767,11 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         
         {/* LEFT COLUMN: CRITICAL CONFIGURATION SETTINGS (Col 5) */}
-        <div className="lg:col-span-5 space-y-6">
-          <form onSubmit={saveBackupSettings} className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-250 dark:border-slate-800 space-y-4">
+        <div className="lg:col-span-5 space-y-4">
+          <form onSubmit={saveBackupSettings} className="bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xs">
             <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b pb-2 dark:border-slate-850">
               <Settings className="h-4 w-4 text-slate-900 dark:text-white" />
               <span>{isSwahili ? 'MIPANGILIO YA HIFADHI NA RIPOTI' : 'REPORT CONFLICT CONFIGURATION'}</span>

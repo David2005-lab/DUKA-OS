@@ -535,6 +535,7 @@ export async function restoreOfflineRecoverySnapshot(
           // Never downgrade an active non-trial paid license unless snapshot is also valid non-trial
           if (!isLocalLicenseActivePaid(currentLic) || isLocalLicenseActivePaid(snapLic)) {
             try {
+              localStorage.removeItem('SmartERP_ActiveLicenseSeal_v1');
               localStorage.setItem(k, snapVal);
             } catch {
               // ignore
@@ -632,6 +633,7 @@ export async function hydrateLocalFromVaultIfNeeded(options?: {
           (!isLocalLicenseActivePaid(localLic) && isLocalLicenseActivePaid(vaultLic));
         if (shouldRecoverLicense) {
           try {
+            localStorage.removeItem('SmartERP_ActiveLicenseSeal_v1');
             localStorage.setItem(k, vaultVal);
             restoredCount++;
           } catch {

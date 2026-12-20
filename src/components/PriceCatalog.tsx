@@ -37,6 +37,12 @@ import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableC
 import GoogleSignInButton from './GoogleSignInButton';
 import { connectGmailWithGoogle, firebaseAuth, getGmailAccessToken } from '../utils/firebaseSync';
 import { EmailAttachment, sendEmailViaGmailApi } from '../utils/gmailSender';
+import {
+  DocumentLetterhead,
+  OfficialRubberStamp,
+  PaymentDetailsStrip,
+  DocumentSignatureRow
+} from './doc/OfficialDocPrimitives';
 
 interface PriceCatalogProps {
   language: LanguageCode;
@@ -572,38 +578,37 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
   const quotationItems = selectedList.length > 0 ? selectedList : filteredProducts.slice(0, 8);
 
   return (
-    <div className="space-y-6 animate-fade-in text-xs">
+    <div className="space-y-4 animate-fade-in text-xs">
       
-      {/* Title block with elegant glass visual accent */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-sm relative overflow-hidden">
-        <div className="absolute right-0 top-0 h-full w-1/3 bg-radial-gradient from-slate-500/5 to-transparent pointer-events-none" />
-        <div className="space-y-1 relative z-10">
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl">
-              <Tag className="h-5 w-5" />
-            </div>
-            <h2 className="text-sm font-black uppercase tracking-tight text-slate-800 dark:text-white">
+      {/* Title block */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-3.5 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-3 shadow-2xs">
+        <div className="flex items-start sm:items-center gap-3">
+          <div className="h-9 w-9 bg-slate-100 dark:bg-slate-800 border border-slate-200/80 text-slate-700 dark:text-slate-100 rounded-lg flex items-center justify-center shrink-0">
+            <Tag className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-snug">
               {language === 'SW' ? 'Katalugu ya Bei (Jumla na Reja Reja)' : 'Wholesale & Retail Price Sheet'}
             </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-2xl">
+              {language === 'SW' 
+                ? 'Tazama na utume orodha ya bei ya bidhaa kwa wateja wako wa Reja Reja na Jumla. Unaweza kupakua brosha, kuhariri ujumbe, au kufungua PDF ya ankara ya kielektroniki.'
+                : 'Browse and share interactive product price matrix. Filter by category, select preferred items, upload pricing sheets and generate dynamic quotation PDFs.'}
+            </p>
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-xl">
-            {language === 'SW' 
-              ? 'Tazama na utume orodha ya bei ya bidhaa kwa wateja wako wa Reja Reja na Jumla. Unaweza kupakua brosha, kuhariri ujumbe, au kufungua PDF ya ankara ya kielektroniki.'
-              : 'Browse and share interactive product price matrix. Filter by category, select preferred items, upload pricing sheets and generate dynamic quotation PDFs.'}
-          </p>
         </div>
 
-        <div className="flex gap-2 shrink-0">
+        <div className="flex flex-wrap gap-2 shrink-0">
           <button 
             type="button"
             onClick={() => {
               setQuotationNumber(`QTN-${Date.now().toString().substring(5)}`);
               setIsPdfModalOpen(true);
             }}
-            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg font-black uppercase tracking-wider text-[10px] transition-colors shadow-sm"
+            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-lg font-semibold text-xs transition-colors shadow-2xs cursor-pointer"
           >
             <Printer className="h-3.5 w-3.5" />
-            <span>{language === 'SW' ? 'Tengeneza PDF ya Bei 📄' : 'Generate Quote PDF 📄'}</span>
+            <span>{language === 'SW' ? 'Tengeneza PDF ya Bei' : 'Generate Quote PDF'}</span>
           </button>
           
           <button 
@@ -611,7 +616,7 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
               setProducts(db.getProducts());
               setProfile(db.getProfile());
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg font-extrabold transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg font-semibold text-xs transition-colors cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>{language === 'SW' ? 'Rudisha' : 'Sync'}</span>
@@ -619,11 +624,11 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         
         {/* Left Column: Interactive Price Menu View (Col 7) */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-white dark:bg-slate-950 p-4 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-4">
+          <div className="bg-white dark:bg-slate-950 p-4 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs space-y-4">
             
             {/* Filtering controls */}
             <div className="flex flex-col sm:flex-row gap-3">
@@ -1341,249 +1346,168 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
             </div>
 
             {/* PRINT CANVAS SHEET CONTAINER */}
-            <div className="flex-1 overflow-y-auto p-8 bg-white text-slate-900 font-sans print:static print:overflow-visible print:p-0" id="quotation-printable-canvas">
-              
-              {/* Header block with Logo and Company Info */}
-              <div className="flex justify-between items-start border-b pb-6 mb-6">
-                
-                {/* Brand Visual Logo */}
-                <div>
-                  {profile?.logoUrl ? (
-                    <img src={profile.logoUrl} className="h-14 w-auto object-contain mb-2 max-w-[160px]" alt="Logo" referrerPolicy="no-referrer" />
-                  ) : (
-                    <div className="text-slate-900 font-sans font-black tracking-tighter text-lg bg-slate-100 px-3.5 py-2 border border-slate-300 rounded-xl uppercase inline-block mb-2">
-                      🏢 {profile?.name || 'DUKA OS Enterprise'}
-                    </div>
-                  )}
-                  <h1 className="text-xl font-black tracking-tight uppercase text-slate-900">
-                    {language === 'SW' ? 'MAKADIRIO YA BEI / QUOTATION' : 'OFFICIAL PRICING QUOTATION'}
-                  </h1>
-                  <span className="text-[10px] font-mono text-slate-500 uppercase tracking-widest block mt-0.5">
-                    No: {quotationNumber}
-                  </span>
-                </div>
+            <div className="flex-1 overflow-y-auto p-6 sm:p-9 bg-white text-slate-900 font-sans print:static print:overflow-visible print:p-0" id="quotation-printable-canvas">
+              {(() => {
+                const quoteTotal = quotationItems.reduce(
+                  (sum, item) =>
+                    sum +
+                    (pricingType === 'wholesale'
+                      ? item.wholesalePrice || item.sellingPrice
+                      : item.sellingPrice),
+                  0
+                );
+                const issueDate = new Date().toISOString().split('T')[0];
+                const validUntil = new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().split('T')[0];
+                const qrPayload = buildQuotationQrPayload(
+                  {
+                    quotationNumber,
+                    clientName: clientName || 'Walk-In Customer',
+                    date: issueDate,
+                    pricingType,
+                    grandTotal: quoteTotal,
+                    salesperson: userEmail,
+                    items: quotationItems.map(item => ({
+                      productName: item.name,
+                      qty: 1,
+                      price:
+                        pricingType === 'wholesale'
+                          ? item.wholesalePrice || item.sellingPrice
+                          : item.sellingPrice
+                    }))
+                  },
+                  profile,
+                  'details'
+                );
 
-                {/* Secure Quotation QR Stamp with full details */}
-                <div className="text-right">
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-dashed flex items-center gap-2.5">
-                    <div className="bg-white p-1 rounded border shrink-0">
-                      <QRCodeSVG
-                        value={buildQuotationQrPayload(
-                          {
-                            quotationNumber,
-                            clientName: clientName || 'Cash Customer',
-                            date: new Date().toISOString().split('T')[0],
-                            pricingType,
-                            grandTotal: quotationItems.reduce(
-                              (sum, item) =>
-                                sum +
-                                (pricingType === 'wholesale'
-                                  ? item.wholesalePrice || item.sellingPrice
-                                  : item.sellingPrice),
-                              0
-                            ),
-                            salesperson: userEmail,
-                            items: quotationItems.map(item => ({
-                              productName: item.name,
-                              qty: 1,
-                              price:
-                                pricingType === 'wholesale'
-                                  ? item.wholesalePrice || item.sellingPrice
-                                  : item.sellingPrice
-                            }))
-                          },
-                          profile,
-                          'details'
-                        )}
-                        size={88}
-                        level="L"
-                        fgColor="#000000"
-                        bgColor="#ffffff"
-                        includeMargin={true}
-                      />
-                    </div>
-                    <div className="text-left font-mono text-[8.5px] leading-snug text-slate-600 space-y-0.5">
-                      <span className="font-extrabold text-slate-900 block">VERIFIED QUOTATION QR</span>
-                      <div>Quote No: <strong>{quotationNumber}</strong></div>
-                      <div>Client: <strong>{clientName || 'Cash Customer'}</strong> ({pricingType.toUpperCase()})</div>
-                      <div>Items: <strong>{quotationItems.length}</strong> • Date: {new Date().toLocaleDateString('en-US')}</div>
-                    </div>
-                  </div>
-                </div>
-
-              </div>
-
-              {/* CRM Seller & Buyer Contact blocks */}
-              <div className="grid grid-cols-2 gap-8 text-xs mb-6 pb-6 border-b border-slate-100">
-                
-                {/* Seller Side */}
-                <div>
-                  <span className="font-bold text-[9.5px] text-slate-400 uppercase tracking-widest block mb-1">Seller Details:</span>
-                  <div className="space-y-1">
-                    <strong className="text-slate-800 text-sm">{profile?.name || 'DUKA OS ENTERPRISE'}</strong>
-                    <div className="text-slate-500 font-medium leading-normal space-y-0.5 mt-0.5">
-                      {profile?.district && profile?.region && (
-                        <div>📍 Location: {profile.district}, {profile.region} - {profile.country || 'Tanzania'}</div>
-                      )}
-                      {profile?.address && <div>Address: {profile.address}</div>}
-                      <div>TIN Code: <span className="font-bold font-mono text-slate-800">{profile?.tinNumber || '00-000-000'}</span></div>
-                      <div>VAT Registration: <span className="font-mono text-slate-800">{profile?.vatNumber || 'VAT-XXX'}</span></div>
-                      <div>Email Support: {profile?.email || 'sales@dukaos.co.tz'}</div>
-                      <div>Contact Line: {profile?.phone || '+255 754 000 111'}</div>
-                      <div>WhatsApp Channel: {profile?.whatsapp || '+255 784 222 333'}</div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Buyer Client Side */}
-                <div>
-                  <span className="font-bold text-[9.5px] text-slate-400 uppercase tracking-widest block mb-1">Client Details:</span>
-                  <div className="space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    {clientName.trim() ? (
-                      <strong className="text-slate-900 text-sm uppercase block">🎯 {clientName.trim()}</strong>
-                    ) : (
-                      <em className="text-slate-400 block">Valued Walk-In Customer</em>
-                    )}
-                    
-                    <div className="text-slate-600 font-medium leading-normal space-y-1 mt-1 pl-1">
-                      {customerPhone.trim() && (
-                        <div>📞 Phone: <span className="font-bold font-mono">{customerPhone}</span></div>
-                      )}
-                      {customerEmail.trim() && (
-                        <div>✉️ Email Address: <span className="font-mono">{customerEmail}</span></div>
-                      )}
-                      <div className="text-[9.5px] text-slate-400 pt-1.5 border-t border-slate-200 mt-1.5">
-                        Quote Issued: <span className="font-bold font-mono text-slate-700">{new Date().toLocaleDateString()}</span>
-                      </div>
-                      <div className="text-[9.5px] text-slate-400">
-                        Quotation Valid until: <span className="font-bold font-mono text-slate-600">{new Date(Date.now() + 14 * 24 * 3600 * 1000).toLocaleDateString()}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-              </div>
-
-              {/* Items price listing table */}
-              <div>
-                <span className="font-bold text-[9.5px] text-slate-400 uppercase tracking-widest block mb-1">Price Catalog Listing Matrix:</span>
-                <table className="w-full text-left border-collapse text-xs mb-6">
-                  <thead>
-                    <tr className="bg-slate-50 text-slate-500 font-extrabold uppercase text-[9px] tracking-wider border-b border-t">
-                      <th className="py-2 px-3 w-8 text-center">S/N</th>
-                      <th className="py-2 px-3">Item Name & SKU</th>
-                      <th className="py-2 px-3">Logistics Category</th>
-                      <th className="py-2 px-3 text-right font-black">Selling Price (TZS)</th>
-                      <th className="py-2 px-3 text-center">Branch Stock Available</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {quotationItems.map((item, index) => {
-                      const branchQty = item.branchStock[currentBranch] ?? item.quantity ?? 0;
-                      return (
-                        <tr key={item.id} className="hover:bg-slate-50/50">
-                          <td className="py-3 px-3 text-center font-bold font-mono text-[11px]">{index + 1}</td>
-                          <td className="py-3 px-3">
-                            <span className="font-extrabold text-slate-900 uppercase">{item.name}</span>
-                            <span className="block text-[8.5px] text-slate-400 font-mono mt-0.5">SKU: {item.sku}</span>
-                          </td>
-                          <td className="py-3 px-3">
-                            <span className="bg-slate-100 text-slate-705 px-1.5 py-0.5 rounded text-[9.5px] font-semibold uppercase">{item.category}</span>
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-black text-slate-800">
-                            {(pricingType === 'wholesale' ? (item.wholesalePrice || item.sellingPrice) : item.sellingPrice).toLocaleString()} TZS
-                          </td>
-                          <td className="py-3 px-3 text-center font-extrabold font-mono text-slate-900">
-                            {branchQty > 0 ? `${branchQty} pcs` : 'Out of Stock ❌'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Bottom Terms, Stamp, Signature block */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-end border-t pt-6 text-xs">
-                
-                {/* Left block notes */}
-                <div className="space-y-4 font-medium text-slate-500 pl-1 leading-relaxed text-[10.5px]">
-                  <div>
-                    <h4 className="font-black text-slate-800 uppercase text-[9.5px] tracking-widest block mb-1">Standard Quotation Conditions:</h4>
-                    <ol className="list-decimal list-inside space-y-0.5">
-                      <li>All quoted prices are verified in our official Duka OS catalog.</li>
-                      <li>Volume discounts and wholesale tiers depend on final order quantities.</li>
-                      <li>All payments must be made through our official company accounts.</li>
-                    </ol>
-                  </div>
-                  
-                  {profile?.companyStamp && (
-                    <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 italic text-[10px] font-serif">
-                      🔒 Official Seal: "{profile.companyStamp}"
-                    </div>
-                  )}
-                </div>
-
-                {/* Right block stamp & verification QR code block */}
-                <div className="flex items-center justify-center gap-4 flex-wrap md:flex-nowrap">
-                  <div className="flex flex-col items-center justify-center text-center p-2.5 bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-dashed border-slate-200">
-                    <QRCodeSVG 
-                      value={buildQuotationQrPayload(
-                        {
-                          quotationNumber,
-                          clientName: clientName || 'Cash Customer',
-                          date: new Date().toISOString().split('T')[0],
-                          pricingType,
-                          grandTotal: quotationItems.reduce(
-                            (sum, item) =>
-                              sum +
-                              (pricingType === 'wholesale'
-                                ? item.wholesalePrice || item.sellingPrice
-                                : item.sellingPrice),
-                            0
-                          ),
-                          salesperson: userEmail,
-                          items: quotationItems.map(item => ({
-                            productName: item.name,
-                            qty: 1,
-                            price:
-                              pricingType === 'wholesale'
-                                ? item.wholesalePrice || item.sellingPrice
-                                : item.sellingPrice
-                          }))
-                        },
-                        profile,
-                        'details'
-                      )}
-                      size={96}
-                      level="L"
-                      fgColor="#000000"
-                      bgColor="#ffffff"
-                      includeMargin={true}
+                return (
+                  <div className="space-y-5 max-w-[780px] mx-auto">
+                    <DocumentLetterhead
+                      profile={profile}
+                      documentTitle={language === 'SW' ? 'MAKADIRIO YA BEI' : 'OFFICIAL QUOTATION'}
+                      documentSubtitle={language === 'SW' ? 'Nukuu Rasmi ya Bei za Bidhaa' : 'Official Pricing Estimate & Availability'}
+                      documentNumber={quotationNumber}
+                      tone="Modern"
+                      metaRows={[
+                        { label: language === 'SW' ? 'Tarehe' : 'Issued', value: issueDate },
+                        { label: language === 'SW' ? 'Mwisho Uhalali' : 'Valid Until', value: validUntil },
+                        { label: language === 'SW' ? 'Kiwango' : 'Tier', value: pricingType.toUpperCase(), mono: false }
+                      ]}
                     />
-                    <span className="text-[7.5px] uppercase font-bold text-slate-700 mt-1 block">
-                      {quotationNumber} • {clientName || 'Cash Customer'}
-                    </span>
-                    <span className="text-[7px] font-mono text-slate-500 block">
-                      Total: TZS {quotationItems.reduce((sum, item) => sum + (pricingType === 'wholesale' ? (item.wholesalePrice || item.sellingPrice) : item.sellingPrice), 0).toLocaleString()}
-                    </span>
-                  </div>
 
-                  <div className="flex flex-col items-center justify-center text-center">
-                    <div className="border-4 border-double border-slate-900 text-slate-900 dark:border-slate-200 dark:text-slate-100 rounded-full h-28 w-28 p-2 flex flex-col justify-center items-center select-none font-bold scale-90">
-                      <span className="text-[7px] uppercase font-black font-sans shrink-0 truncate max-w-[80px]">{profile?.name ? profile.name.substring(0, 18) : 'DUKA OS'}</span>
-                      <span className="text-[10px] uppercase font-black tracking-widest shrink-0 py-0.5">CERTIFIED</span>
-                      <span className="text-[7px] italic shrink-0 leading-none">Smart ERP</span>
-                      <span className="text-[7px] uppercase mt-0.5 shrink-0 font-mono text-slate-500">{new Date().getFullYear()} SECURE</span>
+                    {/* Client & Estimated Total Anchor */}
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-stretch text-[11px]">
+                      <div className="sm:col-span-7 space-y-1">
+                        <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                          {language === 'SW' ? 'Imeandaliwa Kwa (Mteja)' : 'Prepared For'}
+                        </div>
+                        <div className="text-sm font-extrabold text-slate-900">
+                          {clientName.trim() || (language === 'SW' ? 'Mteja wa Dukani' : 'Valued Walk-In Customer')}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono text-slate-600">
+                          {customerPhone.trim() && <span>Tel: {customerPhone}</span>}
+                          {customerEmail.trim() && <span>{customerEmail}</span>}
+                        </div>
+                      </div>
+                      <div className="sm:col-span-5 border border-slate-200 bg-slate-50/70 rounded-md p-3.5 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                            {language === 'SW' ? 'Jumla ya Makadirio' : 'Estimated Total'}
+                          </div>
+                          <div className="text-xl font-black font-mono tabular-nums text-slate-950 mt-0.5">
+                            TZS {quoteTotal.toLocaleString()}
+                          </div>
+                          <div className="text-[9.5px] text-slate-500 mt-0.5">
+                            {quotationItems.length} {language === 'SW' ? 'bidhaa' : quotationItems.length === 1 ? 'item' : 'items'}
+                          </div>
+                        </div>
+                        <OfficialRubberStamp label="QUOTATION" subLabel={issueDate} tone="quote" />
+                      </div>
                     </div>
-                    <span className="text-[9px] font-mono text-slate-400 mt-1 block pl-1">
-                      Authorized Electronic Seal
-                    </span>
+
+                    {/* Numbered Price Table */}
+                    <div className="border border-slate-300 rounded-sm overflow-hidden">
+                      <table className="w-full text-left border-collapse text-[11px]">
+                        <thead>
+                          <tr className="bg-slate-900 text-white uppercase text-[9px] font-bold tracking-wider">
+                            <th className="py-2.5 px-2.5 text-center w-9">#</th>
+                            <th className="py-2.5 px-3">{language === 'SW' ? 'Bidhaa & SKU' : 'Item Name & SKU'}</th>
+                            <th className="py-2.5 px-3">{language === 'SW' ? 'Kundi' : 'Category'}</th>
+                            <th className="py-2.5 px-3 text-right">{language === 'SW' ? 'Bei (TZS)' : 'Unit Price (TZS)'}</th>
+                            <th className="py-2.5 px-3 text-center w-24">{language === 'SW' ? 'Hisa' : 'Availability'}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {quotationItems.map((item, index) => {
+                            const branchQty = item.branchStock[currentBranch] ?? item.quantity ?? 0;
+                            const price = pricingType === 'wholesale' ? (item.wholesalePrice || item.sellingPrice) : item.sellingPrice;
+                            return (
+                              <tr key={item.id} className={index % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}>
+                                <td className="py-2.5 px-2.5 text-center font-mono text-[10px] text-slate-500 tabular-nums">{index + 1}</td>
+                                <td className="py-2.5 px-3">
+                                  <div className="font-bold text-slate-900">{item.name}</div>
+                                  {item.sku && <div className="text-[9px] font-mono text-slate-500">SKU: {item.sku}</div>}
+                                </td>
+                                <td className="py-2.5 px-3 text-[10px] text-slate-600">{item.category}</td>
+                                <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-950 tabular-nums">
+                                  {price.toLocaleString()}
+                                </td>
+                                <td className="py-2.5 px-3 text-center font-mono text-[10px] font-semibold">
+                                  {branchQty > 0 ? (
+                                    <span className="text-emerald-700">{branchQty} pcs</span>
+                                  ) : (
+                                    <span className="text-rose-700">{language === 'SW' ? 'Imeisha' : 'Out of Stock'}</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <PaymentDetailsStrip profile={profile} language={language} />
+
+                    {/* Terms & Conditions */}
+                    <div className="text-[9.5px] text-slate-600 leading-relaxed border-t border-slate-200 pt-3">
+                      <div className="font-bold uppercase tracking-wider text-slate-800 mb-1">
+                        {language === 'SW' ? 'Masharti ya Nukuu:' : 'Terms & Conditions:'}
+                      </div>
+                      <ol className="list-decimal list-inside space-y-0.5">
+                        <li>{language === 'SW' ? 'Bei hizi ni rasmi na zinatumika hadi tarehe ya mwisho iliyoonyeshwa hapo juu.' : 'Quoted prices are official and remain valid until the expiry date listed above.'}</li>
+                        <li>{language === 'SW' ? 'Punguzo la jumla linategemea idadi ya mwisho ya agizo.' : 'Volume and wholesale discounts depend on final confirmed order quantities.'}</li>
+                        <li>{language === 'SW' ? 'Malipo yote yafanywe kupitia njia rasmi za biashara zilizoonyeshwa.' : 'All payments should be made exclusively through the official channels listed.'}</li>
+                      </ol>
+                    </div>
+
+                    <DocumentSignatureRow
+                      profile={profile}
+                      preparedBy={userEmail || 'Sales Officer'}
+                      customerLabel={language === 'SW' ? 'Imekubaliwa na Mteja' : 'Accepted By Client'}
+                      dateLabel={issueDate}
+                      language={language}
+                    />
+
+                    <div className="qr-seal-block print-avoid-break flex items-center justify-between gap-4 pt-3.5 border-t border-slate-200 text-[9px] text-slate-500">
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-slate-800 uppercase tracking-wider">
+                          {language === 'SW' ? 'Uhakiki wa Dijitali (QR)' : 'Verified Quotation QR'}
+                        </div>
+                        <div className="font-mono">{quotationNumber} · {issueDate} · {pricingType.toUpperCase()}</div>
+                      </div>
+                      <div className="bg-white p-1 border border-slate-200 rounded-sm shrink-0">
+                        <QRCodeSVG
+                          value={qrPayload}
+                          size={72}
+                          level="L"
+                          fgColor="#0f172a"
+                          bgColor="#ffffff"
+                          includeMargin={false}
+                        />
+                      </div>
+                    </div>
                   </div>
-                </div>
-
-              </div>
-
+                );
+              })()}
             </div>
 
           </div>

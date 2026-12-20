@@ -592,12 +592,12 @@ export default function EcommerceStore({
       className={
         isTabletKiosk
           ? 'fixed inset-0 z-[9990] bg-slate-50 overflow-y-auto p-4 sm:p-6 text-xs text-slate-900'
-          : 'space-y-5 text-xs relative animate-fade-in text-slate-800'
+          : 'space-y-4 text-xs relative animate-fade-in text-slate-800'
       }
     >
-      <div className={isTabletKiosk ? 'max-w-7xl mx-auto space-y-5' : 'space-y-5'}>
+      <div className={isTabletKiosk ? 'max-w-7xl mx-auto space-y-4' : 'space-y-4'}>
         {/* Shop Identity, Contact Info & Storefront Mode Controls */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 shadow-2xs">
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
             {profile.logoUrl ? (
               <img

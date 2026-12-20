@@ -12,6 +12,7 @@ const generateDocumentHtml = (elementId: string, docTitle: string = 'Document'):
   const isThermal = targetElement.className.includes('Thermal') || 
                     targetElement.innerHTML.includes('Thermal') || 
                     elementId.toLowerCase().includes('receipt') || 
+                    elementId.toLowerCase().includes('pharmacy-label') ||
                     targetElement.innerHTML.includes('POS TRANSACTION RECEIPT') ||
                     targetElement.innerHTML.includes('PROFORMA QUOTE SLIP');
 
@@ -63,7 +64,8 @@ const generateDocumentHtml = (elementId: string, docTitle: string = 'Document'):
           background: #ffffff !important;
           color: #000000 !important;
         }
-        #receipt-printable-canvas {
+        #receipt-printable-canvas,
+        #pharmacy-label-canvas {
           display: block !important;
           width: 80mm !important;
           max-width: 80mm !important;
@@ -94,12 +96,20 @@ const generateDocumentHtml = (elementId: string, docTitle: string = 'Document'):
           background: #ffffff !important;
           color: #000000 !important;
         }
-        * {
+        /* Preserve authentic stationery, table headers, and ink stamp colors on A4 PDFs; keep thermal pure B&W */
+        ${isThermal ? `
+        #receipt-printable-canvas, #receipt-printable-canvas *,
+        #pharmacy-label-canvas, #pharmacy-label-canvas *,
+        #doc-printer-canvas, #doc-printer-canvas * {
           color: #000000 !important;
-          border-color: #e2e8f0 !important;
+          border-color: #111827 !important;
+        }
+        ` : `
+        .print-container {
           box-shadow: none !important;
           text-shadow: none !important;
         }
+        `}
 
         /* Dynamically set standard page layout styles depending on target template */
         @page {
@@ -215,7 +225,14 @@ export const downloadDocumentFile = (elementId: string, docTitle: string = 'Docu
   }, 100);
 };
 
-export const printElement = (elementId: string, docTitle: string = 'Document', skipPreview: boolean = false) => {
+export const printElement = (
+  elementId: string,
+  docTitle: string = 'Document',
+  skipPreview: boolean = false,
+  thermalWidthMm?: '58mm' | '80mm',
+  inkSaver: boolean = false,
+  paddingMm?: number
+) => {
   const targetElement = document.getElementById(elementId);
   if (!targetElement) {
     console.error(`[Print Utility] Target element with ID "${elementId}" not found. Falling back to whole page print.`);
@@ -223,13 +240,18 @@ export const printElement = (elementId: string, docTitle: string = 'Document', s
     return;
   }
 
-  // If we should not skip the preview, dispatch a custom event to open the gorgeous PrintPreviewModal instead!
+  const isThermal =
+    Boolean(thermalWidthMm) ||
+    elementId.toLowerCase().includes('receipt') ||
+    elementId.toLowerCase().includes('pharmacy-label') ||
+    elementId.toLowerCase().includes('pos') ||
+    targetElement.className.includes('Thermal') ||
+    targetElement.innerHTML.includes('Thermal') ||
+    targetElement.innerHTML.includes('POS TRANSACTION RECEIPT') ||
+    targetElement.innerHTML.includes('PROFORMA QUOTE SLIP');
+
+  // If we should not skip the preview, dispatch a custom event to open the PrintPreviewModal instead
   if (!skipPreview) {
-    const isThermal = elementId.toLowerCase().includes('receipt') || 
-                      elementId.toLowerCase().includes('pos') || 
-                      targetElement.innerHTML.includes('Thermal') || 
-                      targetElement.innerHTML.includes('POS TRANSACTION RECEIPT');
-                      
     const event = new CustomEvent('open-print-preview', {
       detail: {
         elementId,
@@ -241,6 +263,9 @@ export const printElement = (elementId: string, docTitle: string = 'Document', s
     return;
   }
 
+  const resolvedThermalWidth = thermalWidthMm || '80mm';
+  const resolvedPadding = paddingMm !== undefined ? `${paddingMm}mm` : isThermal ? '2mm' : '10mm';
+
   // 1. Maintain the custom title during printing
   const originalTitle = document.title;
   document.title = docTitle;
@@ -248,6 +273,7 @@ export const printElement = (elementId: string, docTitle: string = 'Document', s
   // 2. Clone the element to print to prevent modifying state of current screen
   const printWrapper = document.createElement('div');
   printWrapper.id = 'direct-print-wrapper';
+  printWrapper.setAttribute('data-thermal', isThermal ? 'true' : 'false');
   printWrapper.className = targetElement.className + ' bg-white text-black';
   printWrapper.innerHTML = targetElement.innerHTML;
 
@@ -256,12 +282,21 @@ export const printElement = (elementId: string, docTitle: string = 'Document', s
   style.id = 'direct-print-helper-style';
   style.innerHTML = `
     @media print {
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
       /* Hide all default page content wrappers */
       body > :not(#direct-print-wrapper) {
         display: none !important;
         visibility: hidden !important;
       }
-      /* Ensure other UI overlays, overlays, sidebars, buttons, or any dialog forms are absolutely gone */
+      /* Ensure other UI overlays, sidebars, buttons, or any dialog forms are gone */
       aside, nav, header, footer, button, select, input, .no-print, .no-print-area {
         display: none !important;
         visibility: hidden !important;
@@ -270,35 +305,51 @@ export const printElement = (elementId: string, docTitle: string = 'Document', s
         padding: 0 !important;
         margin: 0 !important;
       }
-      /* Expand target wrapper to occupy the entire paper sheet */
+      /* Expand target wrapper cleanly for mobile & desktop spoolers */
       body > #direct-print-wrapper {
         display: block !important;
         visibility: visible !important;
-        position: absolute !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100% !important;
+        position: static !important;
+        width: ${isThermal ? resolvedThermalWidth : '100%'} !important;
+        max-width: ${isThermal ? resolvedThermalWidth : '100%'} !important;
+        min-width: 0 !important;
         height: auto !important;
         background: #ffffff !important;
         color: #000000 !important;
-        padding: 10mm !important;
+        padding: ${resolvedPadding} !important;
+        margin: 0 auto !important;
         box-shadow: none !important;
         border: none !important;
+        box-sizing: border-box !important;
+        overflow: visible !important;
       }
-      /* Retain full color density during printing */
-      * {
+      body > #direct-print-wrapper * {
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+        word-wrap: break-word !important;
+        overflow-wrap: break-word !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
         color-adjust: exact !important;
       }
-      /* Auto handle thermal roll widths */
-      body > #direct-print-wrapper.Thermal,
-      body > #direct-print-wrapper [class*="Thermal"],
-      body > #direct-print-wrapper#receipt-printable-canvas {
-        width: 80mm !important;
-        max-width: 80mm !important;
-        padding: 2mm !important;
-        margin: 0 auto !important;
+      ${inkSaver ? `
+        body > #direct-print-wrapper * {
+          color: #000000 !important;
+          background-color: #ffffff !important;
+          background-image: none !important;
+          border-color: #000000 !important;
+          box-shadow: none !important;
+          text-shadow: none !important;
+        }
+      ` : ''}
+      @page {
+        size: ${isThermal ? `${resolvedThermalWidth} auto` : 'A4 portrait'};
+        margin: ${isThermal ? '2mm' : '12mm'} !important;
+      }
+    }
+    @media screen {
+      #direct-print-wrapper {
+        display: none !important;
       }
     }
   `;
@@ -306,22 +357,34 @@ export const printElement = (elementId: string, docTitle: string = 'Document', s
   document.head.appendChild(style);
   document.body.appendChild(printWrapper);
 
+  const cleanup = () => {
+    document.title = originalTitle;
+    if (printWrapper.parentNode) {
+      printWrapper.parentNode.removeChild(printWrapper);
+    }
+    if (style.parentNode) {
+      style.parentNode.removeChild(style);
+    }
+  };
+
+  // Cleanup after print dialog finishes on mobile/desktop browsers
+  const handleAfterPrint = () => {
+    window.removeEventListener('afterprint', handleAfterPrint);
+    setTimeout(cleanup, 300);
+  };
+  window.addEventListener('afterprint', handleAfterPrint);
+
   // 4. Trigger print engine
   try {
     window.print();
   } catch (err) {
     console.error('[Print Utility] Main window print failed:', err);
   } finally {
-    // 5. Cleanup delayed to guarantee spooler captures contents
+    // Fallback cleanup for browsers that don't fire afterprint reliably
     setTimeout(() => {
-      document.title = originalTitle;
-      if (printWrapper && printWrapper.parentNode) {
-        printWrapper.parentNode.removeChild(printWrapper);
-      }
-      if (style && style.parentNode) {
-        style.parentNode.removeChild(style);
-      }
-    }, 1000);
+      window.removeEventListener('afterprint', handleAfterPrint);
+      cleanup();
+    }, 5000);
   }
 };
 

@@ -242,6 +242,7 @@ export function getPackageTotalTzs(
 }
 
 const STORAGE_KEY = 'SmartERP_ActiveLicense_v1';
+const STORAGE_SEAL_KEY = 'SmartERP_ActiveLicenseSeal_v1';
 const GENERATED_HISTORY_KEY = 'SmartERP_DevTekGeneratedLicenses_v1';
 const REVOKED_KEYS_STORAGE = 'SmartERP_RevokedLicenseHashes_v1';
 const ADMIN_AUDIT_STORAGE = 'SmartERP_AdminLicenseAudit_v1';
@@ -756,6 +757,9 @@ export function verifyActivationCode(rawKey: string): {
         valid: true,
         license: {
           key: matchedRecord.key,
+          keyHash: sha256Hex(matchedRecord.key.trim().toUpperCase()),
+          assignedEmail: (matchedRecord.clientEmail || '').trim().toLowerCase() || undefined,
+          source: 'key',
           tier: matchedRecord.tier,
           clientName: matchedRecord.clientName,
           issuedAt: matchedRecord.issuedAt,
@@ -800,6 +804,8 @@ export function verifyActivationCode(rawKey: string): {
       valid: true,
       license: {
         key: cleaned,
+        keyHash: sha256Hex(cleaned),
+        source: 'key',
         tier,
         clientName: 'Licensed Business Account',
         issuedAt,
@@ -1258,16 +1264,66 @@ export function getLicenseEffectiveStatus(license: LicenseInfo): LicenseStatus {
   return 'Active';
 }
 
+function computeActiveLicenseSeal(license: LicenseInfo): string {
+  const payload = [
+    'DUKAOS-LIC-SEAL-V2',
+    (license.key || '').trim().toUpperCase(),
+    (license.keyHash || '').trim().toLowerCase(),
+    license.tier || 'Starter',
+    (license.expiresAt || '').trim(),
+    String(license.maxBranches || 1),
+    (license.assignedEmail || '').trim().toLowerCase(),
+    (license.clientName || '').trim(),
+    license.isTrial ? '1' : '0',
+    license.source || 'key',
+    license.revoked ? '1' : '0'
+  ].join('::');
+  return sha256Hex(payload);
+}
+
+/**
+ * Verifies whether the stored active license record was modified outside Duka OS controls.
+ */
+export function clearActiveLicenseSeal(): void {
+  try {
+    localStorage.removeItem(STORAGE_SEAL_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isLicenseIntegrityTampered(license?: LicenseInfo): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const savedSeal = localStorage.getItem(STORAGE_SEAL_KEY);
+    if (!savedSeal) return false;
+    const target: LicenseInfo = license || JSON.parse(raw);
+    if ((target.key || '').trim().toUpperCase() === 'DUKA-DEMO-7DAYS-TRIAL') {
+      return false;
+    }
+    return savedSeal !== computeActiveLicenseSeal(target);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Loads the current active license from localStorage, or initializes a 7-day Free Trial license.
  * Automatically migrates the legacy auto-provisioned 365-day placeholder (if not admin-issued) to the 7-day trial once.
+ * Enforces SHA-256 tamper-detection seal against localStorage tier/expiry/email manipulation.
  */
 export function getActiveLicense(): LicenseInfo {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed: LicenseInfo = JSON.parse(stored);
-      const isLegacyKeyPrefix = (parsed.key || '').trim().toUpperCase().startsWith('DEVTEK-');
+      const upperKey = (parsed.key || '').trim().toUpperCase();
+      if (upperKey === 'DUKA-DEMO-7DAYS-TRIAL') {
+        return parsed;
+      }
+
+      const isLegacyKeyPrefix = upperKey.startsWith('DEVTEK-');
       const isLegacyAutoPlaceholder =
         isLegacyKeyPrefix &&
         !parsed.isTrial &&
@@ -1275,10 +1331,24 @@ export function getActiveLicense(): LicenseInfo {
         (parsed.durationLabel === '365 Days (1 Year)' || !parsed.durationLabel) &&
         parsed.expiresAt !== 'LIFETIME' &&
         !getGeneratedLicensesHistory().some(
-          item => item.key.trim().toUpperCase() === (parsed.key || '').trim().toUpperCase()
+          item => item.key.trim().toUpperCase() === upperKey
         );
 
       if (!isLegacyAutoPlaceholder) {
+        const savedSeal = localStorage.getItem(STORAGE_SEAL_KEY);
+        if (!savedSeal) {
+          // One-time upgrade seal for pre-existing valid local licenses or vault recoveries
+          try {
+            localStorage.setItem(STORAGE_SEAL_KEY, computeActiveLicenseSeal(parsed));
+          } catch {
+            // ignore quota errors
+          }
+        } else if (savedSeal !== computeActiveLicenseSeal(parsed)) {
+          // Local license record was modified externally — fail closed as revoked
+          parsed.revoked = true;
+          parsed.revokedAt = parsed.revokedAt || new Date().toISOString().split('T')[0];
+          return parsed;
+        }
         if (isLicenseKeyRevoked(parsed.key, parsed.keyHash)) {
           parsed.revoked = true;
         }
@@ -1295,14 +1365,79 @@ export function getActiveLicense(): LicenseInfo {
 }
 
 export function saveActiveLicense(license: LicenseInfo): void {
-  const json = JSON.stringify(license);
+  const normalized: LicenseInfo = {
+    ...license,
+    assignedEmail: license.assignedEmail ? license.assignedEmail.trim().toLowerCase() : undefined,
+    keyHash:
+      license.keyHash && /^[a-fA-F0-9]{64}$/.test(license.keyHash)
+        ? license.keyHash.toLowerCase()
+        : /^DUKAOS-|^DEVTEK-/i.test((license.key || '').trim())
+          ? sha256Hex(license.key.trim().toUpperCase())
+          : license.keyHash
+  };
+  const json = JSON.stringify(normalized);
+  const seal = computeActiveLicenseSeal(normalized);
   try {
     localStorage.setItem(STORAGE_KEY, json);
+    localStorage.setItem(STORAGE_SEAL_KEY, seal);
   } catch {
     // Fallback preserved in IndexedDB vault
   }
   void vaultPut(STORAGE_KEY, json);
+  void vaultPut(STORAGE_SEAL_KEY, seal);
   window.dispatchEvent(new Event('license-updated'));
+}
+
+/**
+ * Safely renames the shop name bound to the active license token, preserving token/hash/email pairing,
+ * re-signing the integrity seal, updating matching local registry history, and recording an audit trail.
+ */
+export function renameActiveLicenseShop(newShopName: string): LicenseInfo {
+  const cleanName = (newShopName || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (cleanName.length < 2) {
+    throw new Error('Shop name must be at least 2 characters.');
+  }
+  const current = getActiveLicense();
+  if (isLicenseIntegrityTampered(current)) {
+    throw new Error('License integrity check failed. Re-verify or re-activate your license first.');
+  }
+  const previousName = current.clientName;
+  const updated: LicenseInfo = {
+    ...current,
+    clientName: cleanName
+  };
+  saveActiveLicense(updated);
+
+  // Keep local issued registry record in sync when matching key exists on this device
+  try {
+    const history = getGeneratedLicensesHistory();
+    let historyChanged = false;
+    const nextHistory = history.map(item => {
+      const sameKey =
+        Boolean(current.key) && item.key.trim().toUpperCase() === current.key.trim().toUpperCase();
+      const sameHash =
+        Boolean(current.keyHash) &&
+        sha256Hex(item.key.trim().toUpperCase()) === current.keyHash.toLowerCase();
+      if (sameKey || sameHash) {
+        historyChanged = true;
+        return { ...item, clientName: cleanName };
+      }
+      return item;
+    });
+    if (historyChanged) {
+      localStorage.setItem(GENERATED_HISTORY_KEY, JSON.stringify(nextHistory));
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  recordAdminLicenseAudit(
+    'KEY_UPDATED',
+    updated,
+    `Renamed shop bound to token from "${previousName}" to "${cleanName}"${updated.assignedEmail ? ` (Email: ${updated.assignedEmail})` : ''}.`
+  );
+
+  return updated;
 }
 
 export function isTabAllowedForTier(tabId: string, tier: LicenseTier): boolean {

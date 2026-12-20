@@ -841,6 +841,7 @@ export function startLiveDemoSession(): void {
   localStorage.setItem('SmartERP_Customers', JSON.stringify(getDemoCustomers()));
   localStorage.setItem('SmartERP_Invoices', JSON.stringify(getDemoInvoices()));
   localStorage.setItem('SmartERP_Transactions', JSON.stringify(getDemoTransactions()));
+  localStorage.removeItem('SmartERP_ActiveLicenseSeal_v1');
   localStorage.setItem('SmartERP_ActiveLicense_v1', JSON.stringify(demoLicense));
   localStorage.setItem('DukaOS_LocalKioskOrders_branch-main', JSON.stringify(getDemoOrders()));
   localStorage.setItem(`DukaOS_PublicCatalogCache_${DEMO_STORE_ID}`, JSON.stringify(createDemoPublicStoreCatalog(DEMO_STORE_ID)));
@@ -878,6 +879,7 @@ export function exitLiveDemoSession(): void {
     }
   }
 
+  localStorage.removeItem('SmartERP_ActiveLicenseSeal_v1');
   localStorage.removeItem(DEMO_MODE_KEY);
   localStorage.removeItem(PRE_DEMO_BACKUP_KEY);
 

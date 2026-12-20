@@ -126,8 +126,8 @@ const DEFAULT_PROFILE: BusinessConfig = {
   region: 'Dar es Salaam',
   district: 'Kinondoni',
   country: 'Tanzania',
-  phone: '+255 754 000 111',
-  whatsapp: '+255 784 222 333',
+  phone: '',
+  whatsapp: '',
   email: 'info@devtek.co.tz',
   website: 'https://devtek.co.tz',
   description: 'DUKA OS - High-density Enterprise-Grade ERP Suite, Powered by Dev Tek Innovation.',
@@ -138,7 +138,8 @@ const DEFAULT_PROFILE: BusinessConfig = {
   unlimitedBranches: true,
   companyStamp: 'OFFICIAL REGISTERED COMPLIANCE SEAL - DUKA OS',
   qrCodeSeed: 'DUKA-OS-LEDGER-VERIFY',
-  verificationCode: 'DUKAOS-DEVTEK-999-PRO'
+  verificationCode: 'DUKAOS-DEVTEK-999-PRO',
+  pharmacyMode: false
 };
 
 export const db = {

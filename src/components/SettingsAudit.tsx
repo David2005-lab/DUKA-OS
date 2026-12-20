@@ -24,13 +24,15 @@ import {
   BadgeAlert,
   Download,
   Palette,
-  Sparkles
+  Sparkles,
+  Pill
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { BusinessConfig, AuditLog, QRLog, PrintLog } from '../types';
 import { db } from '../db';
 import { translations } from '../translations';
 import { buildInvoiceQrPayload, buildReceiptQrPayload } from '../utils/qrUtils';
+import { formatWhatsAppDisplay, isValidWhatsAppNumber } from '../utils/phone';
 
 interface SettingsAuditProps {
   language: 'EN' | 'SW';
@@ -52,8 +54,8 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
     region: 'Dar es Salaam',
     district: 'Kinondoni',
     country: 'Tanzania',
-    phone: '+255 754 005 111',
-    whatsapp: '+255 784 222 333',
+    phone: '',
+    whatsapp: '',
     email: 'info@dukaos.co.tz',
     website: 'https://dukaos.co.tz',
     description: 'Modern Retail, Wholesale and Distribution System',
@@ -61,10 +63,12 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
     unlimitedBranches: true,
     companyStamp: 'OFFICIAL SEAL - DUKA OS',
     qrCodeSeed: 'DUKA-OS-VERIFY',
-    verificationCode: 'LICENSE-999-PRO'
+    verificationCode: 'LICENSE-999-PRO',
+    pharmacyMode: false
   });
   
   const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [profileNotice, setProfileNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [searchLogsQuery, setSearchLogsQuery] = useState('');
   const [selectedLogAction, setSelectedLogAction] = useState<string>('All');
 
@@ -134,8 +138,32 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
-    db.saveProfile(profile, userEmail);
-    alert(language === 'SW' ? 'Mipangilio ya Kampuni Imehifadhiwa kikamilifu!' : 'Company business profile successfully updated across the ERP system!');
+    setProfileNotice(null);
+    if (!isValidWhatsAppNumber(profile.whatsapp)) {
+      setProfileNotice({
+        type: 'error',
+        text:
+          language === 'SW'
+            ? 'Namba ya WhatsApp ni lazima! Tafadhali weka namba sahihi (mfano: 0712 345 678 au +255 712 345 678).'
+            : 'A valid WhatsApp number is required! Please enter a real number (e.g. 0712 345 678 or +255 712 345 678).'
+      });
+      return;
+    }
+    const formattedWhatsapp = formatWhatsAppDisplay(profile.whatsapp);
+    const updatedProfile: BusinessConfig = {
+      ...profile,
+      whatsapp: formattedWhatsapp,
+      phone: profile.phone?.trim() ? profile.phone.trim() : formattedWhatsapp
+    };
+    setProfile(updatedProfile);
+    db.saveProfile(updatedProfile, userEmail);
+    setProfileNotice({
+      type: 'success',
+      text:
+        language === 'SW'
+          ? `Mipangilio ya Kampuni imehifadhiwa! WhatsApp: ${formattedWhatsapp}`
+          : `Company profile saved! WhatsApp: ${formattedWhatsapp}`
+    });
     loadSettingsData();
     
     // Dispatch instant update storage event to trigger POS/Catalog reload in real-time
@@ -262,29 +290,26 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
   };
 
   return (
-    <div className="space-y-6 text-xs animate-fade-in">
+    <div className="space-y-4 text-xs animate-fade-in">
       
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white px-4 py-3.5 rounded-xl border border-slate-200 shadow-2xs">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
-            <Settings className="h-5 w-5" />
+          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <Settings className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-slate-900 tracking-tight leading-snug">
+            <h2 className="text-lg font-bold text-slate-900 tracking-tight leading-snug">
               Enterprise Profile, Branding & Security Audit Logs
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">Configure business registration details, brand logo, QR verification studio, and system audit trails.</p>
           </div>
         </div>
-        <span className="text-xs font-medium text-slate-900 bg-slate-100 px-3 py-1 rounded-md border border-slate-300 shrink-0">
-          System Configuration Active
-        </span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         
         {/* Profile editor form - Col 7 */}
-        <form onSubmit={handleSaveProfile} className="lg:col-span-7 bg-white dark:bg-slate-950 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-5 shadow-sm text-xs">
+        <form onSubmit={handleSaveProfile} className="lg:col-span-7 bg-white dark:bg-slate-950 p-4 sm:p-5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xs text-xs">
           
           <div className="flex justify-between items-center border-b pb-1">
             <span className="font-extrabold text-[10.5px] text-slate-900 dark:text-slate-100 uppercase tracking-widest block">
@@ -294,6 +319,18 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
               {language === 'SW' ? 'Uhakiki: Amilifu' : 'Status: Secured'}
             </span>
           </div>
+
+          {profileNotice && (
+            <div
+              className={`rounded-lg px-3 py-2 text-[11px] font-semibold border ${
+                profileNotice.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              {profileNotice.text}
+            </div>
+          )}
 
           {/* Logo Uploader Widget */}
           <div className="bg-slate-50 dark:bg-slate-900/40 p-4 rounded-xl border border-slate-200/60 dark:border-slate-800 flex flex-col sm:flex-row items-center gap-4">
@@ -537,6 +574,56 @@ export default function SettingsAudit({ language, userEmail }: SettingsAuditProp
                     placeholder={profile.name || 'DUKA OS ENTERPRISES'}
                   />
                 </div>
+              </div>
+            </div>
+
+            {/* PHARMACY / DUKA LA DAWA MODE TOGGLE */}
+            <div className="md:col-span-2 border-t pt-3 mt-1">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60">
+                <div className="flex items-start gap-2.5">
+                  <div className={`p-2 rounded-lg shrink-0 ${profile.pharmacyMode ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/50 dark:text-teal-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'}`}>
+                    <Pill className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-extrabold text-xs text-slate-900 dark:text-slate-100">
+                        {language === 'SW' ? 'Modi ya Duka la Dawa (Pharmacy Mode)' : 'Pharmacy & Dispensing Mode'}
+                      </span>
+                      {profile.pharmacyMode && (
+                        <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-teal-600 text-white">
+                          {language === 'SW' ? 'IMEWASHWA' : 'ACTIVE'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
+                      {language === 'SW'
+                        ? 'Washa ili kuongeza maelezo ya matumizi ya dawa (dosage), onyo la muda wa matumizi (expiry), jina la mgonjwa/daktari na kuchapisha lebo ya dawa kwenye POS.'
+                        : 'Enable per-item dosage instructions, expiry warnings, optional patient/prescriber notes, and printable medicine labels at POS checkout.'}
+                    </p>
+                    {!profile.pharmacyMode && /pharm|dawa|clinic|chemist|medical/i.test(profile.category || '') && (
+                      <p className="text-[10px] font-bold text-teal-700 dark:text-teal-400 mt-1">
+                        {language === 'SW'
+                          ? 'Inapendekezwa kwa aina ya biashara yako ya dawa/kliniki.'
+                          : 'Recommended based on your business category.'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(profile.pharmacyMode)}
+                  onClick={() => setProfile({ ...profile, pharmacyMode: !profile.pharmacyMode })}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 ${
+                    profile.pharmacyMode ? 'bg-teal-600' : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                      profile.pharmacyMode ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
               </div>
             </div>
 

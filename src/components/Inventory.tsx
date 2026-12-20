@@ -738,17 +738,17 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       
       {/* Enterprise Module Header & Subtabs */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
-            <Package className="h-5 w-5" />
+      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <Package className="h-4.5 w-4.5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">Inventory & Stock Management</h2>
+              <h2 className="font-bold text-lg text-slate-900 tracking-tight leading-snug">Inventory & Stock Management</h2>
               <button
                 type="button"
                 onClick={() =>
@@ -931,7 +931,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
         const totalExpiryAlertCount = expiredCount + expiringSoonCount;
 
         return (
-          <div className="space-y-6">
+          <div className="space-y-4">
             
             {/* Real-time Camera Barcode Scan Feedback Toast */}
             {inventoryScanToast && (
@@ -952,7 +952,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
             )}
             
             {/* Visual Store Executive Summary Metrics Block */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-stretch">
               
               {/* Card 1: Unique Products of different catalogs */}
               <div className="bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-205 dark:border-slate-800 shadow-xs flex items-center justify-between">

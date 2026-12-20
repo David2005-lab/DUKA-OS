@@ -88,6 +88,9 @@ import {
   isClockTampered,
   syncTrustedServerTime,
   sha256Hex,
+  renameActiveLicenseShop,
+  isLicenseIntegrityTampered,
+  getOrCreateDeviceInstallationId,
   GeneratedLicenseRecord,
   LicenseAuditEntry,
   getPackageTotalTzs as _getPackageTotalTzs
@@ -106,6 +109,8 @@ import {
   claimOrVerifyLicenseBindingOnline,
   resetLicenseBindingInCloud,
   fetchBoundKeyHashesForAdmin,
+  fetchLicenseBindingForCurrentLicense,
+  renameBoundShopNameInCloud,
   fetchAdminCloudDirectory,
   fetchAssignedLicensesForCurrentUser,
   recordUserRegistrationInCloud,
@@ -243,6 +248,18 @@ export default function SubscriptionModal({
 
   const expired = isLicenseExpired(activeLicense);
   const currentEffectiveStatus = getLicenseEffectiveStatus(activeLicense);
+  const integrityTampered = isLicenseIntegrityTampered(activeLicense);
+
+  // Active Token Viewer & Bound Shop Rename states
+  const [showMyToken, setShowMyToken] = useState(false);
+  const [copiedMyToken, setCopiedMyToken] = useState(false);
+  const [copiedMyDevice, setCopiedMyDevice] = useState(false);
+  const [isEditingBoundShop, setIsEditingBoundShop] = useState(false);
+  const [boundShopInput, setBoundShopInput] = useState('');
+  const [boundShopSaving, setBoundShopSaving] = useState(false);
+  const [boundShopNotice, setBoundShopNotice] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [liveBindingInfo, setLiveBindingInfo] = useState<CloudLicenseBindingRecord | null>(null);
+  const deviceInstallId = getOrCreateDeviceInstallationId();
 
   // Self-Service Payment & Renewal Request states
   const [reqTier, setReqTier] = useState<LicenseTier>(requiredTier || activeLicense.tier || 'Professional');
@@ -421,6 +438,34 @@ export default function SubscriptionModal({
       const nextLicense = buildLicenseFromEmailAssignment(rec);
       saveActiveLicense(nextLicense);
       onLicenseChange(nextLicense);
+
+      // Keep business profile shop name synchronized when profile is still default placeholder
+      const prof = db.getProfile();
+      const currName = (prof?.name || '').trim();
+      const isPlaceholderName =
+        !currName ||
+        currName === 'DUKA OS ENTERPRISE' ||
+        currName === 'SMART ERP ENTERPRISE' ||
+        currName === 'Free Trial (7 Days)';
+      if (isPlaceholderName && rec.clientName && rec.clientName.trim()) {
+        db.saveProfile({ ...prof, name: rec.clientName.trim() }, rec.clientEmail || 'System License Gate');
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        void claimOrVerifyLicenseBindingOnline(
+          nextLicense.key,
+          db.getProfile()?.name || rec.clientName || 'Duka OS Shop',
+          nextLicense.keyHash
+        )
+          .then(() => fetchLicenseBindingForCurrentLicense(nextLicense.key, nextLicense.keyHash))
+          .then(info => {
+            if (info) setLiveBindingInfo(info);
+          })
+          .catch(() => {
+            // Offline-safe
+          });
+      }
+
       void syncLocalToVaultNow();
       void captureOfflineRecoverySnapshot('pre-license', `Email License (${rec.clientEmail})`);
       recordAdminLicenseAudit(
@@ -511,8 +556,18 @@ export default function SubscriptionModal({
       setAssignedActivatedMsg('');
       setGenValidationError('');
       setGenSuccessMessage('');
+      setBoundShopNotice(null);
+      setIsEditingBoundShop(false);
+      setBoundShopInput(db.getProfile()?.name || activeLicense.clientName || '');
       if (firebaseAuth.currentUser?.emailVerified) {
         void checkAssignedEmailLicenses(true);
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine && !activeLicense.isTrial) {
+        void fetchLicenseBindingForCurrentLicense(activeLicense.key, activeLicense.keyHash)
+          .then(info => setLiveBindingInfo(info))
+          .catch(() => setLiveBindingInfo(null));
+      } else {
+        setLiveBindingInfo(null);
       }
       if (expired) {
         setActiveView('activate');
@@ -521,6 +576,66 @@ export default function SubscriptionModal({
       }
     }
   }, [isOpen, expired, lockedFeatureName]);
+
+  const handleRenameBoundShop = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBoundShopNotice(null);
+    const cleaned = boundShopInput.trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (cleaned.length < 2) {
+      setBoundShopNotice({
+        type: 'error',
+        text: isSw
+          ? 'Tafadhali weka jina sahihi la duka (angalau herufi 2).'
+          : 'Please enter a valid shop name (at least 2 characters).'
+      });
+      return;
+    }
+
+    setBoundShopSaving(true);
+    try {
+      const updatedLicense = renameActiveLicenseShop(cleaned);
+      onLicenseChange(updatedLicense);
+
+      const profile = db.getProfile();
+      db.saveProfile(
+        { ...profile, name: cleaned },
+        firebaseAuth.currentUser?.email || updatedLicense.assignedEmail || 'Owner'
+      );
+
+      markDirtyCloudModuleByStorageKey('SmartERP_Profile');
+      markDirtyCloudModuleByStorageKey('SmartERP_ActiveLicense_v1');
+      await syncLocalToVaultNow();
+
+      let cloudSyncedLabel = '';
+      if (firebaseAuth.currentUser?.emailVerified && typeof navigator !== 'undefined' && navigator.onLine) {
+        const res = await renameBoundShopNameInCloud(cleaned, updatedLicense);
+        if (res.updatedBinding || res.updatedAccount) {
+          cloudSyncedLabel = isSw ? ' na imesawazishwa Cloud mara moja' : ' and synced to Cloud immediately';
+        }
+        const refreshedBinding = await fetchLicenseBindingForCurrentLicense(
+          updatedLicense.key,
+          updatedLicense.keyHash
+        );
+        if (refreshedBinding) setLiveBindingInfo(refreshedBinding);
+      }
+
+      setIsEditingBoundShop(false);
+      setBoundShopNotice({
+        type: 'success',
+        text: isSw
+          ? `Jina la duka limebadilishwa kuwa "${cleaned}" kwenye token yako${cloudSyncedLabel}!`
+          : `Shop name updated to "${cleaned}" on your token${cloudSyncedLabel}!`
+      });
+      setAdminAuditLogs(getAdminLicenseAuditHistory());
+    } catch (err) {
+      setBoundShopNotice({
+        type: 'error',
+        text: err instanceof Error ? err.message : (isSw ? 'Imeshindwa kubadili jina la duka.' : 'Failed to rename shop.')
+      });
+    } finally {
+      setBoundShopSaving(false);
+    }
+  };
 
   if (!isOpen && !expired) return null;
 
@@ -584,20 +699,32 @@ export default function SubscriptionModal({
       }
     }
 
+    // Bind verified signed-in email and hash onto the activated license so Email <-> Token <-> Shop stays paired
+    const verifiedSignedEmail =
+      firebaseAuth.currentUser?.emailVerified && firebaseAuth.currentUser?.email
+        ? firebaseAuth.currentUser.email.trim().toLowerCase()
+        : undefined;
+    const finalizedLicense: LicenseInfo = {
+      ...result.license,
+      keyHash: result.license.keyHash || sha256Hex(result.license.key.trim().toUpperCase()),
+      assignedEmail: result.license.assignedEmail || verifiedSignedEmail,
+      source: 'key'
+    };
+
     // Always preserve a pre-license offline recovery snapshot before switching licenses
     await captureOfflineRecoverySnapshot(
       'pre-license',
-      `Kabla ya Leseni: ${result.license.tier} (${result.license.clientName})`,
+      `Kabla ya Leseni: ${finalizedLicense.tier} (${finalizedLicense.clientName})`,
       true
     );
 
-    saveActiveLicense(result.license);
-    onLicenseChange(result.license);
+    saveActiveLicense(finalizedLicense);
+    onLicenseChange(finalizedLicense);
     markDirtyCloudModuleByStorageKey('SmartERP_ActiveLicense_v1');
     await syncLocalToVaultNow();
     await captureOfflineRecoverySnapshot(
       'auto',
-      `Baada ya Leseni: ${result.license.tier} (${result.license.clientName})`,
+      `Baada ya Leseni: ${finalizedLicense.tier} (${finalizedLicense.clientName})`,
       true
     );
     if (
@@ -1436,14 +1563,26 @@ export default function SubscriptionModal({
                     : 'All your business records, inventory, and accounting data are safely stored on this device. Enter a valid activation code or download a backup anytime.'}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={handleEmergencyJsonExport}
-                className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-red-200 text-slate-900 font-bold text-[11px] flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap self-start sm:self-center"
-              >
-                <Download className="h-3.5 w-3.5 text-slate-700" />
-                <span>{isSw ? 'Pakua Backup (.JSON)' : 'Download Backup (.JSON)'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+                {firebaseAuth.currentUser?.emailVerified && (
+                  <button
+                    type="button"
+                    onClick={() => void checkAssignedEmailLicenses(false)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>{isSw ? 'Hakiki Upya Cloud' : 'Re-Verify Cloud'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleEmergencyJsonExport}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-red-200 text-slate-900 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5 text-slate-700" />
+                  <span>{isSw ? 'Pakua Backup (.JSON)' : 'Download Backup (.JSON)'}</span>
+                </button>
+              </div>
             </div>
           )}
           {activationSuccess && (
@@ -1466,7 +1605,7 @@ export default function SubscriptionModal({
               TAB 1: CUSTOMER PACKAGES & TIERS
               ===================================================================== */}
           {activeView === 'packages' && (
-            <div className="space-y-5">
+            <div className="space-y-4">
               {/* First-User Offer Policy Notice */}
               <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-start sm:items-center gap-2.5">
@@ -1487,7 +1626,7 @@ export default function SubscriptionModal({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-stretch">
                 {(['Starter', 'Professional', 'Enterprise'] as LicenseTier[]).map(tierKey => {
                   const cfg = TIER_CONFIGS[tierKey];
                   const offer = FEATURED_PACKAGE_OFFERS[tierKey];
@@ -1498,7 +1637,7 @@ export default function SubscriptionModal({
                   return (
                     <div
                       key={tierKey}
-                      className={`rounded-xl border p-5 flex flex-col justify-between transition-all ${
+                      className={`rounded-xl border p-4 flex flex-col justify-between transition-all ${
                         isPaidCurrent
                           ? 'border-teal-600 bg-teal-50/30 ring-1 ring-teal-600 shadow-sm'
                           : isTrialCurrent
@@ -1711,7 +1850,281 @@ export default function SubscriptionModal({
               TAB 2: CUSTOMER ACTIVATION CODE INPUT
               ===================================================================== */}
           {activeView === 'activate' && (
-            <div className="max-w-xl mx-auto space-y-5 py-2">
+            <div className="max-w-2xl mx-auto space-y-4 py-1">
+              {/* My Active License, Token Viewer & Bound Shop Rename Card */}
+              <div
+                className={`bg-white border rounded-xl p-4 sm:p-5 space-y-3.5 shadow-2xs ${
+                  integrityTampered
+                    ? 'border-red-400 bg-red-50/40'
+                    : expired
+                      ? 'border-amber-300'
+                      : 'border-slate-200'
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`h-9 w-9 rounded-lg border flex items-center justify-center shrink-0 ${
+                        integrityTampered
+                          ? 'bg-red-100 border-red-300 text-red-700'
+                          : expired
+                            ? 'bg-amber-50 border-amber-200 text-amber-700'
+                            : 'bg-teal-50 border-teal-200 text-teal-800'
+                      }`}
+                    >
+                      <ShieldCheck className="h-4.5 w-4.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm text-slate-900 leading-snug">
+                        {isSw ? 'Leseni Yangu, Token & Jina la Duka' : 'My Active License, Token & Shop Binding'}
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        {isSw
+                          ? 'Tazama token yako kwa usalama, hakiki email iliyofungwa, na badili jina la duka linaloendana na token.'
+                          : 'View your active token securely, inspect its bound email, and update your linked shop name.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {renderStatusBadge(currentEffectiveStatus)}
+                    {integrityTampered && (
+                      <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold uppercase tracking-wide">
+                        {isSw ? 'Imechezewa' : 'Tamper Alert'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {integrityTampered && (
+                  <div className="p-3 rounded-lg bg-red-50 border border-red-300 text-red-900 text-[11px] font-semibold flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 text-red-700 shrink-0 mt-0.5" />
+                    <span>
+                      {isSw
+                        ? 'Tahadhari ya Usalama: Mabadiliko yasiyo rasmi yamegunduliwa kwenye rekodi ya leseni ya kifaa hiki. Tafadhali ingia kwa Email au weka tena kifunguo halali.'
+                        : 'Security Alert: Unauthorized local modification was detected on this device license record. Please sign in with your verified email or re-enter a valid activation key.'}
+                    </span>
+                  </div>
+                )}
+
+                {/* Active Token Row with Eye Toggle & Copy */}
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      {isSw ? 'Token / Kifunguo Chako cha Sasa' : 'Your Active Token / Key'}
+                    </span>
+                    <span className="text-[10px] font-semibold text-teal-700">
+                      {activeLicense.source === 'email'
+                        ? isSw
+                          ? 'Imeunganishwa na Email'
+                          : 'Email Auto-Bound'
+                        : activeLicense.isTrial
+                          ? isSw
+                            ? 'Majaribio ya Siku 7'
+                            : '7-Day Free Trial'
+                          : isSw
+                            ? 'Token ya Mteja'
+                            : 'Activation Token'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 min-w-0 bg-white border border-slate-200 rounded-lg px-3 py-2 font-mono text-xs font-bold text-slate-900 tracking-wide truncate select-all">
+                      {showMyToken ? activeLicense.key : maskActivationKey(activeLicense.key)}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowMyToken(prev => !prev)}
+                      className="h-9 px-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                      title={showMyToken ? (isSw ? 'Ficha Token' : 'Hide Token') : (isSw ? 'Onyesha Token' : 'Show Token')}
+                    >
+                      {showMyToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      <span className="hidden sm:inline">{showMyToken ? (isSw ? 'Ficha' : 'Hide') : (isSw ? 'Ona' : 'Show')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(activeLicense.key);
+                        setCopiedMyToken(true);
+                        setTimeout(() => setCopiedMyToken(false), 1800);
+                      }}
+                      className="h-9 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                      title={isSw ? 'Nakili Token' : 'Copy Token'}
+                    >
+                      {copiedMyToken ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      <span className="hidden sm:inline">{copiedMyToken ? (isSw ? 'Imenakiliwa' : 'Copied') : (isSw ? 'Nakili' : 'Copy')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Bound Shop Name (Inline Rename) & Bound Email */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                        <Building2 className="h-3 w-3 text-slate-400" />
+                        <span>{isSw ? 'Jina la Duka (Kwenye Token)' : 'Bound Shop Name'}</span>
+                      </span>
+                      {!isEditingBoundShop && !integrityTampered && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBoundShopInput(db.getProfile()?.name || activeLicense.clientName || '');
+                            setBoundShopNotice(null);
+                            setIsEditingBoundShop(true);
+                          }}
+                          className="text-[10.5px] font-bold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          <span>{isSw ? 'Badili' : 'Rename'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {isEditingBoundShop ? (
+                      <form onSubmit={e => void handleRenameBoundShop(e)} className="flex flex-col gap-1.5">
+                        <input
+                          type="text"
+                          value={boundShopInput}
+                          onChange={e => setBoundShopInput(e.target.value)}
+                          maxLength={120}
+                          placeholder={isSw ? 'Andika jina jipya la duka' : 'Enter new shop name'}
+                          className="w-full bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
+                          required
+                        />
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="submit"
+                            disabled={boundShopSaving}
+                            className="flex-1 py-1.5 px-2.5 rounded-md bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            {boundShopSaving
+                              ? isSw ? 'Inahifadhi...' : 'Saving...'
+                              : isSw ? 'Hifadhi Jina' : 'Save Name'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsEditingBoundShop(false);
+                              setBoundShopNotice(null);
+                            }}
+                            className="py-1.5 px-2.5 rounded-md bg-white border border-slate-300 text-slate-700 text-[11px] font-semibold cursor-pointer hover:bg-slate-100"
+                          >
+                            {isSw ? 'Ghairi' : 'Cancel'}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-bold text-slate-900 truncate">
+                          {liveBindingInfo?.boundShopLabel || db.getProfile()?.name || activeLicense.clientName}
+                        </div>
+                        {activeLicense.clientName &&
+                          activeLicense.clientName !== (db.getProfile()?.name || '') && (
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {isSw ? 'Kwenye Leseni' : 'On License'}: {activeLicense.clientName}
+                            </div>
+                          )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                        <Mail className="h-3 w-3 text-slate-400" />
+                        <span>{isSw ? 'Email Iliyofungwa' : 'Bound Email'}</span>
+                      </span>
+                      {(activeLicense.assignedEmail || (cloudUser && cloudEmailVerified)) && (
+                        <span className="text-[10px] font-bold text-emerald-700 inline-flex items-center gap-0.5">
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>{isSw ? 'Imethibitishwa' : 'Verified'}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 truncate">
+                      {activeLicense.assignedEmail ||
+                        cloudUser?.email ||
+                        (isSw ? 'Haijaunganishwa na Email' : 'Not linked to an email yet')}
+                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">
+                      {liveBindingInfo
+                        ? isSw
+                          ? 'Ulinzi wa Duka 1 / Email 1 Umewashwa'
+                          : '1-Shop / 1-Email Cloud Lock Active'
+                        : isSw
+                          ? 'Ingia na Gmail hapa chini kufunga moja kwa moja'
+                          : 'Sign in with Gmail below to lock automatically'}
+                    </div>
+                  </div>
+                </div>
+
+                {boundShopNotice && (
+                  <div
+                    className={`p-2.5 rounded-lg border text-[11px] font-semibold flex items-center gap-2 ${
+                      boundShopNotice.type === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        : 'bg-red-50 border-red-200 text-red-900'
+                    }`}
+                  >
+                    {boundShopNotice.type === 'success' ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="h-3.5 w-3.5 text-red-700 shrink-0" />
+                    )}
+                    <span>{boundShopNotice.text}</span>
+                  </div>
+                )}
+
+                {/* License Details Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
+                  <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-2">
+                    <span className="text-[10px] text-slate-500 block">{isSw ? 'Kifurushi' : 'Plan Tier'}</span>
+                    <strong className="text-slate-900">{TIER_CONFIGS[activeLicense.tier].name.replace(' Package', '')}</strong>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-2">
+                    <span className="text-[10px] text-slate-500 block">{isSw ? 'Matawi Yanayoruhusiwa' : 'Max Branches'}</span>
+                    <strong className="text-slate-900 font-mono">
+                      {activeLicense.maxBranches >= 999 ? (isSw ? 'Bila Kikomo' : 'Unlimited') : activeLicense.maxBranches}
+                    </strong>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-2">
+                    <span className="text-[10px] text-slate-500 block">{isSw ? 'Imetolewa Tarehe' : 'Issued On'}</span>
+                    <strong className="text-slate-900 font-mono">{activeLicense.issuedAt}</strong>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-2">
+                    <span className="text-[10px] text-slate-500 block">{isSw ? 'Mwisho wa Muda' : 'Expires On'}</span>
+                    <strong className="text-slate-900 font-mono">
+                      {activeLicense.expiresAt === 'LIFETIME' ? (isSw ? 'Maisha' : 'Lifetime') : activeLicense.expiresAt}
+                    </strong>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-2">
+                    <span className="text-[10px] text-slate-500 block">{isSw ? 'Muda Uliobaki' : 'Remaining'}</span>
+                    <div className="font-semibold text-slate-900 truncate">
+                      <LiveLicenseCountdown license={activeLicense} language={language} variant="status" />
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-1">
+                    <div className="min-w-0">
+                      <span className="text-[10px] text-slate-500 block">{isSw ? 'ID ya Kifaa' : 'Device ID'}</span>
+                      <strong className="text-slate-900 font-mono text-[10.5px] truncate block">
+                        {deviceInstallId.slice(0, 14)}…
+                      </strong>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(deviceInstallId);
+                        setCopiedMyDevice(true);
+                        setTimeout(() => setCopiedMyDevice(false), 1500);
+                      }}
+                      className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer shrink-0"
+                      title={isSw ? 'Nakili ID ya Kifaa' : 'Copy full Device ID'}
+                    >
+                      {copiedMyDevice ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               {/* Direct Email / Gmail Login & Auto-Accept Assigned License */}
               <div className="bg-white border border-teal-200 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-2xs">
                 <div className="flex items-start justify-between gap-3">

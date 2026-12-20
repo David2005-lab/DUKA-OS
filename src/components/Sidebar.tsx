@@ -32,7 +32,8 @@ import {
   Building2,
   ShieldCheck,
   KeyRound,
-  Store
+  Store,
+  MoreVertical
 } from 'lucide-react';
 import { LanguageCode, ThemeMode, UserRole, Branch, Notification } from '../types';
 import { db } from '../db';
@@ -46,6 +47,16 @@ import {
   getEffectiveMaxBranches
 } from '../utils/licenseManager';
 import OwnerPinModal, { isPrivilegedRole } from './OwnerPinModal';
+import {
+  ASSIGNABLE_STAFF_ROLES,
+  UnifiedStaffMember,
+  getAllUnifiedStaff,
+  getRoleCountsMap,
+  openStaffRolesDirectory,
+  registerUnifiedStaffMember,
+  removeUnifiedStaffMember,
+  updateUnifiedStaffPin
+} from '../utils/staffDirectory';
 
 interface SidebarProps {
   activeTab: string;
@@ -119,11 +130,14 @@ export default function Sidebar({
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unlistedPendingCount, setUnlistedPendingCount] = useState(0);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showQuickControls, setShowQuickControls] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const notifRefMobile = useRef<HTMLDivElement>(null);
   const notifRefDesktop = useRef<HTMLDivElement>(null);
+  const quickControlsRefMobile = useRef<HTMLDivElement>(null);
+  const quickControlsRefDesktop = useRef<HTMLDivElement>(null);
 
   // Operator and shift state persistence
   const [activeOperator, setActiveOperator] = useState(() => localStorage.getItem('SmartERP_ActiveOperator') || '');
@@ -138,21 +152,12 @@ export default function Sidebar({
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [customOperatorInput, setCustomOperatorInput] = useState('');
   const [customShiftSelect, setCustomShiftSelect] = useState('Morning Shift');
+  const [customRoleSelect, setCustomRoleSelect] = useState<Exclude<UserRole, 'Super Admin'>>('Cashier');
+  const [customPhoneInput, setCustomPhoneInput] = useState('');
   const [customPinInput, setCustomPinInput] = useState('');
-  const [cashierRoster, setCashierRoster] = useState<{ name: string; shift: string; pin?: string }[]>(() => {
-    const saved = localStorage.getItem('SmartERP_CashierRoster');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved) as { name: string; shift: string; pin?: string }[];
-        return parsed.map(item => ({
-          name: item.name,
-          shift: normalizeShiftName(item.shift),
-          pin: item.pin
-        }));
-      } catch (e) {}
-    }
-    return [];
-  });
+  const [cashierRoster, setCashierRoster] = useState<UnifiedStaffMember[]>(() =>
+    getAllUnifiedStaff('Morning Shift')
+  );
   const [pendingCashierSwitch, setPendingCashierSwitch] = useState<{
     name: string;
     shift: string;
@@ -240,11 +245,8 @@ export default function Sidebar({
       return;
     }
 
-    const updated = cashierRoster.map((item, idx) =>
-      idx === index ? { ...item, pin: newPin } : item
-    );
-    setCashierRoster(updated);
-    localStorage.setItem('SmartERP_CashierRoster', JSON.stringify(updated));
+    updateUnifiedStaffPin(target, newPin, currentUser.email);
+    setCashierRoster(getAllUnifiedStaff(activeShift));
     db.logAudit(
       'UPDATE',
       'CashierPIN',
@@ -271,21 +273,8 @@ export default function Sidebar({
     const loadNotif = () => {
       setNotifications(db.getNotifications());
       setUnlistedPendingCount(db.getUnlistedSales().filter((a) => a.status === 'Pending').length);
-      try {
-        const savedRoster = localStorage.getItem('SmartERP_CashierRoster');
-        if (savedRoster) {
-          const parsed = JSON.parse(savedRoster) as { name: string; shift: string; pin?: string }[];
-          setCashierRoster(
-            parsed.map(item => ({
-              name: item.name,
-              shift: normalizeShiftName(item.shift),
-              pin: item.pin
-            }))
-          );
-        }
-      } catch {
-        // ignore parse errors
-      }
+      setCashierRoster(getAllUnifiedStaff(activeShift));
+      setActiveOperator(localStorage.getItem('SmartERP_ActiveOperator') || '');
     };
     loadNotif();
 
@@ -311,10 +300,224 @@ export default function Sidebar({
       if (!insideMobileNotif && !insideDesktopNotif) {
         setShowNotifications(false);
       }
+      const insideMobileQuick = quickControlsRefMobile.current?.contains(target);
+      const insideDesktopQuick = quickControlsRefDesktop.current?.contains(target);
+      if (!insideMobileQuick && !insideDesktopQuick) {
+        setShowQuickControls(false);
+      }
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  const currentBranchShortLabel =
+    currentBranch === 'branch-main'
+      ? sw
+        ? 'Tawi Kuu'
+        : 'HQ'
+      : branches.find(b => b.id === currentBranch)?.name || (sw ? 'Tawi' : 'Branch');
+
+  const renderQuickControlsMenu = (isMobile: boolean) => (
+    <div
+      className={`${
+        isMobile
+          ? 'absolute right-0 bottom-full mb-2 w-72 max-w-[calc(100vw-2rem)]'
+          : isCollapsed
+            ? 'fixed bottom-3 left-[80px] w-72'
+            : 'fixed bottom-3 left-[296px] w-72'
+      } rounded-xl shadow-2xl border border-slate-200 bg-white z-[9990] p-3 space-y-2.5 text-xs`}
+    >
+      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+        <span className="font-semibold text-xs text-slate-900">
+          {sw ? 'Vidhibiti vya Haraka' : 'Quick Controls'}
+        </span>
+        <button
+          type="button"
+          onClick={() => setShowQuickControls(false)}
+          className="p-0.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+          aria-label={sw ? 'Funga' : 'Close'}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* Shift & PIN Quick Row */}
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setShowQuickControls(false);
+            if (isMobile) setMobileMenuOpen(false);
+            setShowShiftModal(true);
+          }}
+          className="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+        >
+          <UserCheck className={`h-3.5 w-3.5 ${activeOperator ? 'text-emerald-600' : 'text-slate-500'}`} />
+          <span className="truncate">{translateShiftDisplay(activeShift, sw)}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowQuickControls(false);
+            setPendingRole(null);
+            setPendingCashierSwitch(null);
+            setPinModalOpen(true);
+          }}
+          className="py-1.5 px-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+          title={sw ? 'Dhibiti PIN ya Mmiliki' : 'Manage 4-digit Owner Security PIN'}
+        >
+          <KeyRound className="h-3.5 w-3.5 text-slate-500" />
+          <span>PIN</span>
+        </button>
+      </div>
+
+      {/* Role & Branch Selectors */}
+      <div className="grid grid-cols-1 gap-2">
+        <div className="bg-slate-50/70 border border-slate-200 rounded-lg px-2.5 py-1.5">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
+              <ShieldCheck className="h-3 w-3 text-slate-400" />
+              {sw ? 'Cheo' : 'Role'}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickControls(false);
+                  handleRoleChange(currentUser.role);
+                }}
+                className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                title={sw ? 'Onyesha wafanyakazi wa cheo hiki' : 'Show staff registered for this role'}
+              >
+                {sw ? 'Chagua' : 'Switch'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickControls(false);
+                  if (isMobile) setMobileMenuOpen(false);
+                  openStaffRolesDirectory(setActiveTab);
+                }}
+                className="text-[10px] font-semibold text-slate-600 hover:text-slate-900 hover:underline cursor-pointer"
+                title={sw ? 'Simamia wafanyakazi na vyeo' : 'Manage staff and roles'}
+              >
+                {sw ? 'Dhibiti' : 'Manage'}
+              </button>
+            </div>
+          </div>
+          <select
+            value={currentUser.role}
+            onChange={e => {
+              setShowQuickControls(false);
+              handleRoleChange(e.target.value as UserRole);
+            }}
+            className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
+          >
+            {(() => {
+              const counts = getRoleCountsMap();
+              return roles.map(r => (
+                <option key={r} value={r}>
+                  {counts[r] > 0 ? `${r} (${counts[r]})` : r}
+                </option>
+              ));
+            })()}
+          </select>
+        </div>
+
+        <div className="bg-slate-50/70 border border-slate-200 rounded-lg px-2.5 py-1.5">
+          <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
+            <Building2 className="h-3 w-3 text-slate-400" />
+            {sw ? 'Tawi' : 'Branch'}
+          </span>
+          <select
+            value={currentBranch}
+            onChange={e => {
+              const nextVal = e.target.value;
+              setShowQuickControls(false);
+              if (nextVal === '__upgrade__') {
+                if (isMobile) setMobileMenuOpen(false);
+                if (onOpenSubscription) onOpenSubscription();
+                return;
+              }
+              db.setCurrentBranch(nextVal);
+              setCurrentBranch(nextVal);
+            }}
+            className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
+          >
+            <option value="branch-main">{sw ? 'Tawi Kuu (HQ)' : 'HQ / Main'}</option>
+            {branches
+              .filter(b => b.id !== 'branch-main')
+              .slice(0, Math.max(0, getEffectiveMaxBranches(activeLicense) - 1))
+              .map(b => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            {branches.length > getEffectiveMaxBranches(activeLicense) && (
+              <option value="__upgrade__">{sw ? '🔒 + Fungua Matawi' : '🔒 + Unlock Branches'}</option>
+            )}
+          </select>
+        </div>
+      </div>
+
+      {/* Language, Plan & QR Studio */}
+      <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
+        <div className="flex items-center p-0.5 rounded-md bg-slate-100 border border-slate-200 shrink-0">
+          <button
+            type="button"
+            onClick={() => setLanguage('SW')}
+            className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+              sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+            }`}
+            title="Tumia Kiswahili 100%"
+          >
+            SW
+          </button>
+          <button
+            type="button"
+            onClick={() => setLanguage('EN')}
+            className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+              !sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+            }`}
+            title="Switch to English"
+          >
+            EN
+          </button>
+        </div>
+
+        {onOpenSubscription && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowQuickControls(false);
+              if (isMobile) setMobileMenuOpen(false);
+              onOpenSubscription();
+            }}
+            className="flex-1 py-1.5 px-2 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 flex items-center justify-center gap-1 text-[11px] font-semibold text-blue-700 transition-colors cursor-pointer truncate"
+            title={sw ? 'Dhibiti Kifurushi & Namba ya Usajili' : 'Manage Subscription Package & Enter Activation Code'}
+          >
+            <KeyRound className="h-3 w-3 text-blue-600 shrink-0" />
+            <span className="truncate">{activeLicense.tier}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowQuickControls(false);
+            if (isMobile) setMobileMenuOpen(false);
+            openQRGenerator();
+          }}
+          className="py-1.5 px-2.5 flex items-center justify-center gap-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors text-[11px] font-semibold border border-slate-200 shrink-0"
+          title={sw ? 'Studio ya QR Code' : 'Open QR Code & Label Studio'}
+        >
+          <QrCode className="h-3.5 w-3.5 text-slate-700" />
+          <span>QR</span>
+        </button>
+      </div>
+    </div>
+  );
 
   const queryAll = () => {
     const q = searchQuery.toLowerCase().trim();
@@ -381,42 +584,16 @@ export default function Sidebar({
   const [pendingRole, setPendingRole] = useState<UserRole | null>(null);
 
   const buildCandidatesForRole = (role: UserRole) => {
-    const employees = db.getEmployees().filter(emp => emp.active !== false && emp.role === role);
-    const list: {
-      id?: string;
-      name: string;
-      email: string;
-      role: UserRole;
-      pin?: string;
-      phone?: string;
-      shift?: string;
-    }[] = employees.map(emp => ({
-      id: emp.id,
-      name: emp.name,
-      email: (emp.email || '').trim() || `${emp.name.toLowerCase().replace(/[^a-z0-9]/g, '') || role.toLowerCase().replace(/\s+/g, '')}@enterprise-erp.com`,
-      role: emp.role,
-      pin: emp.pin && /^\d{4}$/.test(emp.pin) ? emp.pin : undefined,
-      phone: emp.phone,
-      shift: activeShift
+    const unified = getAllUnifiedStaff(activeShift).filter(m => m.role === role);
+    return unified.map(m => ({
+      id: m.id,
+      name: m.name,
+      email: m.email,
+      role: m.role,
+      pin: m.pin,
+      phone: m.phone,
+      shift: m.shift
     }));
-
-    if (role === 'Cashier' || role === 'Salesperson') {
-      const seenNames = new Set(list.map(item => item.name.trim().toLowerCase()));
-      cashierRoster.forEach(c => {
-        const cleanName = c.name.trim();
-        if (cleanName && !seenNames.has(cleanName.toLowerCase())) {
-          seenNames.add(cleanName.toLowerCase());
-          list.push({
-            name: cleanName,
-            email: `${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'cashier'}@enterprise-erp.com`,
-            role,
-            pin: c.pin && /^\d{4}$/.test(c.pin) ? c.pin : undefined,
-            shift: c.shift
-          });
-        }
-      });
-    }
-    return list;
   };
 
   const applyRoleChange = (
@@ -933,47 +1110,44 @@ export default function Sidebar({
               })}
             </div>
 
-            {/* Compact Lower Workspace Controls (Identical 3-Row Desktop Footer) */}
-            <div className="p-2.5 border-t border-slate-200 bg-slate-50/80 shrink-0 space-y-2 relative">
-              {/* Row 1: Cashier Shift Card + Quick PIN Lock + PIN */}
+            {/* Streamlined Single-Row Footer (Matches Desktop) */}
+            <div className="p-2.5 border-t border-slate-200 bg-slate-50/80 shrink-0 space-y-1.5 relative">
               <div className="flex items-center gap-1.5">
                 <button
+                  type="button"
                   onClick={() => {
                     setShowShiftModal(true);
                     setMobileMenuOpen(false);
                   }}
-                  className="flex-1 min-w-0 p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer"
-                  title={sw ? 'Dhibiti Cashier na Zamu ya Sasa' : 'Manage Active Cashier & Shift'}
+                  className="flex-1 min-w-0 p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-2 text-left transition-colors cursor-pointer"
+                  title={`${activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')} · ${translateShiftDisplay(activeShift, sw)}`}
                 >
-                  <div className="flex items-center gap-2 overflow-hidden">
-                    <div
-                      className={`h-7 w-7 rounded-md flex items-center justify-center text-white font-bold text-xs shrink-0 ${
-                        activeOperator ? 'bg-emerald-600' : 'bg-slate-400'
-                      }`}
-                    >
-                      {activeOperator ? activeOperator.substring(0, 2).toUpperCase() : 'OP'}
+                  <div
+                    className={`h-7 w-7 rounded-md flex items-center justify-center text-white font-bold text-xs shrink-0 ${
+                      activeOperator ? 'bg-emerald-600' : 'bg-slate-500'
+                    }`}
+                  >
+                    {activeOperator ? activeOperator.substring(0, 2).toUpperCase() : 'OP'}
+                  </div>
+                  <div className="leading-none overflow-hidden min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">
+                      {activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')}
                     </div>
-                    <div className="leading-none overflow-hidden">
-                      <div className="text-xs font-bold text-slate-900 truncate">
-                        {activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')}
-                      </div>
-                      <div className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
-                        {translateShiftDisplay(activeShift, sw)}
-                      </div>
+                    <div className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
+                      {currentUser.role} · {currentBranchShortLabel}
                     </div>
                   </div>
-                  <UserCheck className={`h-3.5 w-3.5 shrink-0 ml-1 ${activeOperator ? 'text-emerald-600' : 'text-slate-400'}`} />
                 </button>
 
                 {isPrivilegedRole(currentUser.role) ? (
                   <button
                     type="button"
                     onClick={() => applyRoleChange('Cashier')}
-                    className="px-2.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-                    title={sw ? 'Funga mfumo uwe wa Cashier (utahitaji PIN ya Mmiliki kufungua)' : 'Lock terminal into Cashier Mode (requires Owner PIN to unlock)'}
+                    className="h-9 w-9 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    title={sw ? 'Funga mfumo uwe wa Cashier (utahitaji PIN kufungua)' : 'Lock terminal into Cashier Mode'}
+                    aria-label={sw ? 'Funga' : 'Lock'}
                   >
                     <Lock className="h-3.5 w-3.5 text-amber-600" />
-                    <span>{sw ? 'Funga' : 'Lock'}</span>
                   </button>
                 ) : (
                   <button
@@ -983,164 +1157,36 @@ export default function Sidebar({
                       setPendingCashierSwitch(null);
                       setPinModalOpen(true);
                     }}
-                    className="px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-                    title={sw ? 'Fungua hali ya Mmiliki / Meneja kwa PIN' : 'Unlock Owner / Manager mode with 4-digit PIN'}
+                    className="h-9 w-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    title={sw ? 'Fungua hali ya Mmiliki kwa PIN' : 'Unlock Owner Mode with PIN'}
+                    aria-label={sw ? 'Fungua' : 'Unlock'}
                   >
                     <KeyRound className="h-3.5 w-3.5" />
-                    <span>{sw ? 'Fungua' : 'Unlock'}</span>
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPendingRole(null);
-                    setPendingCashierSwitch(null);
-                    setPinModalOpen(true);
-                  }}
-                  className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold shrink-0 transition-colors cursor-pointer"
-                  title={sw ? 'Dhibiti PIN ya Mmiliki' : 'Manage 4-digit Owner Security PIN'}
-                >
-                  PIN
-                </button>
-              </div>
-
-              {/* Row 2: Compact 2-Column Role & Branch Selectors */}
-              <div className="grid grid-cols-2 gap-1.5">
-                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
-                      <ShieldCheck className="h-3 w-3 text-slate-400" />
-                      {sw ? 'Cheo' : 'Role'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRoleChange(currentUser.role)}
-                      className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
-                      title={sw ? 'Onyesha wafanyakazi wa cheo hiki' : 'Show staff registered for this role'}
-                    >
-                      {sw ? 'Wafanyakazi' : 'Staff'}
-                    </button>
-                  </div>
-                  <select
-                    value={currentUser.role}
-                    onChange={e => handleRoleChange(e.target.value as UserRole)}
-                    className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
-                  >
-                    {roles.map(r => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
-                    <Building2 className="h-3 w-3 text-slate-400" />
-                    {sw ? 'Tawi' : 'Branch'}
-                  </span>
-                  <select
-                    value={currentBranch}
-                    onChange={e => {
-                      const nextVal = e.target.value;
-                      if (nextVal === '__upgrade__') {
-                        setMobileMenuOpen(false);
-                        if (onOpenSubscription) onOpenSubscription();
-                        return;
-                      }
-                      db.setCurrentBranch(nextVal);
-                      setCurrentBranch(nextVal);
-                    }}
-                    className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
-                  >
-                    <option value="branch-main">{sw ? 'Tawi Kuu (HQ)' : 'HQ / Main'}</option>
-                    {branches
-                      .filter(b => b.id !== 'branch-main')
-                      .slice(0, Math.max(0, getEffectiveMaxBranches(activeLicense) - 1))
-                      .map(b => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    {branches.length > getEffectiveMaxBranches(activeLicense) && (
-                      <option value="__upgrade__">{sw ? '🔒 + Fungua Matawi' : '🔒 + Unlock Branches'}</option>
-                    )}
-                  </select>
-                </div>
-              </div>
-
-              {/* Row 3: Language Switcher + Package Plan + QR + Notifications */}
-              <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-200/80">
-                <div className="flex items-center p-0.5 rounded-md bg-white border border-slate-200 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setLanguage('SW')}
-                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                      sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title="Tumia Kiswahili 100%"
-                  >
-                    SW
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLanguage('EN')}
-                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                      !sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title="Switch to English"
-                  >
-                    EN
-                  </button>
-                </div>
-
-                {onOpenSubscription && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onOpenSubscription();
-                    }}
-                    className="flex-1 py-1 px-2 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 flex items-center justify-center gap-1 text-[11px] font-semibold text-blue-700 transition-colors cursor-pointer truncate"
-                    title={sw ? 'Dhibiti Kifurushi & Namba ya Usajili' : 'Manage Subscription Package & Enter Activation Code'}
-                  >
-                    <KeyRound className="h-3 w-3 text-blue-600 shrink-0" />
-                    <span className="truncate">{activeLicense.tier}</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    openQRGenerator();
-                  }}
-                  className="py-1 px-2 flex items-center justify-center gap-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors text-[11px] font-semibold border border-slate-200 shrink-0"
-                  title={sw ? 'Studio ya QR Code' : 'Open QR Code & Label Studio'}
-                >
-                  <QrCode className="h-3.5 w-3.5 text-slate-700" />
-                  <span>QR</span>
-                </button>
 
                 {/* Notifications Popover */}
                 <div ref={notifRefMobile} className="relative shrink-0">
                   <button
                     type="button"
-                    onClick={() => setShowNotifications(prev => !prev)}
-                    className="p-1.5 border border-slate-200 bg-white rounded-md relative text-slate-700 cursor-pointer hover:bg-slate-50"
+                    onClick={() => {
+                      setShowQuickControls(false);
+                      setShowNotifications(prev => !prev);
+                    }}
+                    className="h-9 w-9 border border-slate-200 bg-white rounded-lg relative text-slate-700 flex items-center justify-center cursor-pointer hover:bg-slate-50 transition-colors"
                     title={sw ? 'Taarifa za Mfumo' : 'System Notifications'}
+                    aria-label={sw ? 'Taarifa' : 'Notifications'}
                   >
                     <Bell className="h-3.5 w-3.5" />
                     {unreadCount > 0 && (
-                      <span className="absolute -top-1.5 -right-1.5 bg-blue-600 text-white rounded-full text-[10px] min-w-[16px] h-4 px-1 flex items-center justify-center font-bold border border-white">
+                      <span className="absolute -top-1 -right-1 bg-blue-600 text-white rounded-full text-[9.5px] min-w-[16px] h-4 px-1 flex items-center justify-center font-bold border border-white">
                         {unreadCount}
                       </span>
                     )}
                   </button>
 
                   {showNotifications && (
-                    <div className="absolute right-0 bottom-full mb-2 w-72 max-h-72 overflow-y-auto rounded-xl shadow-xl border bg-white border-slate-200 z-[9990] p-3">
+                    <div className="absolute right-0 bottom-full mb-2 w-72 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto rounded-xl shadow-xl border bg-white border-slate-200 z-[9990] p-3">
                       <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2 gap-2">
                         <span className="font-semibold text-xs text-slate-900">
                           {sw ? 'Taarifa & Arifa' : 'Notifications'}
@@ -1187,6 +1233,27 @@ export default function Sidebar({
                       </div>
                     </div>
                   )}
+                </div>
+
+                {/* Quick Controls Popover Trigger */}
+                <div ref={quickControlsRefMobile} className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNotifications(false);
+                      setShowQuickControls(prev => !prev);
+                    }}
+                    className={`h-9 w-9 border rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                      showQuickControls
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                    title={sw ? 'Vidhibiti vya Haraka (PIN, Cheo, Tawi, Lugha, Kifurushi, QR)' : 'Quick Controls (PIN, Role, Branch, Language, Plan, QR)'}
+                    aria-label={sw ? 'Vidhibiti vya Haraka' : 'Quick Controls'}
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </button>
+                  {showQuickControls && renderQuickControlsMenu(true)}
                 </div>
               </div>
 
@@ -1466,46 +1533,43 @@ export default function Sidebar({
           })}
         </div>
 
-        {/* Compact, Streamlined Lower Workspace Controls */}
-        <div className="p-2.5 border-t border-slate-200 bg-slate-50/80 shrink-0 space-y-2">
+        {/* Streamlined Single-Row Footer */}
+        <div className="p-2.5 border-t border-slate-200 bg-slate-50/80 shrink-0 space-y-1.5">
           {!isCollapsed ? (
             <>
-              {/* Row 1: Cashier Shift Card + Quick PIN Lock */}
               <div className="flex items-center gap-1.5">
                 <button
+                  type="button"
                   onClick={() => setShowShiftModal(true)}
-                  className="flex-1 min-w-0 p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-left transition-colors cursor-pointer"
-                  title={sw ? 'Dhibiti Cashier na Zamu ya Sasa' : 'Manage Active Cashier & Shift'}
+                  className="flex-1 min-w-0 p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-2 text-left transition-colors cursor-pointer"
+                  title={`${activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')} · ${translateShiftDisplay(activeShift, sw)}`}
                 >
-                  <div className="flex items-center gap-2 overflow-hidden">
-                    <div
-                      className={`h-7 w-7 rounded-md flex items-center justify-center text-white font-bold text-xs shrink-0 ${
-                        activeOperator ? 'bg-emerald-600' : 'bg-slate-400'
-                      }`}
-                    >
-                      {activeOperator ? activeOperator.substring(0, 2).toUpperCase() : 'OP'}
+                  <div
+                    className={`h-7 w-7 rounded-md flex items-center justify-center text-white font-bold text-xs shrink-0 ${
+                      activeOperator ? 'bg-emerald-600' : 'bg-slate-500'
+                    }`}
+                  >
+                    {activeOperator ? activeOperator.substring(0, 2).toUpperCase() : 'OP'}
+                  </div>
+                  <div className="leading-none overflow-hidden min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">
+                      {activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')}
                     </div>
-                    <div className="leading-none overflow-hidden">
-                      <div className="text-xs font-bold text-slate-900 truncate">
-                        {activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')}
-                      </div>
-                      <div className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
-                        {translateShiftDisplay(activeShift, sw)}
-                      </div>
+                    <div className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
+                      {currentUser.role} · {currentBranchShortLabel}
                     </div>
                   </div>
-                  <UserCheck className={`h-3.5 w-3.5 shrink-0 ml-1 ${activeOperator ? 'text-emerald-600' : 'text-slate-400'}`} />
                 </button>
 
                 {isPrivilegedRole(currentUser.role) ? (
                   <button
                     type="button"
                     onClick={() => applyRoleChange('Cashier')}
-                    className="px-2.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-                    title={sw ? 'Funga mfumo uwe wa Cashier (utahitaji PIN ya Mmiliki kufungua)' : 'Lock terminal into Cashier Mode (requires Owner PIN to unlock)'}
+                    className="h-9 w-9 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    title={sw ? 'Funga mfumo uwe wa Cashier (utahitaji PIN kufungua)' : 'Lock terminal into Cashier Mode (requires Owner PIN)'}
+                    aria-label={sw ? 'Funga' : 'Lock'}
                   >
                     <Lock className="h-3.5 w-3.5 text-amber-600" />
-                    <span>{sw ? 'Funga' : 'Lock'}</span>
                   </button>
                 ) : (
                   <button
@@ -1515,150 +1579,29 @@ export default function Sidebar({
                       setPendingCashierSwitch(null);
                       setPinModalOpen(true);
                     }}
-                    className="px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-                    title={sw ? 'Fungua hali ya Mmiliki / Meneja kwa PIN' : 'Unlock Owner / Manager mode with 4-digit PIN'}
+                    className="h-9 w-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    title={sw ? 'Fungua hali ya Mmiliki / Meneja kwa PIN' : 'Unlock Owner / Manager mode with PIN'}
+                    aria-label={sw ? 'Fungua' : 'Unlock'}
                   >
                     <KeyRound className="h-3.5 w-3.5" />
-                    <span>{sw ? 'Fungua' : 'Unlock'}</span>
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPendingRole(null);
-                    setPendingCashierSwitch(null);
-                    setPinModalOpen(true);
-                  }}
-                  className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold shrink-0 transition-colors cursor-pointer"
-                  title={sw ? 'Dhibiti PIN ya Mmiliki' : 'Manage 4-digit Owner Security PIN'}
-                >
-                  PIN
-                </button>
-              </div>
-
-              {/* Row 2: Compact 2-Column Role & Branch Selectors */}
-              <div className="grid grid-cols-2 gap-1.5">
-                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
-                      <ShieldCheck className="h-3 w-3 text-slate-400" />
-                      {sw ? 'Cheo' : 'Role'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRoleChange(currentUser.role)}
-                      className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
-                      title={sw ? 'Onyesha wafanyakazi wa cheo hiki' : 'Show staff registered for this role'}
-                    >
-                      {sw ? 'Staff' : 'Staff'}
-                    </button>
-                  </div>
-                  <select
-                    value={currentUser.role}
-                    onChange={e => handleRoleChange(e.target.value as UserRole)}
-                    className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
-                  >
-                    {roles.map(r => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="bg-white border border-slate-200 rounded-lg px-2 py-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1">
-                    <Building2 className="h-3 w-3 text-slate-400" />
-                    {sw ? 'Tawi' : 'Branch'}
-                  </span>
-                  <select
-                    value={currentBranch}
-                    onChange={e => {
-                      const nextVal = e.target.value;
-                      if (nextVal === '__upgrade__') {
-                        if (onOpenSubscription) onOpenSubscription();
-                        return;
-                      }
-                      db.setCurrentBranch(nextVal);
-                      setCurrentBranch(nextVal);
-                    }}
-                    className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none truncate cursor-pointer mt-0.5"
-                  >
-                    <option value="branch-main">{sw ? 'Tawi Kuu (HQ)' : 'HQ / Main'}</option>
-                    {branches
-                      .filter(b => b.id !== 'branch-main')
-                      .slice(0, Math.max(0, getEffectiveMaxBranches(activeLicense) - 1))
-                      .map(b => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    {branches.length > getEffectiveMaxBranches(activeLicense) && (
-                      <option value="__upgrade__">{sw ? '🔒 + Fungua Matawi' : '🔒 + Unlock Branches'}</option>
-                    )}
-                  </select>
-                </div>
-              </div>
-
-              {/* Row 3: Language Switcher + Package Plan + QR + Notifications */}
-              <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-200/80">
-                <div className="flex items-center p-0.5 rounded-md bg-white border border-slate-200 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setLanguage('SW')}
-                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                      sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title="Tumia Kiswahili 100%"
-                  >
-                    SW
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLanguage('EN')}
-                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                      !sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title="Switch to English"
-                  >
-                    EN
-                  </button>
-                </div>
-
-                {onOpenSubscription && (
-                  <button
-                    type="button"
-                    onClick={onOpenSubscription}
-                    className="flex-1 py-1 px-2 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 flex items-center justify-center gap-1 text-[11px] font-semibold text-blue-700 transition-colors cursor-pointer truncate"
-                    title={sw ? 'Dhibiti Kifurushi & Namba ya Usajili' : 'Manage Subscription Package & Enter Activation Code'}
-                  >
-                    <KeyRound className="h-3 w-3 text-blue-600 shrink-0" />
-                    <span className="truncate">{activeLicense.tier}</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => openQRGenerator()}
-                  className="py-1 px-2 flex items-center justify-center gap-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors text-[11px] font-semibold border border-slate-200 shrink-0"
-                  title={sw ? 'Studio ya QR Code' : 'Open QR Code & Label Studio'}
-                >
-                  <QrCode className="h-3.5 w-3.5 text-slate-700" />
-                  <span>QR</span>
-                </button>
 
                 {/* Notifications Popover */}
                 <div ref={notifRefDesktop} className="relative shrink-0">
                   <button
                     type="button"
-                    onClick={() => setShowNotifications(prev => !prev)}
-                    className="p-1.5 border border-slate-200 bg-white rounded-md relative text-slate-700 cursor-pointer hover:bg-slate-50"
+                    onClick={() => {
+                      setShowQuickControls(false);
+                      setShowNotifications(prev => !prev);
+                    }}
+                    className="h-9 w-9 border border-slate-200 bg-white rounded-lg relative text-slate-700 flex items-center justify-center cursor-pointer hover:bg-slate-50 transition-colors"
                     title={sw ? 'Taarifa za Mfumo' : 'System Notifications'}
+                    aria-label={sw ? 'Taarifa' : 'Notifications'}
                   >
                     <Bell className="h-3.5 w-3.5" />
                     {unreadCount > 0 && (
-                      <span className="absolute -top-1.5 -right-1.5 bg-blue-600 text-white rounded-full text-[10px] min-w-[16px] h-4 px-1 flex items-center justify-center font-bold border border-white">
+                      <span className="absolute -top-1 -right-1 bg-blue-600 text-white rounded-full text-[9.5px] min-w-[16px] h-4 px-1 flex items-center justify-center font-bold border border-white">
                         {unreadCount}
                       </span>
                     )}
@@ -1713,6 +1656,27 @@ export default function Sidebar({
                     </div>
                   )}
                 </div>
+
+                {/* Quick Controls Popover Trigger */}
+                <div ref={quickControlsRefDesktop} className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNotifications(false);
+                      setShowQuickControls(prev => !prev);
+                    }}
+                    className={`h-9 w-9 border rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                      showQuickControls
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                    title={sw ? 'Vidhibiti vya Haraka (PIN, Cheo, Tawi, Lugha, Kifurushi, QR)' : 'Quick Controls (PIN, Role, Branch, Language, Plan, QR)'}
+                    aria-label={sw ? 'Vidhibiti vya Haraka' : 'Quick Controls'}
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </button>
+                  {showQuickControls && renderQuickControlsMenu(false)}
+                </div>
               </div>
 
               <div className="pt-1 border-t border-slate-200/70 text-center">
@@ -1724,22 +1688,104 @@ export default function Sidebar({
           ) : (
             <div className="flex flex-col items-center gap-2">
               <button
+                type="button"
                 onClick={() => setShowShiftModal(true)}
                 className={`h-9 w-9 mx-auto rounded-lg flex items-center justify-center text-white font-bold text-xs cursor-pointer transition-colors shrink-0 ${
                   activeOperator ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-500 hover:bg-slate-600'
                 }`}
-                title={`${activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')} | ${translateShiftDisplay(activeShift, sw)}`}
+                title={`${activeOperator || (sw ? 'Weka Cashier' : 'Assign Cashier')} | ${currentUser.role} · ${currentBranchShortLabel}`}
               >
                 {activeOperator ? activeOperator.substring(0, 2).toUpperCase() : 'OP'}
               </button>
-              <button
-                type="button"
-                onClick={() => openQRGenerator()}
-                className="w-9 h-9 mx-auto flex items-center justify-center rounded-lg bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors border border-slate-200"
-                title={sw ? 'Studio ya QR Code' : 'QR Code & Label Studio'}
-              >
-                <QrCode className="h-4 w-4 text-slate-700" />
-              </button>
+
+              <div ref={notifRefDesktop} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowQuickControls(false);
+                    setShowNotifications(prev => !prev);
+                  }}
+                  className="w-9 h-9 mx-auto flex items-center justify-center rounded-lg bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition-colors border border-slate-200 relative"
+                  title={sw ? 'Taarifa za Mfumo' : 'System Notifications'}
+                  aria-label={sw ? 'Taarifa' : 'Notifications'}
+                >
+                  <Bell className="h-4 w-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 bg-blue-600 text-white rounded-full text-[9.5px] min-w-[16px] h-4 px-1 flex items-center justify-center font-bold border border-white">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+                {showNotifications && (
+                  <div className="fixed bottom-3 left-[80px] w-80 max-h-80 overflow-y-auto rounded-xl shadow-2xl border bg-white border-slate-200 z-[9990] p-3">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2 gap-2">
+                      <span className="font-semibold text-xs text-slate-900">
+                        {sw ? 'Taarifa & Arifa' : 'Notifications'}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleMarkRead}
+                            className="text-blue-600 hover:underline text-xs font-medium cursor-pointer"
+                          >
+                            {sw ? 'Weka zote zimesomwa' : 'Mark all as read'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setShowNotifications(false)}
+                          className="p-0.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      {notifications.length === 0 ? (
+                        <p className="text-center text-xs text-slate-500 py-4">
+                          {sw ? 'Hakuna taarifa mpya.' : 'No new notifications.'}
+                        </p>
+                      ) : (
+                        notifications.map(n => (
+                          <div
+                            key={n.id}
+                            className={`p-2 rounded-lg border text-xs ${
+                              n.read
+                                ? 'bg-slate-50 border-slate-100 text-slate-600'
+                                : 'bg-blue-50 border-blue-200 text-slate-900 font-medium'
+                            }`}
+                          >
+                            <div className="font-semibold text-slate-900">{n.title}</div>
+                            <p className="text-slate-600 text-[11px] mt-0.5 leading-snug">{n.message}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div ref={quickControlsRefDesktop} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNotifications(false);
+                    setShowQuickControls(prev => !prev);
+                  }}
+                  className={`w-9 h-9 mx-auto flex items-center justify-center rounded-lg border cursor-pointer transition-colors ${
+                    showQuickControls
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                  }`}
+                  title={sw ? 'Vidhibiti vya Haraka' : 'Quick Controls'}
+                  aria-label={sw ? 'Vidhibiti vya Haraka' : 'Quick Controls'}
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </button>
+                {showQuickControls && renderQuickControlsMenu(false)}
+              </div>
+
               <span
                 className="text-[10px] font-bold tracking-tight uppercase text-slate-500 text-center leading-none"
                 title="Powered by DEV TEK INNOVATION"
@@ -1845,7 +1891,7 @@ export default function Sidebar({
                 ) : (
                   <div className="grid grid-cols-1 gap-1.5 max-h-52 overflow-y-auto pr-1">
                     {cashierRoster.map((cashierOption, index) => (
-                      <div key={cashierOption.name + '-' + index} className="space-y-1.5">
+                      <div key={(cashierOption.id || cashierOption.name) + '-' + index} className="space-y-1.5">
                         <div
                           className={`flex items-center justify-between p-2 rounded-lg border text-xs font-semibold transition-colors ${
                             activeOperator === cashierOption.name
@@ -1856,14 +1902,19 @@ export default function Sidebar({
                           <button
                             type="button"
                             onClick={() => handleSelectCashierOption(cashierOption)}
-                            className="flex-1 text-left flex items-center gap-2 py-0.5 cursor-pointer min-w-0"
+                            className="flex-1 text-left flex items-center gap-1.5 py-0.5 cursor-pointer min-w-0 flex-wrap"
                           >
-                            <span className="font-bold truncate">{cashierOption.name}</span>
+                            <span className="font-bold truncate text-slate-900">{cashierOption.name}</span>
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700 shrink-0">
+                              {cashierOption.role}
+                            </span>
                             <span className="text-[10px] text-slate-500 font-medium shrink-0">
-                              ({translateShiftDisplay(cashierOption.shift, sw)})
+                              {translateShiftDisplay(cashierOption.shift, sw)}
                             </span>
                             {cashierOption.pin && (
-                              <Lock className="h-3 w-3 text-slate-700 shrink-0" title="PIN Protected" />
+                              <span title={sw ? 'Inalindwa na PIN' : 'PIN Protected'} className="inline-flex shrink-0">
+                                <Lock className="h-3 w-3 text-slate-700" />
+                              </span>
                             )}
                           </button>
                           <div className="flex items-center gap-0.5 shrink-0">
@@ -1874,7 +1925,7 @@ export default function Sidebar({
                                 handleRequestEditCashierPin(index);
                               }}
                               className="p-1 text-slate-500 hover:text-slate-900 rounded hover:bg-slate-200/70 cursor-pointer"
-                              title={sw ? 'Badili / Rejesha PIN ya Cashier' : 'Change / Reset Cashier PIN'}
+                              title={sw ? 'Badili / Rejesha PIN' : 'Change / Reset PIN'}
                             >
                               <KeyRound className="h-3.5 w-3.5" />
                             </button>
@@ -1882,9 +1933,8 @@ export default function Sidebar({
                               type="button"
                               onClick={e => {
                                 e.stopPropagation();
-                                const updated = cashierRoster.filter((_, idx) => idx !== index);
-                                setCashierRoster(updated);
-                                localStorage.setItem('SmartERP_CashierRoster', JSON.stringify(updated));
+                                removeUnifiedStaffMember(cashierOption, currentUser.email);
+                                setCashierRoster(getAllUnifiedStaff(activeShift));
                                 if (editingCashierIdx === index) setEditingCashierIdx(null);
                                 if (activeOperator === cashierOption.name) {
                                   localStorage.removeItem('SmartERP_ActiveOperator');
@@ -1892,8 +1942,8 @@ export default function Sidebar({
                                   window.dispatchEvent(new Event('storage'));
                                 }
                               }}
-                              className="p-1 text-slate-400 hover:text-slate-900 rounded hover:bg-slate-200/60 cursor-pointer"
-                              title={sw ? 'Ondoa Cashier' : 'Remove Cashier'}
+                              className="p-1 text-slate-400 hover:text-red-600 rounded hover:bg-red-50 cursor-pointer"
+                              title={sw ? 'Ondoa Mhudumu' : 'Remove Staff'}
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
@@ -1953,10 +2003,10 @@ export default function Sidebar({
                 )}
               </div>
 
-              {/* Register new operator with optional 4-digit PIN */}
+              {/* Register new operator directly into Unified Staff Directory + Cloud */}
               <div className="border-t border-slate-100 pt-3.5 space-y-2">
                 <label className="text-[11px] font-semibold text-slate-500 block">
-                  {sw ? 'Sajili Cashier Mpya (na PIN ya tarakimu 4)' : 'Add New Cashier (with 4-Digit PIN)'}
+                  {sw ? 'Sajili Cashier / Mfanyakazi Mpya (na PIN)' : 'Register Cashier / Staff (with Role & PIN)'}
                 </label>
                 <div className="space-y-2">
                   <div className="flex gap-1.5">
@@ -1974,7 +2024,25 @@ export default function Sidebar({
                       className="w-20 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono text-center text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
                       value={customPinInput}
                       onChange={e => setCustomPinInput(e.target.value.replace(/\D/g, ''))}
-                      title={sw ? 'PIN ya siri ya tarakimu 4 kwa huyu cashier' : 'Optional 4-digit cashier PIN'}
+                      title={sw ? 'PIN ya siri ya tarakimu 4 kwa huyu mhudumu' : 'Optional 4-digit PIN'}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <select
+                      className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 font-semibold focus:outline-none"
+                      value={customRoleSelect}
+                      onChange={e => setCustomRoleSelect(e.target.value as Exclude<UserRole, 'Super Admin'>)}
+                    >
+                      {ASSIGNABLE_STAFF_ROLES.map(r => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      placeholder={sw ? 'Simu (hiari)...' : 'Phone (optional)...'}
+                      className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
+                      value={customPhoneInput}
+                      onChange={e => setCustomPhoneInput(e.target.value)}
                     />
                   </div>
                   <div className="flex gap-1.5">
@@ -1988,32 +2056,49 @@ export default function Sidebar({
                       <option value="Night Shift">{sw ? 'Zamu ya Usiku' : 'Night Shift'}</option>
                     </select>
                     <button
+                      type="button"
                       onClick={() => {
                         if (customOperatorInput.trim()) {
-                          const cleanPin = /^\d{4}$/.test(customPinInput.trim()) ? customPinInput.trim() : undefined;
-                          const updated = [
-                            ...cashierRoster,
-                            { name: customOperatorInput.trim(), shift: customShiftSelect, pin: cleanPin }
-                          ];
-                          setCashierRoster(updated);
-                          localStorage.setItem('SmartERP_CashierRoster', JSON.stringify(updated));
-                          handleConfirmShift(customOperatorInput.trim(), customShiftSelect);
+                          const registered = registerUnifiedStaffMember({
+                            name: customOperatorInput.trim(),
+                            role: customRoleSelect,
+                            shift: customShiftSelect,
+                            phone: customPhoneInput.trim(),
+                            pin: customPinInput.trim(),
+                            userEmail: currentUser.email
+                          });
+                          setCashierRoster(getAllUnifiedStaff(activeShift));
+                          handleConfirmShift(registered.name, registered.shift);
                           setCustomOperatorInput('');
+                          setCustomPhoneInput('');
                           setCustomPinInput('');
                         }
                       }}
                       className="bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-4 py-1.5 rounded-lg flex items-center shrink-0 cursor-pointer transition-colors"
                     >
-                      {sw ? 'Sajili & Tumia' : 'Assign'}
+                      {sw ? 'Sajili & Tumia' : 'Register & Use'}
                     </button>
                   </div>
                 </div>
               </div>
 
-              <div className="text-[11px] leading-relaxed text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                {sw
-                  ? 'Risiti zote za POS, nukuu na ankara zitakazotolewa hapa zitarekodi jina la cashier huyu na zamu yake.'
-                  : 'All POS receipts, quotations, and invoices created on this terminal will record the assigned cashier and shift.'}
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                <span className="leading-snug">
+                  {sw
+                    ? 'Wote wanaosajiliwa hapa huonekana pia kwenye Wafanyakazi & Vyeo.'
+                    : 'Synced automatically with the Staff & Roles directory.'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowShiftModal(false);
+                    setMobileMenuOpen(false);
+                    openStaffRolesDirectory(setActiveTab);
+                  }}
+                  className="text-[11px] font-bold text-slate-900 hover:underline shrink-0 cursor-pointer"
+                >
+                  {sw ? 'Fungua →' : 'Manage →'}
+                </button>
               </div>
             </div>
           </div>
@@ -2054,6 +2139,29 @@ export default function Sidebar({
             </div>
 
             <div className="p-5 space-y-3 text-xs">
+              {/* Role overview quick switch pills */}
+              <div className="flex flex-wrap gap-1.5 pb-2 border-b border-slate-100">
+                {(() => {
+                  const counts = getRoleCountsMap();
+                  return roles.map(r => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => handleRoleChange(r)}
+                      className={`px-2 py-1 rounded-md text-[10px] font-bold border cursor-pointer transition-colors ${
+                        roleStaffPicker.targetRole === r
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : counts[r] > 0
+                            ? 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100'
+                            : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {r} ({counts[r]})
+                    </button>
+                  ));
+                })()}
+              </div>
+
               {roleStaffPicker.candidates.length > 0 ? (
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                   {roleStaffPicker.candidates.map((cand, idx) => (
@@ -2105,8 +2213,8 @@ export default function Sidebar({
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {sw
-                      ? 'Unaweza kuingia kwa kutumia PIN Kuu ya Mmiliki au uwasajili wafanyakazi chini ya Wazabuni & Wafanyakazi.'
-                      : 'You can continue with the Owner Master PIN or register employees under Suppliers & Staff.'}
+                      ? 'Bonyeza "+ Sajili Wafanyakazi" hapa chini ili kuongeza mfanyakazi au chagua cheo kingine chenye namba (1+) hapo juu.'
+                      : 'Click "+ Register Staff" below to add staff or pick a role with registered members above.'}
                   </p>
                 </div>
               )}
@@ -2138,7 +2246,7 @@ export default function Sidebar({
                     onClick={() => {
                       setRoleStaffPicker(null);
                       setMobileMenuOpen(false);
-                      setActiveTab('suppliers');
+                      openStaffRolesDirectory(setActiveTab);
                     }}
                     className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs cursor-pointer"
                   >

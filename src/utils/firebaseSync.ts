@@ -970,7 +970,35 @@ export async function syncWorkspaceToCloud(
     throw new Error('Please verify your email link first (check Inbox or Spam), then click "I Verified — Continue".');
   }
 
-  await optimizeStoredImagesForCloudSync();
+  const preDirtyMods = getDirtyCloudModules();
+  const hasExistingSyncForUser =
+    Boolean(localStorage.getItem(LAST_SYNC_AT_KEY)) &&
+    (localStorage.getItem(LAST_SYNC_EMAIL_KEY) || '').trim().toLowerCase() ===
+      user.email.trim().toLowerCase();
+
+  if (
+    !options?.fullSync &&
+    (!options?.onlyModules || options.onlyModules.length === 0) &&
+    preDirtyMods.length === 0 &&
+    !hasPendingCloudSync() &&
+    hasExistingSyncForUser
+  ) {
+    return {
+      syncedAt: localStorage.getItem(LAST_SYNC_AT_KEY) || new Date().toISOString(),
+      email: user.email,
+      modulesSynced: 0,
+      recordsCount: 0
+    };
+  }
+
+  const shouldOptimizeImages =
+    Boolean(options?.fullSync) ||
+    Boolean(options?.onlyModules?.some(m => m === 'products' || m === 'profile')) ||
+    (!options?.onlyModules && (preDirtyMods.length === 0 || preDirtyMods.includes('products') || preDirtyMods.includes('profile')));
+
+  if (shouldOptimizeImages) {
+    await optimizeStoredImagesForCloudSync();
+  }
 
   const profile = db.getProfile();
   const branches = db.getBranches();
@@ -987,6 +1015,8 @@ export async function syncWorkspaceToCloud(
 
   const accountDocRef = doc(firestoreDb, 'userAccounts', user.uid);
   const accountPath = `userAccounts/${user.uid}`;
+  const modulesPath = `userAccounts/${user.uid}/backupModules`;
+  const chunksPath = `userAccounts/${user.uid}/backupChunks`;
 
   const mutableFields = {
     displayName: cleanDisplayName,
@@ -1005,8 +1035,25 @@ export async function syncWorkspaceToCloud(
   };
 
   let existingAccountSnap;
+  let existingModsSnap;
+  let existingChunksSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
+  const needsPreChunkFetch =
+    Boolean(options?.fullSync) ||
+    preDirtyMods.length === 0 ||
+    preDirtyMods.some(m => m !== 'profile' && m !== 'license') ||
+    Boolean(options?.onlyModules?.some(m => m !== 'profile' && m !== 'license'));
+
   try {
-    existingAccountSnap = await getDoc(accountDocRef);
+    const [accRes, modRes, chunkRes] = await Promise.all([
+      getDoc(accountDocRef),
+      getDocs(query(collection(firestoreDb, modulesPath), limit(25))),
+      needsPreChunkFetch
+        ? getDocs(query(collection(firestoreDb, chunksPath), limit(500)))
+        : Promise.resolve(null)
+    ]);
+    existingAccountSnap = accRes;
+    existingModsSnap = modRes;
+    existingChunksSnap = chunkRes;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, accountPath);
   }
@@ -1130,26 +1177,13 @@ export async function syncWorkspaceToCloud(
   };
 
   const modulePayloads = targetModuleIds.map(buildPayloadForModule);
-  const needsChunkCheck = modulePayloads.some(m => m.supportsChunks);
 
-  // Query existing module docs and overflow chunk docs to choose create vs update cleanly
-  const modulesPath = `userAccounts/${user.uid}/backupModules`;
-  const chunksPath = `userAccounts/${user.uid}/backupChunks`;
+  // Reuse parallel pre-fetched snapshots to eliminate extra round trips
   const existingModuleIds = new Set<string>();
   const existingChunkIds = new Set<string>();
-  try {
-    const existingModsSnap = await getDocs(query(collection(firestoreDb, modulesPath), limit(25)));
-    existingModsSnap.forEach(d => existingModuleIds.add(d.id));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, modulesPath);
-  }
-  if (needsChunkCheck) {
-    try {
-      const existingChunksSnap = await getDocs(query(collection(firestoreDb, chunksPath), limit(500)));
-      existingChunksSnap.forEach(d => existingChunkIds.add(d.id));
-    } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, chunksPath);
-    }
+  existingModsSnap.forEach(d => existingModuleIds.add(d.id));
+  if (existingChunksSnap) {
+    existingChunksSnap.forEach(d => existingChunkIds.add(d.id));
   }
 
   type BatchOp = (b: ReturnType<typeof writeBatch>) => void;
@@ -1899,6 +1933,138 @@ export async function fetchBoundKeyHashesForAdmin(): Promise<Record<string, Clou
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'licenseBindings');
   }
+}
+
+/**
+ * Fetches the live cloud binding metadata (bound shop name, device ID, activation time)
+ * for the terminal's current license token so the customer can see verified pairing details.
+ */
+export async function fetchLicenseBindingForCurrentLicense(
+  rawKey: string,
+  overrideKeyHash?: string
+): Promise<CloudLicenseBindingRecord | null> {
+  const cleanKey = (rawKey || '').trim().toUpperCase();
+  if ((!cleanKey && !overrideKeyHash) || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    return null;
+  }
+  const resolvedHash =
+    overrideKeyHash && /^[a-fA-F0-9]{64}$/.test(overrideKeyHash)
+      ? overrideKeyHash.toLowerCase()
+      : sha256Hex(cleanKey);
+  if (!/^[a-fA-F0-9]{64}$/.test(resolvedHash)) {
+    return null;
+  }
+  try {
+    const snap = await getDoc(doc(firestoreDb, 'licenseBindings', resolvedHash));
+    if (!snap.exists()) return null;
+    return snap.data() as CloudLicenseBindingRecord;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Updates the shop name in Firestore wherever the verified owner's email & token are bound:
+ * licenseBindings/{keyHash}, userAccounts/{uid}, registeredUsers/{uid}, and (if admin) issuedLicenses/{id}.
+ */
+export async function renameBoundShopNameInCloud(
+  newShopName: string,
+  license: LicenseInfo
+): Promise<{ updatedBinding: boolean; updatedAccount: boolean; updatedIssued: boolean }> {
+  const result = { updatedBinding: false, updatedAccount: false, updatedIssued: false };
+  const user = firebaseAuth.currentUser;
+  if (!user || !user.emailVerified || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    return result;
+  }
+  const cleanShop = (newShopName || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (cleanShop.length < 2) return result;
+
+  const keyHash =
+    license.keyHash && /^[a-fA-F0-9]{64}$/.test(license.keyHash)
+      ? license.keyHash.toLowerCase()
+      : /^DUKAOS-|^DEVTEK-/i.test((license.key || '').trim())
+        ? sha256Hex(license.key.trim().toUpperCase())
+        : '';
+
+  const joinedShopId = getJoinedShopMeta()?.shopId || '';
+
+  const tasks: Promise<void>[] = [];
+
+  // 1. Update licenseBindings/{keyHash}.boundShopLabel if bound to this verified owner
+  if (keyHash && /^[a-fA-F0-9]{64}$/.test(keyHash)) {
+    tasks.push(
+      (async () => {
+        try {
+          const ref = doc(firestoreDb, 'licenseBindings', keyHash);
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            const existing = snap.data() as CloudLicenseBindingRecord;
+            if (existing.boundOwnerUid === user.uid || isBootstrappedAdminEmail(user.email)) {
+              await updateDoc(ref, {
+                boundShopId: existing.boundShopId || joinedShopId,
+                boundShopLabel: cleanShop,
+                updatedAt: serverTimestamp()
+              });
+              result.updatedBinding = true;
+            }
+          }
+        } catch {
+          // Non-fatal; local license & profile already updated
+        }
+      })()
+    );
+  }
+
+  // 2. Update userAccounts/{uid}.shopName and registeredUsers/{uid}.shopName
+  tasks.push(
+    (async () => {
+      try {
+        const accRef = doc(firestoreDb, 'userAccounts', user.uid);
+        const snap = await getDoc(accRef);
+        if (snap.exists()) {
+          await updateDoc(accRef, {
+            shopName: cleanShop,
+            updatedAt: serverTimestamp()
+          });
+          result.updatedAccount = true;
+        }
+      } catch {
+        // Non-fatal
+      }
+      try {
+        await recordUserRegistrationInCloud(user, { shopName: cleanShop });
+      } catch {
+        // Non-fatal
+      }
+    })()
+  );
+
+  // 3. If bootstrapped admin owns an issuedLicenses entry with matching keyHash/id, sync clientName too
+  if (isBootstrappedAdminEmail(user.email) && license.key.startsWith('EMAIL-')) {
+    const licId = license.key.replace(/^EMAIL-/, '');
+    if (/^[a-zA-Z0-9_\-]{1,128}$/.test(licId)) {
+      tasks.push(
+        (async () => {
+          try {
+            const licRef = doc(firestoreDb, 'issuedLicenses', licId);
+            const snap = await getDoc(licRef);
+            if (snap.exists()) {
+              await updateDoc(licRef, {
+                clientName: cleanShop,
+                updatedAt: serverTimestamp()
+              });
+              result.updatedIssued = true;
+            }
+          } catch {
+            // Non-fatal
+          }
+        })()
+      );
+    }
+  }
+
+  await Promise.all(tasks);
+  return result;
 }
 
 /**

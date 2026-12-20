@@ -282,7 +282,7 @@ export default function QuickUploadHub({
   };
 
   return (
-    <div className="widget-card p-5 space-y-4 text-xs">
+    <div className="widget-card p-4 sm:p-5 space-y-4 text-xs h-full flex flex-col">
       {/* Header */}
       <div className="flex justify-between items-center border-b border-slate-100 pb-3">
         <div>

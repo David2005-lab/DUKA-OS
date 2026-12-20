@@ -82,16 +82,16 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
   const netEarnings = grossProfit - totalExpenses;
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-4 animate-fade-in">
       
       {/* Visual selectors header */}
-      <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center bg-white p-5 border border-slate-200 rounded-xl shadow-xs gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
-            <BookOpen className="h-5 w-5" />
+      <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center bg-white px-4 py-3.5 border border-slate-200 rounded-xl shadow-2xs gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <BookOpen className="h-4.5 w-4.5" />
           </div>
-          <div>
-            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">Reports & Financial Ledgers</h2>
+          <div className="min-w-0">
+            <h2 className="font-bold text-lg text-slate-900 tracking-tight leading-snug">Reports & Financial Ledgers</h2>
             <p className="text-xs text-slate-500 mt-0.5">Review profit & loss statements, operating cash flow, working trial balance, and general ledger entries.</p>
           </div>
         </div>
@@ -129,10 +129,10 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
           <p className="text-xs text-slate-405 mt-1">{t.noDataDesc}</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch text-xs">
           
           {/* Main accounts spreadsheet pane - Col 8 */}
-          <div id="financial-statement-canvas" className="lg:col-span-8 bg-white dark:bg-slate-950 p-6 rounded-xl border shadow-md space-y-6">
+          <div id="financial-statement-canvas" className="lg:col-span-8 bg-white dark:bg-slate-950 p-4 sm:p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4">
             
             <div className="flex justify-between items-center border-b pb-2">
               <span className="font-black text-xs uppercase text-slate-800 dark:text-white">Structured Financial Statement</span>

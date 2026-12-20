@@ -36,7 +36,10 @@ import {
   XCircle,
   CheckSquare,
   Phone,
-  User
+  User,
+  Pill,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { Product, POSOrder, Transaction, Invoice } from '../types';
 import { db } from '../db';
@@ -46,6 +49,12 @@ import CameraBarcodeScannerModal from './CameraBarcodeScannerModal';
 import InvoiceVerificationModal from './InvoiceVerificationModal';
 import ZReportModal from './ZReportModal';
 import { openQRGenerator, buildReceiptQrPayload, parseScannedQrPayload } from '../utils/qrUtils';
+import { formatWhatsAppDisplay, isValidWhatsAppNumber } from '../utils/phone';
+import {
+  UnifiedStaffMember,
+  getAllUnifiedStaff,
+  openStaffRolesDirectory
+} from '../utils/staffDirectory';
 import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
 import {
   ThermalPaperWidth,
@@ -71,6 +80,37 @@ import {
   getOrderStatusMeta,
   printOrderThermalSlip
 } from '../utils/orderDocumentPrint';
+
+const DOSAGE_PRESETS_SW = [
+  '1×3 baada ya chakula',
+  '1×2 asubuhi & jioni',
+  '1×1 usiku',
+  'Kabla ya chakula',
+  'Kwa siku 5',
+  'Kwa siku 7'
+];
+
+const DOSAGE_PRESETS_EN = [
+  '1×3 after meals',
+  '1×2 morning & night',
+  '1×1 at bedtime',
+  'Before meals',
+  'For 5 days',
+  'For 7 days'
+];
+
+const getExpiryStatus = (expiryDate?: string): 'expired' | 'soon' | 'ok' => {
+  if (!expiryDate || !expiryDate.trim()) return 'ok';
+  const exp = new Date(expiryDate);
+  if (Number.isNaN(exp.getTime())) return 'ok';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  exp.setHours(0, 0, 0, 0);
+  const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays <= 0) return 'expired';
+  if (diffDays <= 30) return 'soon';
+  return 'ok';
+};
 
 interface POSProps {
   language: 'EN' | 'SW';
@@ -106,7 +146,13 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [whatsappFormat, setWhatsappFormat] = useState<'pdf' | 'summary'>('pdf');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [cart, setCart] = useState<{ product: Product; quantity: number; discount: number; isUnlisted?: boolean; unlistedDetails?: string }[]>([]);
+  const [isPharmacyMode, setIsPharmacyMode] = useState<boolean>(() => Boolean(db.getProfile()?.pharmacyMode));
+  const [patientName, setPatientName] = useState('');
+  const [prescriberName, setPrescriberName] = useState('');
+  const [prescriptionRef, setPrescriptionRef] = useState('');
+  const [showRxDetails, setShowRxDetails] = useState(false);
+  const [expiredWarningItems, setExpiredWarningItems] = useState<string[] | null>(null);
+  const [cart, setCart] = useState<{ product: Product; quantity: number; discount: number; isUnlisted?: boolean; unlistedDetails?: string; dosageNote?: string }[]>([]);
   const [isUnlistedModalOpen, setIsUnlistedModalOpen] = useState(false);
   const [unlistedName, setUnlistedName] = useState('');
   const [unlistedDetails, setUnlistedDetails] = useState('');
@@ -163,14 +209,24 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     paymentMethod?: string;
     cashReceived?: number;
     changeDue?: number;
-    items?: { product: Product; quantity: number; discount: number; isUnlisted?: boolean; unlistedDetails?: string }[];
+    patientName?: string;
+    prescriberName?: string;
+    prescriptionRef?: string;
+    items?: { product: Product; quantity: number; discount: number; isUnlisted?: boolean; unlistedDetails?: string; dosageNote?: string }[];
   } | null>(null);
 
   const [btPrinterName, setBtPrinterName] = useState<string | null>(() => getPairedPrinterName());
   const [paperWidth, setPaperWidthState] = useState<ThermalPaperWidth>(() => getPrinterPaperWidth());
   const [btBusy, setBtBusy] = useState(false);
 
-  const [activeCashier, setActiveCashier] = useState(() => localStorage.getItem('SmartERP_ActiveOperator') || 'Sada Salim');
+  const [registeredStaff, setRegisteredStaff] = useState<UnifiedStaffMember[]>(() =>
+    getAllUnifiedStaff()
+  );
+  const [activeCashier, setActiveCashier] = useState(() => {
+    const saved = localStorage.getItem('SmartERP_ActiveOperator');
+    if (saved && saved.trim()) return saved.trim();
+    return getAllUnifiedStaff()[0]?.name || '';
+  });
   const [activeShift, setActiveShift] = useState(() => localStorage.getItem('SmartERP_ActiveShift') || 'Morning Shift');
   const [receiptFooter, setReceiptFooter] = useState(() => {
     return localStorage.getItem('SmartERP_POSReceiptFooter') || 'No refunds or returns accepted without original printed purchase receipt. Thank you!';
@@ -213,11 +269,19 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
   useEffect(() => {
     const handleStorageChange = () => {
-      setActiveCashier(localStorage.getItem('SmartERP_ActiveOperator') || 'Sada Salim');
+      const freshStaff = getAllUnifiedStaff();
+      setRegisteredStaff(freshStaff);
+      const savedOp = localStorage.getItem('SmartERP_ActiveOperator');
+      setActiveCashier(savedOp && savedOp.trim() ? savedOp.trim() : freshStaff[0]?.name || '');
       setActiveShift(localStorage.getItem('SmartERP_ActiveShift') || 'Morning Shift');
+      setIsPharmacyMode(Boolean(db.getProfile()?.pharmacyMode));
     };
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+    window.addEventListener('db-update', handleStorageChange);
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('db-update', handleStorageChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -236,9 +300,12 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   // Load products, held carts & live sales transactions
   const loadPOSData = () => {
     const freshProducts = db.getProducts();
+    const freshStaff = getAllUnifiedStaff();
     setProducts(freshProducts);
     setTransactions(db.getTransactions());
     setHeldCarts(loadHeldCarts());
+    setRegisteredStaff(freshStaff);
+    setIsPharmacyMode(Boolean(db.getProfile()?.pharmacyMode));
     setCart((prevCart) =>
       prevCart.map((item) => {
         const latestProd = freshProducts.find((p) => p.id === item.product.id);
@@ -486,7 +553,8 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       updated[existingIndex].quantity += 1;
       setCart(updated);
     } else {
-      setCart([...cart, { product, quantity: 1, discount: 0 }]);
+      const defaultDosage = isPharmacyMode ? (product.description || '').trim().slice(0, 140) : '';
+      setCart([...cart, { product, quantity: 1, discount: 0, dosageNote: defaultDosage }]);
     }
   };
 
@@ -587,6 +655,22 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     setCart(cart.map((i) => i.product.id === productId ? { ...i, discount: Math.max(0, disc) } : i));
   };
 
+  const updateCartDosageNote = (productId: string, note: string) => {
+    setCart((prev) => prev.map((i) => (i.product.id === productId ? { ...i, dosageNote: note } : i)));
+  };
+
+  const appendCartDosagePreset = (productId: string, preset: string) => {
+    setCart((prev) =>
+      prev.map((i) => {
+        if (i.product.id !== productId) return i;
+        const current = (i.dosageNote || '').trim();
+        if (!current) return { ...i, dosageNote: preset };
+        if (current.toLowerCase().includes(preset.toLowerCase())) return i;
+        return { ...i, dosageNote: `${current} · ${preset}` };
+      })
+    );
+  };
+
   const removeFromCart = (productId: string) => {
     setCart(cart.filter((i) => i.product.id !== productId));
   };
@@ -630,7 +714,8 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
         quantity: i.quantity,
         discount: i.discount,
         isUnlisted: i.isUnlisted,
-        unlistedDetails: i.unlistedDetails
+        unlistedDetails: i.unlistedDetails,
+        dosageNote: i.dosageNote
       })),
       discountTotal: totalDiscount,
       taxTotal: taxAmount,
@@ -653,7 +738,8 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
         quantity: i.quantity,
         discount: i.discount,
         isUnlisted: i.isUnlisted,
-        unlistedDetails: i.unlistedDetails
+        unlistedDetails: i.unlistedDetails,
+        dosageNote: i.dosageNote
       }))
     );
     const updated = heldCarts.filter((c) => c.id !== held.id);
@@ -662,7 +748,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   };
 
   // Complete checkout
-  const handleCheckoutSubmit = () => {
+  const handleCheckoutSubmit = (bypassExpiredCheck = false) => {
     if (cart.length === 0) return;
 
     if (!activeCashier.trim()) {
@@ -673,6 +759,18 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       alert(language === 'SW' ? 'Hitilafu: Tafadhali chagua Shift ya kazi kabla ya kukamilisha mauzo!' : 'Error: Please specify the Work Shift before completing the sale!');
       return;
     }
+
+    // Warn cashier inline if Pharmacy Mode is active and any cart item is expired
+    if (isPharmacyMode && !bypassExpiredCheck) {
+      const expiredNames = cart
+        .filter((item) => !item.isUnlisted && getExpiryStatus(item.product.expiryDate) === 'expired')
+        .map((item) => `${item.product.name} (${item.product.expiryDate})`);
+      if (expiredNames.length > 0) {
+        setExpiredWarningItems(expiredNames);
+        return;
+      }
+    }
+    setExpiredWarningItems(null);
 
     // Verify stock against latest DB quantities (exempt unlisted custom items)
     const productsDb = db.getProducts();
@@ -795,7 +893,10 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
           unitPrice: itemPrice,
           discount: i.discount,
           taxRate: i.product.taxRate || 18,
-          total: (itemPrice - i.discount) * i.quantity
+          total: (itemPrice - i.discount) * i.quantity,
+          ...(i.dosageNote?.trim() ? { dosageNote: i.dosageNote.trim() } : {}),
+          ...(i.product.batchNumber?.trim() ? { batchNumber: i.product.batchNumber.trim() } : {}),
+          ...(i.product.expiryDate?.trim() ? { expiryDate: i.product.expiryDate.trim() } : {})
         };
       }),
       subTotal: subTotal,
@@ -807,7 +908,10 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       customerSignature: 'POS Verified',
       sellerSignature: activeCashier,
       verificationId: uniqueVerificationHash,
-      qrCodeUrl: `${window.location.origin}/verify?type=receipt&id=${uniqueVerificationHash}&ref=${uniqueVerificationHash}`
+      qrCodeUrl: `${window.location.origin}/verify?type=receipt&id=${uniqueVerificationHash}&ref=${uniqueVerificationHash}`,
+      ...(patientName.trim() ? { patientName: patientName.trim() } : {}),
+      ...(prescriberName.trim() ? { prescriberName: prescriberName.trim() } : {}),
+      ...(prescriptionRef.trim() ? { prescriptionRef: prescriptionRef.trim() } : {})
     }, userEmail, { skipStockDeduction: true, skipLedgerTransaction: true });
 
     // If checkout fulfilled a tracked customer order, mark that order Completed (live notification to customer)
@@ -865,6 +969,9 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       paymentMethod: finalMethod,
       cashReceived: recordedCashReceived,
       changeDue: recordedChangeDue,
+      ...(patientName.trim() ? { patientName: patientName.trim() } : {}),
+      ...(prescriberName.trim() ? { prescriberName: prescriberName.trim() } : {}),
+      ...(prescriptionRef.trim() ? { prescriptionRef: prescriptionRef.trim() } : {}),
       items: cart.map(c => ({ ...c }))
     });
 
@@ -884,6 +991,11 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     setAmountPaid('');
     setGlobalDiscount(0);
     setSplitPayment(false);
+    setPatientName('');
+    setPrescriberName('');
+    setPrescriptionRef('');
+    setShowRxDetails(false);
+    setExpiredWarningItems(null);
     if (unlistedCartItems.length > 0) {
       setScanToast({
         message:
@@ -1162,19 +1274,61 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
               Point of Sale (POS) Terminal
             </h2>
             <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-500">
-              <span className="font-medium">Active Session:</span>
-              <input 
-                type="text"
-                placeholder="Cashier Name"
-                value={activeCashier}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setActiveCashier(val);
-                  localStorage.setItem('SmartERP_ActiveOperator', val);
-                  window.dispatchEvent(new Event('storage'));
-                }}
-                className="bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md font-semibold text-slate-800 text-xs w-32"
-              />
+              <span className="font-medium">{language === 'SW' ? 'Mhudumu:' : 'Cashier:'}</span>
+              {registeredStaff.length > 0 ? (
+                <select
+                  value={activeCashier}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '__manage_staff__') {
+                      openStaffRolesDirectory();
+                      return;
+                    }
+                    setActiveCashier(val);
+                    localStorage.setItem('SmartERP_ActiveOperator', val);
+                    window.dispatchEvent(new Event('storage'));
+                  }}
+                  className="bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md font-semibold text-slate-800 text-xs max-w-[200px] cursor-pointer focus:outline-none focus:ring-1 focus:ring-slate-900"
+                >
+                  {!activeCashier && (
+                    <option value="">
+                      {language === 'SW' ? '-- Chagua Cashier --' : '-- Select Cashier --'}
+                    </option>
+                  )}
+                  {activeCashier && !registeredStaff.some(s => s.name === activeCashier) && (
+                    <option value={activeCashier}>{activeCashier}</option>
+                  )}
+                  {registeredStaff.map((s, idx) => (
+                    <option key={(s.id || s.name) + '-' + idx} value={s.name}>
+                      {s.name} ({s.role})
+                    </option>
+                  ))}
+                  <option value="__manage_staff__">
+                    {language === 'SW' ? '+ Sajili / Dhibiti Wafanyakazi...' : '+ Manage Staff & Roles...'}
+                  </option>
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  placeholder={language === 'SW' ? 'Jina la Cashier' : 'Cashier Name'}
+                  value={activeCashier}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setActiveCashier(val);
+                    localStorage.setItem('SmartERP_ActiveOperator', val);
+                    window.dispatchEvent(new Event('storage'));
+                  }}
+                  className="bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md font-semibold text-slate-800 text-xs w-32"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => openStaffRolesDirectory()}
+                className="text-[10.5px] font-bold text-teal-700 hover:text-teal-900 hover:underline cursor-pointer"
+                title={language === 'SW' ? 'Sajili au simamia Cashiers na Vyeo' : 'Register or manage Cashiers & Roles'}
+              >
+                {language === 'SW' ? '+ Staff & Vyeo' : '+ Staff & Roles'}
+              </button>
               <select
                 value={activeShift}
                 onChange={(e) => {
@@ -1555,6 +1709,22 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                           </div>
                         )}
 
+                        {isPharmacyMode && (() => {
+                          const expStatus = getExpiryStatus(p.expiryDate);
+                          if (expStatus === 'ok') return null;
+                          return (
+                            <div className={`absolute ${inCartQty > 0 ? 'top-8 left-1.5' : 'top-1.5 left-1.5'}`}>
+                              <span className={`text-[8.5px] px-1.5 py-0.5 rounded font-black uppercase shadow-sm border border-white/60 ${
+                                expStatus === 'expired' ? 'bg-red-600 text-white' : 'bg-amber-500 text-white'
+                              }`}>
+                                {expStatus === 'expired'
+                                  ? (language === 'SW' ? 'EXP!' : 'EXP')
+                                  : (language === 'SW' ? 'Karibu Exp' : 'Exp Soon')}
+                              </span>
+                            </div>
+                          );
+                        })()}
+
                         <div className="absolute top-1.5 right-1.5">
                           <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shadow-sm border border-white/60 tabular-nums ${
                             isOut
@@ -1595,31 +1765,32 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             )}
           </div>
 
-          {/* POS Cart Summary - Col 6 on md, 5 on lg (Extra Spacious) */}
-          <div className="sm:col-span-6 lg:col-span-5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col h-auto min-h-[45vh] sm:h-full overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+          {/* POS Cart Summary - Col 6 on md, 5 on lg */}
+          <div className="sm:col-span-6 lg:col-span-5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col h-auto min-h-[45vh] sm:h-full overflow-hidden shadow-2xs">
             
-            {/* Header summary info - Extra Spacious */}
-            <div className="p-6 border-b border-slate-200/60 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 flex justify-between items-center shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-900 dark:text-white">
-                  <ShoppingCart className="h-5 w-5" />
+            {/* Compact Cart Header */}
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 flex justify-between items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-9 w-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+                  <ShoppingCart className="h-4 w-4" />
                 </div>
-                <div>
-                  <h3 className="font-sans font-black text-sm tracking-tight text-slate-900 dark:text-white uppercase">
-                    {language === 'SW' ? 'KIKAPU CHAKO KIKO HAI' : 'Active Register Cart'}
+                <div className="min-w-0">
+                  <h3 className="font-sans font-bold text-sm tracking-tight text-slate-900 dark:text-white truncate">
+                    {language === 'SW' ? 'Kikapu cha Mauzo' : 'Active Cart'}
                   </h3>
-                  <p className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold flex items-center gap-1 mt-0.5 uppercase tracking-wider">
-                    <span>{cart.length} {language === 'SW' ? 'Bidhaa Zilizochaguliwa' : 'Selected Item(s)'}</span>
+                  <p className="text-[11px] text-slate-500 font-medium tabular-nums">
+                    {cart.length} {language === 'SW' ? 'bidhaa zilizochaguliwa' : 'item(s) selected'}
                   </p>
                 </div>
               </div>
               {cart.length > 0 && (
                 <button 
+                  type="button"
                   onClick={() => setCart([])} 
-                  className="px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 hover:border-slate-300 border border-slate-200 dark:border-slate-800 rounded-lg text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 transition-all flex items-center gap-1.5 shrink-0"
+                  className="px-3 py-1.5 hover:bg-red-50 hover:text-red-700 hover:border-red-200 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
                   title={language === 'SW' ? 'Futa kikapu chote' : 'Clear all items in cart'}
                 >
-                  <Trash2 className="h-3.5 w-3.5 text-slate-600" />
+                  <Trash2 className="h-3.5 w-3.5" />
                   <span>{language === 'SW' ? 'Safisha' : 'Clear'}</span>
                 </button>
               )}
@@ -1627,71 +1798,251 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
             {/* Current order successfully transacted feedback block */}
             {completedOrder && (
-              <div className="p-4 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-950 dark:text-slate-100 text-xs animate-fade-in flex flex-col gap-2 shrink-0">
-                <div className="flex items-center gap-2 font-bold">
-                  <CheckCircle2 className="h-4.5 w-4.5 text-slate-900 dark:text-white" />
-                  <span>{t.paymentConfirmed}</span>
+              <div className="p-3 sm:p-4 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-950 dark:text-slate-100 text-xs animate-fade-in flex flex-col gap-2.5 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-bold">
+                    <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600 shrink-0" />
+                    <span>{t.paymentConfirmed}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCompletedOrder(null)}
+                    className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 px-2 py-1 rounded-lg hover:bg-slate-200/70 cursor-pointer"
+                  >
+                    {language === 'SW' ? 'Mauzo Mapya' : 'New Sale'}
+                  </button>
                 </div>
-                
-                <div id="receipt-printable-canvas" className="bg-white dark:bg-slate-950 p-3 rounded-lg border border-slate-200 font-mono text-[11px] leading-relaxed relative text-slate-800 dark:text-slate-300">
-                  <div className="text-center font-bold pb-2 border-b border-dashed uppercase text-slate-900 dark:text-white">{t.receipt}</div>
-                  <div className="flex justify-between mt-2"><span>Inv No:</span> <span>{completedOrder.invoiceNumber}</span></div>
-                  <div className="flex justify-between"><span>Date:</span> <span>{completedOrder.timestamp}</span></div>
-                  <div className="flex justify-between">
-                    <span>{language === 'SW' ? 'Muuzaji:' : 'Cashier:'}</span>
-                    <span className="font-extrabold text-slate-900 dark:text-white">{completedOrder.cashierName || activeCashier} ({completedOrder.shiftName || activeShift})</span>
-                  </div>
-                  {db.getProfile()?.lipaNamba && (
-                    <div className="flex justify-between">
-                      <span>Lipa Namba ({db.getProfile().lipaNetwork || 'Till'}):</span>
-                      <span className="font-bold text-slate-900 dark:text-white">{db.getProfile().lipaNamba}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between font-bold text-slate-900 dark:text-white mt-1 pt-1 border-t border-dashed">
-                    <span>Total Received:</span> <span>TZS {completedOrder.grandTotal.toLocaleString()}</span>
-                  </div>
-                  
-                  {/* Dynamic QR Code Generator block with full receipt details */}
-                  <div className="flex flex-col items-center justify-center py-2.5 px-2 border-t border-dashed mt-2.5 bg-slate-50 dark:bg-slate-900/60 rounded space-y-1.5">
-                    <div className="bg-white p-1.5 rounded border shadow-xs">
-                      <QRCodeSVG 
-                        value={buildReceiptQrPayload(
-                          {
-                            orderId: completedOrder.orderId,
-                            invoiceNumber: completedOrder.invoiceNumber,
-                            timestamp: completedOrder.timestamp,
-                            grandTotal: completedOrder.grandTotal,
-                            cashierName: completedOrder.cashierName || activeCashier,
-                            shiftName: completedOrder.shiftName || activeShift,
-                            paymentMethod: completedOrder.paymentMethod,
-                            items: (completedOrder.items || []).map(it => ({
-                              name: it.product?.name || 'Item',
-                              quantity: it.quantity,
-                              price: it.product?.sellingPrice || 0
-                            }))
-                          },
-                          db.getProfile(),
-                          'details'
-                        )}
-                        size={104}
-                        level="L"
-                        fgColor="#000000"
-                        bgColor="#ffffff"
-                        includeMargin={true}
-                      />
-                    </div>
-                    <div className="text-[8px] font-mono text-center text-slate-600 dark:text-slate-400 leading-tight space-y-0.5">
-                      <span className="text-[7.5px] uppercase text-slate-900 dark:text-slate-200 font-black block tracking-wider">
-                        VERIFIED POS RECEIPT QR
-                      </span>
-                      <div>Receipt: <strong>{completedOrder.invoiceNumber}</strong> • Ref: <strong>{completedOrder.orderId}</strong></div>
-                      <div>Amount: <strong>TZS {completedOrder.grandTotal.toLocaleString()}</strong> ({completedOrder.paymentMethod || 'Cash'})</div>
-                      <div>Cashier: {completedOrder.cashierName || activeCashier} • {completedOrder.timestamp}</div>
-                    </div>
-                  </div>
 
-                  <div className="text-[9px] text-center text-slate-400 mt-2 border-t pt-2 max-w-[200px] mx-auto leading-relaxed whitespace-pre-wrap break-words">
-                    {receiptFooter}
+                {/* Horizontally safe wrapper for narrow mobile screens */}
+                <div className="w-full overflow-x-auto py-0.5">
+                  <div
+                    id="receipt-printable-canvas"
+                    className="bg-white p-4 rounded-sm border border-dashed border-slate-400 font-mono text-[10.5px] leading-relaxed relative text-slate-900 shadow-sm max-w-[330px] mx-auto"
+                    style={{ color: '#000000', backgroundColor: '#ffffff' }}
+                  >
+                    {/* Business Header */}
+                    {(() => {
+                      const shop = db.getProfile();
+                      const waDisplay = isValidWhatsAppNumber(shop?.whatsapp) ? formatWhatsAppDisplay(shop?.whatsapp) : '';
+                      const telDisplay = shop?.phone?.trim() && shop.phone !== '+255 754 000 111' ? shop.phone.trim() : '';
+                      return (
+                        <div className="text-center pb-2.5 border-b border-dashed border-slate-700 space-y-0.5">
+                          {shop?.logoUrl && (
+                            <img
+                              src={shop.logoUrl}
+                              alt="Shop Logo"
+                              referrerPolicy="no-referrer"
+                              className="h-9 w-auto object-contain mx-auto mb-1"
+                            />
+                          )}
+                          <div className="font-black text-[13px] uppercase text-black tracking-wide leading-tight">
+                            {shop?.name || 'DUKA OS'}
+                          </div>
+                          {(shop?.address || shop?.region) && (
+                            <div className="text-[9px] text-slate-700">
+                              {[shop?.address, shop?.region].filter(Boolean).join(', ')}
+                            </div>
+                          )}
+                          {(telDisplay || waDisplay) && (
+                            <div className="text-[9px] text-slate-800 font-bold">
+                              {waDisplay ? `WhatsApp: ${waDisplay}` : `Tel: ${telDisplay}`}
+                            </div>
+                          )}
+                          {shop?.tinNumber && shop.tinNumber !== '000-000-000' && (
+                            <div className="text-[9px] text-slate-700">
+                              TIN: {shop.tinNumber}{shop?.vatNumber && shop.vatNumber !== '00-000000' ? ` · VRN: ${shop.vatNumber}` : ''}
+                            </div>
+                          )}
+                          <div className="pt-1.5 font-black text-[10px] uppercase tracking-[0.16em] text-black">
+                            {t.receipt}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Meta Info */}
+                    <div className="mt-2 space-y-0.5 text-[10px]">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-600">Inv No:</span>
+                        <span className="font-bold text-slate-900 text-right">{completedOrder.invoiceNumber}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-600">{language === 'SW' ? 'Tarehe:' : 'Date:'}</span>
+                        <span className="text-slate-900 text-right">{completedOrder.timestamp}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-600">{language === 'SW' ? 'Muuzaji:' : 'Cashier:'}</span>
+                        <span className="font-bold text-slate-900 text-right">
+                          {completedOrder.cashierName || activeCashier} ({completedOrder.shiftName || activeShift})
+                        </span>
+                      </div>
+                      {completedOrder.paymentMethod && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-600">{language === 'SW' ? 'Malipo:' : 'Method:'}</span>
+                          <span className="font-bold text-slate-900 text-right">{completedOrder.paymentMethod}</span>
+                        </div>
+                      )}
+                      {db.getProfile()?.lipaNamba && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-600">Lipa ({db.getProfile().lipaNetwork || 'Till'}):</span>
+                          <span className="font-bold text-slate-900 text-right">{db.getProfile().lipaNamba}</span>
+                        </div>
+                      )}
+                      {(completedOrder.patientName || completedOrder.prescriberName || completedOrder.prescriptionRef) && (
+                        <div className="mt-1.5 pt-1.5 border-t border-dashed border-slate-300 space-y-0.5 text-[9.5px]">
+                          {completedOrder.patientName && (
+                            <div className="flex justify-between gap-2">
+                              <span className="text-slate-600">{language === 'SW' ? 'Mgonjwa:' : 'Patient:'}</span>
+                              <span className="font-bold text-slate-900 text-right">{completedOrder.patientName}</span>
+                            </div>
+                          )}
+                          {completedOrder.prescriberName && (
+                            <div className="flex justify-between gap-2">
+                              <span className="text-slate-600">{language === 'SW' ? 'Daktari:' : 'Prescriber:'}</span>
+                              <span className="font-bold text-slate-900 text-right">{completedOrder.prescriberName}</span>
+                            </div>
+                          )}
+                          {completedOrder.prescriptionRef && (
+                            <div className="flex justify-between gap-2">
+                              <span className="text-slate-600">Rx Ref:</span>
+                              <span className="font-bold text-slate-900 text-right">{completedOrder.prescriptionRef}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Itemized Lines */}
+                    {completedOrder.items && completedOrder.items.length > 0 && (
+                      <div className="mt-2 pt-2 border-t border-dashed border-slate-300 space-y-1.5 text-[10px]">
+                        <div className="flex justify-between font-bold text-slate-700 pb-0.5 border-b border-slate-200">
+                          <span>{language === 'SW' ? 'Bidhaa' : 'Item'}</span>
+                          <span>{language === 'SW' ? 'Jumla' : 'Total'}</span>
+                        </div>
+                        {completedOrder.items.map((it, idx) => {
+                          const unitPrice =
+                            pricingMode === 'Wholesale'
+                              ? it.product.wholesalePrice || it.product.sellingPrice
+                              : it.product.sellingPrice;
+                          const lineTotal = Math.max(0, (unitPrice - it.discount) * it.quantity);
+                          return (
+                            <div key={`${it.product.id}-${idx}`} className="flex justify-between gap-2 leading-snug">
+                              <div className="min-w-0 flex-1">
+                                <div className="font-semibold text-slate-900 break-words">{it.product.name}</div>
+                                <div className="text-[9px] text-slate-500">
+                                  {it.quantity} × {unitPrice.toLocaleString()}
+                                  {it.discount > 0 ? ` (-${(it.discount * it.quantity).toLocaleString()})` : ''}
+                                </div>
+                                {it.dosageNote?.trim() && (
+                                  <div className="text-[9.5px] font-bold text-black mt-0.5 pl-1.5 border-l-2 border-slate-700">
+                                    Rx: {it.dosageNote.trim()}
+                                  </div>
+                                )}
+                                {(it.product.batchNumber || it.product.expiryDate) && (isPharmacyMode || it.dosageNote?.trim()) && (
+                                  <div className="text-[8.5px] text-slate-600">
+                                    {[
+                                      it.product.batchNumber ? `Batch: ${it.product.batchNumber}` : '',
+                                      it.product.expiryDate ? `Exp: ${it.product.expiryDate}` : ''
+                                    ].filter(Boolean).join(' · ')}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="font-bold text-slate-900 shrink-0 tabular-nums">
+                                {lineTotal.toLocaleString()}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Totals & Cash Change */}
+                    <div className="mt-2 pt-2 border-t border-dashed border-slate-300 space-y-0.5 text-[10.5px]">
+                      {(Boolean(completedOrder.totalDiscount) || Boolean(completedOrder.taxAmount)) && (
+                        <div className="flex justify-between gap-2 text-slate-700">
+                          <span>{language === 'SW' ? 'Jumla Ndogo:' : 'Subtotal:'}</span>
+                          <span className="tabular-nums">TZS {completedOrder.subTotal.toLocaleString()}</span>
+                        </div>
+                      )}
+                      {Boolean(completedOrder.totalDiscount) && (
+                        <div className="flex justify-between gap-2 text-slate-700">
+                          <span>{language === 'SW' ? 'Punguzo:' : 'Discount:'}</span>
+                          <span className="tabular-nums">-TZS {(completedOrder.totalDiscount || 0).toLocaleString()}</span>
+                        </div>
+                      )}
+                      {Boolean(completedOrder.taxAmount) && (
+                        <div className="flex justify-between gap-2 text-slate-700">
+                          <span>{language === 'SW' ? 'Kodi (VAT):' : 'Tax (VAT):'}</span>
+                          <span className="tabular-nums">TZS {(completedOrder.taxAmount || 0).toLocaleString()}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between gap-2 font-extrabold text-slate-900 text-[11.5px] pt-1 border-t border-slate-200">
+                        <span>{language === 'SW' ? 'JUMLA KUU:' : 'GRAND TOTAL:'}</span>
+                        <span className="tabular-nums">TZS {completedOrder.grandTotal.toLocaleString()}</span>
+                      </div>
+                      {completedOrder.cashReceived !== undefined && (
+                        <>
+                          <div className="flex justify-between gap-2 text-slate-700 pt-0.5">
+                            <span>{language === 'SW' ? 'Pesa Iliyopokelewa:' : 'Cash Received:'}</span>
+                            <span className="font-bold text-slate-900 tabular-nums">
+                              TZS {completedOrder.cashReceived.toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="flex justify-between gap-2 font-bold text-slate-900">
+                            <span>{language === 'SW' ? 'Chenji:' : 'Change Due:'}</span>
+                            <span className="tabular-nums">
+                              TZS {Math.max(0, completedOrder.changeDue ?? 0).toLocaleString()}
+                            </span>
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Dynamic QR Code Generator block with full receipt details */}
+                    <div className="flex flex-col items-center justify-center py-2.5 px-2 border-t border-dashed border-slate-300 mt-2.5 bg-slate-50 rounded space-y-1.5">
+                      <div className="bg-white p-1.5 rounded border border-slate-200">
+                        <QRCodeSVG
+                          value={buildReceiptQrPayload(
+                            {
+                              orderId: completedOrder.orderId,
+                              invoiceNumber: completedOrder.invoiceNumber,
+                              timestamp: completedOrder.timestamp,
+                              grandTotal: completedOrder.grandTotal,
+                              cashierName: completedOrder.cashierName || activeCashier,
+                              shiftName: completedOrder.shiftName || activeShift,
+                              paymentMethod: completedOrder.paymentMethod,
+                              items: (completedOrder.items || []).map((it) => ({
+                                name: it.product?.name || 'Item',
+                                quantity: it.quantity,
+                                price: it.product?.sellingPrice || 0
+                              }))
+                            },
+                            db.getProfile(),
+                            'details'
+                          )}
+                          size={96}
+                          level="L"
+                          fgColor="#000000"
+                          bgColor="#ffffff"
+                          includeMargin={true}
+                        />
+                      </div>
+                      <div className="text-[8px] font-mono text-center text-slate-600 leading-tight space-y-0.5">
+                        <span className="text-[7.5px] uppercase text-slate-900 font-black block tracking-wider">
+                          VERIFIED POS RECEIPT QR
+                        </span>
+                        <div>
+                          Receipt: <strong>{completedOrder.invoiceNumber}</strong> • Ref: <strong>{completedOrder.orderId}</strong>
+                        </div>
+                        <div>
+                          TZS <strong>{completedOrder.grandTotal.toLocaleString()}</strong> ({completedOrder.paymentMethod || 'Cash'})
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-[9px] text-center text-slate-500 mt-2 border-t border-dashed border-slate-300 pt-2 mx-auto leading-relaxed whitespace-pre-wrap break-words">
+                      {receiptFooter}
+                    </div>
                   </div>
                 </div>
 
@@ -1703,49 +2054,62 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     </span>
                     <span className="text-[8px] text-slate-400 font-extrabold uppercase">Live-Sync Spool</span>
                   </div>
-                  
+
                   <textarea
                     rows={2}
                     value={receiptFooter}
                     onChange={(e) => setReceiptFooter(e.target.value)}
                     placeholder={language === 'SW' ? 'Andika ujumbe hapa...' : 'Type receipt footer note here...'}
-                    className="w-full text-[10.5px] p-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    className="w-full text-[11px] p-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-slate-900"
                   />
 
                   {/* Preset Quick Tags */}
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => setReceiptFooter(language === 'SW' ? 'Ahsante kwa kuja! Karibu tena kufanya manunuzi na sisi.' : 'Thank you for your visit! Welcome again to shop with us.')}
-                      className="text-[8.5px] font-bold px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-640 dark:text-slate-300 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-all cursor-pointer"
+                      className="text-[9.5px] font-bold px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-200 transition-all cursor-pointer"
                     >
                       🎁 {language === 'SW' ? 'Karibu Tena' : 'Welcome Again'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setReceiptFooter(language === 'SW' ? 'HAKUNA kurudisha au kubadili bidhaa bila risiti halisi ya malipo.' : 'No refunds or exchanges accepted without original printed receipt.')}
-                      className="text-[8.5px] font-bold px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-640 dark:text-slate-300 rounded hover:bg-slate-200 dark:hover:bg-slate-705 transition-all cursor-pointer"
+                      className="text-[9.5px] font-bold px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-200 transition-all cursor-pointer"
                     >
                       ⚠️ {language === 'SW' ? 'Sera ya Mrejesho' : 'Returns Policy'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setReceiptFooter(language === 'SW' ? 'Msaada? Wasiliana na duka kwa namba: +255 712 345 678.' : 'Queries? Contact customer checkout helpline: +255 712 345 678.')}
-                      className="text-[8.5px] font-bold px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-640 dark:text-slate-300 rounded hover:bg-slate-200 dark:hover:bg-slate-705 transition-all cursor-pointer"
+                      className="text-[9.5px] font-bold px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-200 transition-all cursor-pointer"
                     >
                       📞 {language === 'SW' ? 'Namba ya Msaada' : 'Support line'}
                     </button>
                   </div>
                 </div>
 
-                <div className="flex gap-2 justify-end mt-1 flex-wrap">
-                  <button 
-                    onClick={() => printElement('receipt-printable-canvas', `Receipt_${completedOrder?.invoiceNumber || completedOrder?.orderId || ''}`)} 
-                    className="bg-slate-900 hover:bg-slate-800 text-white font-bold py-1.5 px-3 rounded flex items-center gap-1.5 leading-none text-[11px] cursor-pointer"
+                {/* Thumb-friendly Receipt Action Buttons */}
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:justify-end mt-1">
+                  <button
+                    type="button"
+                    onClick={() => printElement('receipt-printable-canvas', `Receipt_${completedOrder?.invoiceNumber || completedOrder?.orderId || ''}`)}
+                    className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 px-3.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-xs"
                   >
-                    <Printer className="h-3 w-3" />
-                    Print / PDF
+                    <Printer className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                    <span>{language === 'SW' ? 'Hakiki & Chapa / PDF' : 'Preview & Print / PDF'}</span>
                   </button>
+
+                  {(isPharmacyMode || completedOrder.items?.some((it) => Boolean(it.dosageNote?.trim()))) && (
+                    <button
+                      type="button"
+                      onClick={() => printElement('pharmacy-label-canvas', `Medicine_Label_${completedOrder?.invoiceNumber || completedOrder?.orderId || ''}`)}
+                      className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 bg-teal-700 hover:bg-teal-800 text-white font-bold py-2 px-3.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-xs"
+                    >
+                      <Pill className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                      <span>{language === 'SW' ? 'Chapa Lebo ya Dawa' : 'Print Medicine Label'}</span>
+                    </button>
+                  )}
 
                   {isBluetoothSupported() && (
                     <button
@@ -1801,23 +2165,24 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                           setBtBusy(false);
                         }
                       }}
-                      className="bg-slate-800 hover:bg-slate-700 text-white font-bold py-1.5 px-3 rounded flex items-center gap-1.5 leading-none text-[11px] cursor-pointer disabled:opacity-50"
+                      className="min-h-[42px] sm:min-h-0 bg-teal-700 hover:bg-teal-800 text-white font-bold py-2 px-3 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 text-xs cursor-pointer disabled:opacity-50"
                       title={`Print directly to Bluetooth Thermal Printer (${paperWidth})`}
                     >
-                      <Bluetooth className="h-3 w-3" />
-                      <span>{btBusy ? 'Printing...' : `BT ${paperWidth}`}</span>
+                      <Bluetooth className="h-3.5 w-3.5" />
+                      <span>{btBusy ? (language === 'SW' ? 'Inatuma...' : 'Printing...') : `BT ${paperWidth}`}</span>
                     </button>
                   )}
 
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => {
                       setWhatsappPhone('');
                       setIsWhatsAppPosOpen(true);
-                    }} 
-                    className="bg-slate-800 hover:bg-slate-700 text-white font-bold py-1.5 px-3 rounded flex items-center gap-1.5 leading-none text-[11px] cursor-pointer"
+                    }}
+                    className="min-h-[42px] sm:min-h-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 text-xs cursor-pointer"
                   >
-                    <Send className="h-3 w-3" />
-                    WhatsApp
+                    <Send className="h-3.5 w-3.5" />
+                    <span>WhatsApp</span>
                   </button>
 
                   <button
@@ -1834,20 +2199,80 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                         });
                       }
                     }}
-                    className="bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 font-bold py-1.5 px-3 rounded flex items-center gap-1.5 leading-none text-[11px] cursor-pointer"
+                    className="min-h-[42px] sm:min-h-0 bg-white hover:bg-slate-50 text-slate-900 border border-slate-300 font-bold py-2 px-3 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 text-xs cursor-pointer"
                     title={language === 'SW' ? 'Tengeneza QR Code au Stika ya Risiti Hii' : 'Generate QR Code or Sticker for this receipt'}
                   >
-                    <QrCode className="h-3 w-3" />
-                    QR Studio
+                    <QrCode className="h-3.5 w-3.5" />
+                    <span>QR Studio</span>
                   </button>
 
-                  <button 
-                    onClick={() => setCompletedOrder(null)} 
-                    className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-white font-bold py-1.5 px-3 rounded leading-none text-[11px] cursor-pointer"
+                  <button
+                    type="button"
+                    onClick={() => setCompletedOrder(null)}
+                    className="min-h-[42px] sm:min-h-0 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2 px-3 rounded-xl sm:rounded-lg flex items-center justify-center text-xs cursor-pointer"
                   >
-                    Close
+                    {language === 'SW' ? 'Funga' : 'Close'}
                   </button>
                 </div>
+
+                {/* Hidden Printable Pharmacy Dispensing Labels (Thermal Sticker Format) */}
+                {(isPharmacyMode || completedOrder.items?.some((it) => Boolean(it.dosageNote?.trim()))) && (
+                  <div className="hidden" aria-hidden="true">
+                    <div
+                      id="pharmacy-label-canvas"
+                      className="bg-white text-black font-mono text-[10px] leading-snug max-w-[300px] mx-auto space-y-3 p-2"
+                      style={{ color: '#000000', backgroundColor: '#ffffff' }}
+                    >
+                      {(() => {
+                        const shop = db.getProfile();
+                        const waDisplay = isValidWhatsAppNumber(shop?.whatsapp) ? formatWhatsAppDisplay(shop?.whatsapp) : '';
+                        const labelItems = (completedOrder.items || []).filter((it) => isPharmacyMode || Boolean(it.dosageNote?.trim()));
+                        return labelItems.map((it, idx) => (
+                          <div key={`lbl-${it.product.id}-${idx}`} className="border-2 border-black p-2.5 rounded-sm space-y-1.5" style={{ pageBreakAfter: idx < labelItems.length - 1 ? 'always' : 'auto' }}>
+                            <div className="text-center border-b border-black pb-1">
+                              <div className="font-black text-[12px] uppercase tracking-wide">{shop?.name || 'PHARMACY'}</div>
+                              {waDisplay && <div className="text-[8.5px] font-bold">Tel/WA: {waDisplay}</div>}
+                            </div>
+                            <div className="flex justify-between gap-2 text-[9px]">
+                              <span>{language === 'SW' ? 'Tarehe:' : 'Date:'} <strong>{completedOrder.timestamp.split(',')[0]}</strong></span>
+                              <span>Ref: <strong>{completedOrder.invoiceNumber}</strong></span>
+                            </div>
+                            {completedOrder.patientName && (
+                              <div className="text-[10px] border-b border-dashed border-black pb-1">
+                                {language === 'SW' ? 'Mgonjwa:' : 'Patient:'} <strong className="uppercase">{completedOrder.patientName}</strong>
+                              </div>
+                            )}
+                            <div>
+                              <div className="font-black text-[12px] uppercase leading-tight">{it.product.name}</div>
+                              <div className="text-[9px] font-bold">
+                                {language === 'SW' ? 'Idadi:' : 'Qty:'} {it.quantity} {it.product.unit || 'pcs'}
+                                {it.product.batchNumber ? ` · Batch: ${it.product.batchNumber}` : ''}
+                                {it.product.expiryDate ? ` · Exp: ${it.product.expiryDate}` : ''}
+                              </div>
+                            </div>
+                            <div className="border border-black p-1.5 bg-white">
+                              <div className="text-[8px] font-bold uppercase tracking-wider">
+                                {language === 'SW' ? 'MAELEKEZO YA MATUMIZI (DOSAGE):' : 'DIRECTIONS FOR USE:'}
+                              </div>
+                              <div className="font-black text-[11px] leading-snug mt-0.5">
+                                {it.dosageNote?.trim() || (language === 'SW' ? 'Tumia kama ulivyoelekezwa na mfamasia.' : 'Take as directed by pharmacist.')}
+                              </div>
+                            </div>
+                            {completedOrder.prescriberName && (
+                              <div className="text-[8.5px]">
+                                {language === 'SW' ? 'Daktari:' : 'Prescriber:'} <strong>{completedOrder.prescriberName}</strong>
+                                {completedOrder.prescriptionRef ? ` · Rx: ${completedOrder.prescriptionRef}` : ''}
+                              </div>
+                            )}
+                            <div className="text-[8px] text-center border-t border-dashed border-black pt-1 font-bold uppercase">
+                              {language === 'SW' ? 'Weka mbali na watoto' : 'Keep out of reach of children'}
+                            </div>
+                          </div>
+                        ));
+                      })()}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1898,75 +2323,132 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   const liveProd = products.find((p) => p.id === item.product.id) || item.product;
                   const thumbUrl = getProductThumbUrl(liveProd);
                   const thumbKey = `${liveProd.id}::${thumbUrl.slice(0, 64)}`;
+                  const expStatus = isPharmacyMode && !item.isUnlisted ? getExpiryStatus(liveProd.expiryDate) : 'ok';
+                  const dosagePresets = language === 'SW' ? DOSAGE_PRESETS_SW : DOSAGE_PRESETS_EN;
                   return (
                   <div 
                     key={item.product.id}
-                    className="flex items-center justify-between gap-2.5 p-2.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-100 dark:border-slate-800 text-xs animate-fade-in"
+                    className={`p-2.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border text-xs animate-fade-in space-y-2 ${
+                      expStatus === 'expired'
+                        ? 'border-red-300 dark:border-red-800 bg-red-50/40 dark:bg-red-950/20'
+                        : expStatus === 'soon'
+                          ? 'border-amber-300 dark:border-amber-800'
+                          : 'border-slate-100 dark:border-slate-800'
+                    }`}
                   >
-                    <div className="h-12 w-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 overflow-hidden shrink-0 flex items-center justify-center">
-                      {thumbUrl && !failedThumbKeys[thumbKey] ? (
-                        <img
-                          src={thumbUrl}
-                          alt={liveProd.name}
-                          className="h-full w-full object-cover"
-                          referrerPolicy="no-referrer"
-                          onError={() => setFailedThumbKeys((prev) => ({ ...prev, [thumbKey]: true }))}
-                        />
-                      ) : (
-                        <Package className="h-5 w-5 text-slate-300" />
-                      )}
-                    </div>
-
-                    <div className="flex-1 min-w-0 pr-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="font-bold text-slate-900 dark:text-white line-clamp-1">{item.product.name}</h4>
-                        {item.isUnlisted && (
-                          <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-200 text-slate-900 border border-slate-300 shrink-0">
-                            {language === 'SW' ? 'Nje ya Orodha' : 'Unlisted'}
-                          </span>
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="h-12 w-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 overflow-hidden shrink-0 flex items-center justify-center">
+                        {thumbUrl && !failedThumbKeys[thumbKey] ? (
+                          <img
+                            src={thumbUrl}
+                            alt={liveProd.name}
+                            className="h-full w-full object-cover"
+                            referrerPolicy="no-referrer"
+                            onError={() => setFailedThumbKeys((prev) => ({ ...prev, [thumbKey]: true }))}
+                          />
+                        ) : (
+                          <Package className="h-5 w-5 text-slate-300" />
                         )}
                       </div>
-                      {(item.unlistedDetails || item.product.description) && item.isUnlisted && (
-                        <p className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">
-                          {item.unlistedDetails || item.product.description}
-                        </p>
-                      )}
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        TZS {(pricingMode === 'Wholesale' ? (item.product.wholesalePrice || item.product.sellingPrice) : item.product.sellingPrice).toLocaleString()} {item.product.unit ? '/'+item.product.unit : ''}
-                        {pricingMode === 'Wholesale' && !item.isUnlisted && <span className="text-[8px] text-slate-700 dark:text-slate-300 font-black ml-1 uppercase">(Wholesale)</span>}
-                      </span>
-                      {item.discount > 0 && <span className="text-[10px] text-slate-700 font-bold ml-1.5">(- TZS {item.discount.toLocaleString()})</span>}
+
+                      <div className="flex-1 min-w-0 pr-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="font-bold text-slate-900 dark:text-white line-clamp-1">{item.product.name}</h4>
+                          {item.isUnlisted && (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-200 text-slate-900 border border-slate-300 shrink-0">
+                              {language === 'SW' ? 'Nje ya Orodha' : 'Unlisted'}
+                            </span>
+                          )}
+                          {expStatus !== 'ok' && (
+                            <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded shrink-0 ${
+                              expStatus === 'expired' ? 'bg-red-600 text-white' : 'bg-amber-500 text-white'
+                            }`}>
+                              {expStatus === 'expired'
+                                ? (language === 'SW' ? 'IMEISHA MUDA' : 'EXPIRED')
+                                : (language === 'SW' ? 'Karibu Exp' : 'Expiring Soon')}
+                            </span>
+                          )}
+                        </div>
+                        {(item.unlistedDetails || item.product.description) && item.isUnlisted && (
+                          <p className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">
+                            {item.unlistedDetails || item.product.description}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-x-2">
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            TZS {(pricingMode === 'Wholesale' ? (item.product.wholesalePrice || item.product.sellingPrice) : item.product.sellingPrice).toLocaleString()} {item.product.unit ? '/'+item.product.unit : ''}
+                            {pricingMode === 'Wholesale' && !item.isUnlisted && <span className="text-[8px] text-slate-700 dark:text-slate-300 font-black ml-1 uppercase">(Wholesale)</span>}
+                          </span>
+                          {item.discount > 0 && <span className="text-[10px] text-slate-700 font-bold">(- TZS {item.discount.toLocaleString()})</span>}
+                        </div>
+                        {isPharmacyMode && (liveProd.batchNumber || liveProd.expiryDate) && (
+                          <div className="text-[9.5px] font-mono text-slate-500 mt-0.5">
+                            {[
+                              liveProd.batchNumber ? `Batch: ${liveProd.batchNumber}` : '',
+                              liveProd.expiryDate ? `Exp: ${liveProd.expiryDate}` : ''
+                            ].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Adjust Quantities Control (Thumb-friendly tap targets on mobile) */}
+                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        <button 
+                          type="button"
+                          onClick={() => updateCartQty(item.product.id, item.quantity - 1)}
+                          className="h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center bg-white dark:bg-slate-950 border border-slate-300 rounded-xl sm:rounded-lg hover:bg-slate-100 active:scale-95 cursor-pointer touch-manipulation"
+                          aria-label="Decrease quantity"
+                        >
+                          <Minus className="h-4 w-4 sm:h-3 sm:w-3" />
+                        </button>
+                        <span className="font-extrabold font-mono text-center w-7 text-sm sm:text-xs tabular-nums">{item.quantity}</span>
+                        <button 
+                          type="button"
+                          onClick={() => updateCartQty(item.product.id, item.quantity + 1)}
+                          className="h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center bg-white dark:bg-slate-950 border border-slate-300 rounded-xl sm:rounded-lg hover:bg-slate-100 active:scale-95 cursor-pointer touch-manipulation"
+                          aria-label="Increase quantity"
+                        >
+                          <Plus className="h-4 w-4 sm:h-3 sm:w-3" />
+                        </button>
+
+                        <button 
+                          type="button"
+                          onClick={() => removeFromCart(item.product.id)}
+                          className="h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 active:scale-95 cursor-pointer touch-manipulation"
+                          aria-label="Remove item"
+                        >
+                          <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                        </button>
+                      </div>
                     </div>
 
-                    {/* Adjust Quantities Control (Thumb-friendly tap targets on mobile) */}
-                    <div className="flex items-center gap-1.5 sm:gap-2">
-                      <button 
-                        type="button"
-                        onClick={() => updateCartQty(item.product.id, item.quantity - 1)}
-                        className="h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center bg-white dark:bg-slate-950 border border-slate-300 rounded-xl sm:rounded-lg hover:bg-slate-100 active:scale-95 cursor-pointer touch-manipulation"
-                        aria-label="Decrease quantity"
-                      >
-                        <Minus className="h-4 w-4 sm:h-3 sm:w-3" />
-                      </button>
-                      <span className="font-extrabold font-mono text-center w-7 text-sm sm:text-xs tabular-nums">{item.quantity}</span>
-                      <button 
-                        type="button"
-                        onClick={() => updateCartQty(item.product.id, item.quantity + 1)}
-                        className="h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center bg-white dark:bg-slate-950 border border-slate-300 rounded-xl sm:rounded-lg hover:bg-slate-100 active:scale-95 cursor-pointer touch-manipulation"
-                        aria-label="Increase quantity"
-                      >
-                        <Plus className="h-4 w-4 sm:h-3 sm:w-3" />
-                      </button>
-
-                      <button 
-                        type="button"
-                        onClick={() => removeFromCart(item.product.id)}
-                        className="h-9 w-9 sm:h-7 sm:w-7 flex items-center justify-center text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 active:scale-95 cursor-pointer touch-manipulation"
-                        aria-label="Remove item"
-                      >
-                        <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                      </button>
-                    </div>
+                    {/* Pharmacy Mode: Per-Item Dosage / Usage Description */}
+                    {isPharmacyMode && (
+                      <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <Pill className="h-3 w-3 text-teal-600 shrink-0" />
+                          <input
+                            type="text"
+                            value={item.dosageNote || ''}
+                            onChange={(e) => updateCartDosageNote(item.product.id, e.target.value)}
+                            placeholder={language === 'SW' ? 'Maelezo ya matumizi (mf. 1×3 baada ya chakula)...' : 'Dosage / usage note (e.g. 1×3 after meals)...'}
+                            className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {dosagePresets.map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => appendCartDosagePreset(item.product.id, preset)}
+                              className="text-[9.5px] font-semibold px-2 py-0.5 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-teal-400 hover:text-teal-700 dark:hover:text-teal-300 cursor-pointer transition-colors"
+                            >
+                              + {preset}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   );
                 })
@@ -2184,6 +2666,84 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   </div>
                 </div>
 
+                {/* Pharmacy Mode: Optional Patient / Prescriber / Prescription Ref */}
+                {isPharmacyMode && (
+                  <div className="border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowRxDetails((prev) => !prev)}
+                      className="w-full px-3 py-2 flex items-center justify-between text-[11px] font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Pill className="h-3.5 w-3.5 text-teal-600" />
+                        {language === 'SW' ? 'Taarifa za Mgonjwa & Daktari (Hiari)' : 'Patient & Prescription Info (Optional)'}
+                        {(patientName || prescriberName || prescriptionRef) && (
+                          <span className="h-2 w-2 rounded-full bg-teal-600" />
+                        )}
+                      </span>
+                      {showRxDetails ? <ChevronUp className="h-3.5 w-3.5 text-slate-500" /> : <ChevronDown className="h-3.5 w-3.5 text-slate-500" />}
+                    </button>
+                    {showRxDetails && (
+                      <div className="px-3 pb-3 pt-1 grid grid-cols-1 sm:grid-cols-3 gap-2 border-t border-slate-100 dark:border-slate-800">
+                        <input
+                          type="text"
+                          value={patientName}
+                          onChange={(e) => setPatientName(e.target.value)}
+                          placeholder={language === 'SW' ? 'Jina la mgonjwa' : 'Patient name'}
+                          className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                        />
+                        <input
+                          type="text"
+                          value={prescriberName}
+                          onChange={(e) => setPrescriberName(e.target.value)}
+                          placeholder={language === 'SW' ? 'Jina la daktari' : 'Prescriber / Doctor'}
+                          className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                        />
+                        <input
+                          type="text"
+                          value={prescriptionRef}
+                          onChange={(e) => setPrescriptionRef(e.target.value)}
+                          placeholder={language === 'SW' ? 'Namba ya cheti (Rx)' : 'Prescription Ref (Rx)'}
+                          className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Inline Expired Item Confirmation Banner */}
+                {expiredWarningItems && expiredWarningItems.length > 0 && (
+                  <div className="p-3 rounded-xl border border-red-300 bg-red-50 text-red-900 text-xs space-y-2">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-bold">
+                          {language === 'SW'
+                            ? 'Onyo: Kuna dawa iliyoisha muda wa matumizi (Expired)!'
+                            : 'Warning: Expired medicine detected in cart!'}
+                        </p>
+                        <p className="text-[11px] mt-0.5">{expiredWarningItems.join(', ')}</p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2 justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setExpiredWarningItems(null)}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-red-200 text-red-800 font-bold text-[11px] cursor-pointer"
+                      >
+                        {language === 'SW' ? 'Ghairi' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCheckoutSubmit(true)}
+                        className="px-2.5 py-1 rounded-lg bg-red-700 text-white font-bold text-[11px] cursor-pointer"
+                      >
+                        {language === 'SW' ? 'Endelea Hivyo Hivyo' : 'Proceed Anyway'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Action Buttons Footer */}
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <button
@@ -2197,7 +2757,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   
                   <button
                     type="button"
-                    onClick={handleCheckoutSubmit}
+                    onClick={() => handleCheckoutSubmit(false)}
                     className="w-full min-h-[48px] sm:min-h-[40px] bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-black py-2.5 rounded-xl sm:rounded-lg text-xs leading-none flex items-center justify-center gap-1.5 shadow-sm cursor-pointer touch-manipulation"
                   >
                     <CheckCircle2 className="h-4.5 w-4.5" />

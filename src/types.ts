@@ -37,6 +37,7 @@ export interface BusinessConfig {
   companyStamp: string; // Signature or base64 stamp text
   qrCodeSeed: string; // Used to authenticate PDF / Receipt invoices
   verificationCode: string; // Unique ERP License code
+  pharmacyMode?: boolean; // Enables dosage instructions, expiry alerts, Rx info & dispensing labels
 }
 
 export interface Branch {
@@ -160,6 +161,9 @@ export interface InvoiceItem {
   discount: number; // flat discount per item
   taxRate: number; // e.g. 18 for VAT
   total: number;
+  dosageNote?: string;
+  batchNumber?: string;
+  expiryDate?: string;
 }
 
 export interface Invoice {
@@ -198,6 +202,9 @@ export interface Invoice {
   sellerSignature: string;
   verificationId: string; // Generated signature hash
   qrCodeUrl: string; // Base64 QR code or generated SVG verify seed
+  patientName?: string;
+  prescriberName?: string;
+  prescriptionRef?: string;
 }
 
 export interface POSOrder {
@@ -209,6 +216,7 @@ export interface POSOrder {
     variantIndex?: number;
     isUnlisted?: boolean;
     unlistedDetails?: string;
+    dosageNote?: string;
   }[];
   discountTotal: number;
   taxTotal: number;

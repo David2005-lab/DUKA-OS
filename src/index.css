@@ -42,6 +42,15 @@
   color-scheme: light;
 }
 
+html {
+  overflow-x: clip;
+  max-width: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: 76px;
+  scroll-padding-bottom: 120px;
+}
+
 body {
   font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -49,12 +58,16 @@ body {
   color: #0f172a;
   background-color: #f8fafc;
   line-height: 1.5;
+  overflow-x: clip;
+  max-width: 100%;
+  min-height: 100dvh;
 }
 
 /* Improve input and select focus contrast across all forms */
 input, select, textarea {
   font-family: inherit;
   border-color: #cbd5e1;
+  max-width: 100%;
 }
 
 input:focus, select:focus, textarea:focus {
@@ -65,6 +78,27 @@ input:focus, select:focus, textarea:focus {
 
 input::placeholder, textarea::placeholder {
   color: #94a3b8 !important;
+}
+
+/* Prevent mobile auto-zoom, double-tap zoom, and cramped focus when typing on phones */
+@media screen and (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    line-height: 1.4;
+    scroll-margin-top: 84px;
+    scroll-margin-bottom: 140px;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  label {
+    touch-action: manipulation;
+  }
 }
 
 /* Enforce tabular numbers on all monospace and numeric elements */
@@ -85,14 +119,20 @@ main .rounded-xl {
   border-radius: 0.75rem;
 }
 
+/* Single-elevation depth: keep nested workspace cards flat and crisp */
+main .shadow-xl,
 main .shadow-lg,
 main .shadow-md,
 main .shadow-sm {
-  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.05) !important;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04) !important;
 }
 
-main h2, main h3, main h4 {
+main h1,
+main h2,
+main h3,
+main h4 {
   letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 
 main h2.font-black.uppercase,
@@ -104,24 +144,72 @@ main span.font-extrabold.uppercase {
   letter-spacing: -0.01em !important;
 }
 
-/* Standardize table appearance across all inner modules */
+/* Visible keyboard focus ring for accessibility across interactive controls */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+
+/* Standardize compact high-density table appearance across all inner modules */
+main table {
+  border-collapse: collapse;
+}
+
 main table th {
   background-color: #f8fafc;
   color: #475569 !important;
   font-weight: 600 !important;
   font-size: 0.72rem !important;
-  letter-spacing: 0.03em !important;
-  padding-top: 0.65rem !important;
-  padding-bottom: 0.65rem !important;
+  letter-spacing: 0.025em !important;
+  padding: 0.6rem 0.75rem !important;
   border-bottom: 1px solid #e2e8f0 !important;
+  white-space: nowrap;
 }
 
 main table td {
-  padding-top: 0.75rem !important;
-  padding-bottom: 0.75rem !important;
+  padding: 0.625rem 0.75rem !important;
   font-size: 0.8125rem !important;
   color: #334155;
   border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+main table tbody tr:hover td {
+  background-color: #f8fafc;
+}
+
+/* Reusable layout tokens for consistent workflow pages */
+.duka-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+}
+
+.duka-page-header {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 1rem 1.25rem;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
+}
+
+.duka-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 1rem 1.25rem;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* =========================================================
@@ -132,16 +220,16 @@ main table td {
   border: 1px solid #e2e8f0;
   border-radius: 0.75rem;
   box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .widget-card:hover {
   border-color: #cbd5e1;
-  box-shadow: 0 6px 14px -3px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 4px 12px -3px rgba(15, 23, 42, 0.06);
 }
 
 /* =========================================================
-   KPI METRIC CARDS: SUBTLE SCALING ANIMATION & DRAG FEEDBACK
+   KPI METRIC CARDS: CONSISTENT HEIGHT & DRAG FEEDBACK
    ========================================================= */
 .kpi-card {
   position: relative;
@@ -149,11 +237,11 @@ main table td {
   border: 1px solid #e2e8f0;
   border-radius: 0.75rem;
   box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-              background-color 0.2s ease,
-              opacity 0.2s ease;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.18s ease,
+              opacity 0.18s ease;
   will-change: transform, box-shadow;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
@@ -335,9 +423,10 @@ main table td {
    GENERAL THERMAL CANVAS CONTROLLER OUTSIDE PRINT SPOOLING
    ========================================================= */
 #receipt-printable-canvas {
-  width: 80mm !important;
-  min-width: 80mm !important;
-  max-width: 80mm !important;
+  width: 100%;
+  max-width: 302px;
+  margin-left: auto;
+  margin-right: auto;
   box-sizing: border-box !important;
   word-wrap: break-word !important;
 }

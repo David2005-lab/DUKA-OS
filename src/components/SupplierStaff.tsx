@@ -21,10 +21,19 @@ import {
   KeyRound,
   Lock
 } from 'lucide-react';
-import { Supplier, PurchaseOrder, Employee, Product, Branch } from '../types';
+import { Supplier, PurchaseOrder, Employee, Product, Branch, UserRole } from '../types';
 import { db } from '../db';
 import { translations } from '../translations';
 import TableColumnToggle, { TableColumnDef, useColumnVisibility } from './TableColumnToggle';
+import {
+  ASSIGNABLE_STAFF_ROLES,
+  OPEN_STAFF_EVENT,
+  OPEN_SUPPLIERS_SUBTAB_KEY,
+  dispatchStaffDirectoryUpdated,
+  getRosterOnlyCashiers,
+  importLegacyRosterToEmployees,
+  syncCashierRosterEntry
+} from '../utils/staffDirectory';
 
 interface SupplierStaffProps {
   language: 'EN' | 'SW';
@@ -36,8 +45,18 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
   const t = translations[language];
   const isSw = language === 'SW';
 
-  // Tab configurations
-  const [procurementSubTab, setProcurementSubTab] = useState<'procure' | 'employees'>('procure');
+  // Tab configurations (auto-open Staff & Roles when linked from Sidebar/POS/Shift Modal)
+  const [procurementSubTab, setProcurementSubTab] = useState<'procure' | 'employees'>(() => {
+    try {
+      if (localStorage.getItem(OPEN_SUPPLIERS_SUBTAB_KEY) === 'employees') {
+        localStorage.removeItem(OPEN_SUPPLIERS_SUBTAB_KEY);
+        return 'employees';
+      }
+    } catch {
+      // ignore
+    }
+    return 'procure';
+  });
 
   // States
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -61,9 +80,9 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
   ];
   const staffCols: TableColumnDef[] = [
     { id: 'employee', label: isSw ? 'Mfanyakazi' : 'Employee', pinned: true },
-    { id: 'role', label: isSw ? 'Wadhifa' : 'Assigned Role', defaultVisibleMobile: false },
+    { id: 'role', label: isSw ? 'Wadhifa / Cheo' : 'Assigned Role', defaultVisibleMobile: true },
     { id: 'salary', label: isSw ? 'Mshahara' : 'Base Salary', defaultVisibleMobile: false },
-    { id: 'attendance', label: isSw ? 'Mahudhurio' : 'Attendance', pinned: true }
+    { id: 'attendance', label: isSw ? 'Mahudhurio' : 'Attendance', defaultVisibleMobile: true }
   ];
   const poColCtrl = useColumnVisibility('supplier_po_items', poItemCols);
   const staffColCtrl = useColumnVisibility('staff_attendance', staffCols);
@@ -86,6 +105,10 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
   const [empPin, setEmpPin] = useState('');
   const [editingPinEmpId, setEditingPinEmpId] = useState<string | null>(null);
   const [editPinValue, setEditPinValue] = useState('');
+  const [empRoleFilter, setEmpRoleFilter] = useState<'All' | UserRole>('All');
+  const [confirmDeleteEmpId, setConfirmDeleteEmpId] = useState<string | null>(null);
+  const [empFormError, setEmpFormError] = useState<string | null>(null);
+  const [legacyRosterCount, setLegacyRosterCount] = useState<number>(() => getRosterOnlyCashiers().length);
 
   // Forms states : Replenish Purchase Order
   const [selectedSupplier, setSelectedSupplier] = useState('');
@@ -97,16 +120,28 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
     setEmployees(db.getEmployees());
     setProducts(db.getProducts());
     setBranches(db.getBranches());
+    setLegacyRosterCount(getRosterOnlyCashiers().length);
   };
 
   useEffect(() => {
     loadAllData();
     const handleLiveUpdate = () => loadAllData();
+    const handleOpenStaff = () => {
+      try {
+        localStorage.removeItem(OPEN_SUPPLIERS_SUBTAB_KEY);
+      } catch {
+        // ignore
+      }
+      setProcurementSubTab('employees');
+      loadAllData();
+    };
     window.addEventListener('db-update', handleLiveUpdate);
     window.addEventListener('storage', handleLiveUpdate);
+    window.addEventListener(OPEN_STAFF_EVENT, handleOpenStaff);
     return () => {
       window.removeEventListener('db-update', handleLiveUpdate);
       window.removeEventListener('storage', handleLiveUpdate);
+      window.removeEventListener(OPEN_STAFF_EVENT, handleOpenStaff);
     };
   }, [currentBranch]);
 
@@ -140,10 +175,22 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
   // Handle employee save
   const handleSaveEmployee = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!empName || !empPhone) return;
+    setEmpFormError(null);
+    if (!empName.trim() || !empPhone.trim()) {
+      setEmpFormError(
+        isSw
+          ? 'Tafadhali jaza jina kamili na namba ya simu ya mfanyakazi.'
+          : 'Please enter the employee full name and phone number.'
+      );
+      return;
+    }
     const cleanPin = empPin.trim().replace(/\D/g, '');
     if (cleanPin.length !== 4) {
-      alert(isSw ? 'Tafadhali weka PIN ya siri ya tarakimu 4 kwa mfanyakazi huyu (mf. 2580).' : 'Please set a 4-digit security PIN for this employee (e.g. 2580).');
+      setEmpFormError(
+        isSw
+          ? 'Tafadhali weka PIN ya siri ya tarakimu 4 kwa mfanyakazi huyu (mf. 2580).'
+          : 'Please set a 4-digit security PIN for this employee (e.g. 2580).'
+      );
       return;
     }
 
@@ -151,7 +198,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
       id: `emp-${Date.now()}`,
       name: empName.trim(),
       role: empRole,
-      email: empEmail.trim() || `${empName.trim().toLowerCase().replace(/\s+/g, '')}@enterprise-erp.com`,
+      email: empEmail.trim() || `${empName.trim().toLowerCase().replace(/[^a-z0-9]/g, '') || 'staff'}@enterprise-erp.com`,
       phone: empPhone.trim(),
       salary: empSalary,
       pin: cleanPin,
@@ -161,53 +208,81 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
       photoUrl: ''
     };
     db.addEmployee(newEmployee, userEmail);
-
-    // Sync Cashier / Salesperson roster so POS & Sidebar pick up the new worker immediately
-    if (empRole === 'Cashier' || empRole === 'Salesperson') {
-      try {
-        const savedRoster = JSON.parse(localStorage.getItem('SmartERP_CashierRoster') || '[]') as { name: string; shift: string; pin?: string }[];
-        const exists = savedRoster.some(r => r.name.trim().toLowerCase() === newEmployee.name.toLowerCase());
-        const nextRoster = exists
-          ? savedRoster.map(r => r.name.trim().toLowerCase() === newEmployee.name.toLowerCase() ? { ...r, pin: cleanPin } : r)
-          : [...savedRoster, { name: newEmployee.name, shift: 'Morning Shift', pin: cleanPin }];
-        localStorage.setItem('SmartERP_CashierRoster', JSON.stringify(nextRoster));
-      } catch {
-        // non-fatal
-      }
-    }
+    syncCashierRosterEntry({
+      name: newEmployee.name,
+      role: newEmployee.role,
+      shift: 'Morning Shift',
+      pin: cleanPin
+    });
+    dispatchStaffDirectoryUpdated();
 
     setEmpName('');
-    setEmpRole('Storekeeper');
+    setEmpRole('Cashier');
     setEmpEmail('');
     setEmpPhone('');
     setEmpSalary(0);
     setEmpPin('');
+    setEmpFormError(null);
     setShowAddEmployee(false);
     loadAllData();
     setStatusNotice(
       isSw
-        ? `Mfanyakazi ${newEmployee.name} (${newEmployee.role}) amesajiliwa na kulindwa kwa PIN.`
-        : `Staff member ${newEmployee.name} (${newEmployee.role}) registered and protected with 4-digit PIN.`
+        ? `Mfanyakazi ${newEmployee.name} (${newEmployee.role}) amesajiliwa na sasa anaonekana kwenye POS, Shift Modal na Vyeo.`
+        : `Staff member ${newEmployee.name} (${newEmployee.role}) registered and synced to POS, Shift Modal & Roles.`
     );
-    setTimeout(() => setStatusNotice(null), 4000);
+    setTimeout(() => setStatusNotice(null), 4500);
+  };
+
+  const handleUpdateEmployeeRole = (emp: Employee, nextRole: UserRole) => {
+    const updated: Employee = { ...emp, role: nextRole };
+    db.updateEmployee(updated, userEmail);
+    syncCashierRosterEntry({
+      name: emp.name,
+      role: nextRole,
+      pin: emp.pin
+    });
+    dispatchStaffDirectoryUpdated();
+    loadAllData();
+    setStatusNotice(
+      isSw
+        ? `Cheo cha ${emp.name} kimebadilishwa kuwa ${nextRole}.`
+        : `Updated role for ${emp.name} to ${nextRole}.`
+    );
+    setTimeout(() => setStatusNotice(null), 3500);
+  };
+
+  const handleDeleteEmployee = (emp: Employee) => {
+    syncCashierRosterEntry({
+      name: emp.name,
+      role: emp.role,
+      remove: true
+    });
+    db.deleteEmployee(emp.id, userEmail);
+    dispatchStaffDirectoryUpdated();
+    setConfirmDeleteEmpId(null);
+    loadAllData();
+    setStatusNotice(
+      isSw ? `Mfanyakazi ${emp.name} ameondolewa.` : `Removed staff profile ${emp.name}.`
+    );
+    setTimeout(() => setStatusNotice(null), 3500);
   };
 
   const handleUpdateEmployeePin = (emp: Employee) => {
     const cleanPin = editPinValue.trim().replace(/\D/g, '');
     if (cleanPin.length !== 4) {
-      alert(isSw ? 'PIN lazima iwe tarakimu 4 za namba pekee.' : 'PIN must be exactly 4 numeric digits.');
+      setEmpFormError(
+        isSw ? 'PIN lazima iwe tarakimu 4 za namba pekee.' : 'PIN must be exactly 4 numeric digits.'
+      );
       return;
     }
+    setEmpFormError(null);
     db.updateEmployee({ ...emp, pin: cleanPin }, userEmail);
-    try {
-      const savedRoster = JSON.parse(localStorage.getItem('SmartERP_CashierRoster') || '[]') as { name: string; shift: string; pin?: string }[];
-      const updatedRoster = savedRoster.map(r =>
-        r.name.trim().toLowerCase() === emp.name.trim().toLowerCase() ? { ...r, pin: cleanPin } : r
-      );
-      localStorage.setItem('SmartERP_CashierRoster', JSON.stringify(updatedRoster));
-    } catch {
-      // ignore
-    }
+    syncCashierRosterEntry({
+      name: emp.name,
+      role: emp.role,
+      pin: cleanPin
+    });
+    dispatchStaffDirectoryUpdated();
     setEditingPinEmpId(null);
     setEditPinValue('');
     loadAllData();
@@ -284,16 +359,16 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
 
       {/* Enterprise Module Header & Subtabs */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
-            <Building2 className="h-5 w-5" />
+          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <Building2 className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="font-bold text-base text-slate-900 tracking-tight leading-snug">
+            <h2 className="font-bold text-lg text-slate-900 tracking-tight leading-snug">
               {isSw ? 'Wasambazaji, Manunuzi & Wafanyakazi (HR)' : 'Suppliers, Procurement & Staff HR'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -326,7 +401,10 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
             }`}
           >
             <UsersRound className="h-3.5 w-3.5" />
-            <span>{isSw ? 'Mishahara & Mahudhurio ya Wafanyakazi' : 'Staff Payroll & Attendance'}</span>
+            <span>
+              {isSw ? 'Wafanyakazi, Cashiers & Vyeo' : 'Staff, Cashiers & Roles'}
+              {(employees.length + legacyRosterCount) > 0 ? ` (${employees.length + legacyRosterCount})` : ''}
+            </span>
           </button>
         </div>
       </div>
@@ -341,7 +419,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
       )}
 
       {procurementSubTab === 'procure' && (
-        <div className="space-y-6">
+        <div className="space-y-4">
           
           {/* Buttons console */}
           <div className="flex flex-wrap gap-2.5 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
@@ -648,26 +726,101 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
       )}
 
       {procurementSubTab === 'employees' && (
-        <div className="space-y-6">
+        <div className="space-y-4">
           
-          <div className="flex justify-between items-center bg-slate-50 dark:bg-slate-900/40 p-3 rounded-lg border">
-            <span className="font-extrabold text-xs text-slate-650 uppercase">
-              {isSw ? 'Orodha ya Wafanyakazi Waliosajiliwa' : 'Active Employee Directory'}
-            </span>
+          <div className="flex flex-wrap justify-between items-center gap-2 bg-slate-50 dark:bg-slate-900/40 p-3 rounded-lg border">
+            <div>
+              <span className="font-extrabold text-xs text-slate-800 dark:text-slate-200 uppercase block">
+                {isSw ? 'Orodha ya Wafanyakazi, Cashiers & Vyeo' : 'Registered Staff, Cashiers & Roles'}
+              </span>
+              <span className="text-[10.5px] text-slate-500">
+                {isSw
+                  ? 'Wafanyakazi wote hapa huonekana moja kwa moja kwenye POS, Shift Modal na Kubadili Cheo.'
+                  : 'Synced automatically with POS operator picker, Shift Modal, and Role Switcher.'}
+              </span>
+            </div>
             <button
-              onClick={() => setShowAddEmployee(!showAddEmployee)}
+              onClick={() => {
+                setEmpFormError(null);
+                setShowAddEmployee(!showAddEmployee);
+              }}
               className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-black px-4 py-2 rounded-lg flex items-center gap-1 leading-none shadow cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>{isSw ? 'Sajili Mfanyakazi' : 'Add Staff Profile'}</span>
+              <span>{isSw ? 'Sajili Mfanyakazi / Cashier' : 'Add Staff / Cashier'}</span>
             </button>
           </div>
+
+          {legacyRosterCount > 0 && (
+            <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                <strong>
+                  {isSw
+                    ? `Cashier ${legacyRosterCount} wa zamani wamepatikana kutoka Shift Modal.`
+                    : `${legacyRosterCount} legacy cashier(s) found from Shift Modal.`}
+                </strong>{' '}
+                <span>
+                  {isSw
+                    ? 'Waingize hapa rasmi ili waonekane na namba ya simu, cheo na wadhifa wao.'
+                    : 'Import them into the official employee directory for full role & cloud sync.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const imported = importLegacyRosterToEmployees(userEmail);
+                  loadAllData();
+                  setStatusNotice(
+                    isSw
+                      ? `Cashier ${imported} wameingizwa rasmi kwenye orodha ya wafanyakazi.`
+                      : `Imported ${imported} cashier(s) into the official Employee Directory.`
+                  );
+                  setTimeout(() => setStatusNotice(null), 4000);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white font-bold text-[11px] cursor-pointer shrink-0"
+              >
+                {isSw ? 'Ingiza Sasa' : 'Import Now'}
+              </button>
+            </div>
+          )}
+
+          {empFormError && (
+            <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-900 text-xs font-semibold flex items-center justify-between gap-2">
+              <span>{empFormError}</span>
+              <button type="button" onClick={() => setEmpFormError(null)} className="font-bold cursor-pointer">✕</button>
+            </div>
+          )}
+
+          {employees.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {(['All', ...ASSIGNABLE_STAFF_ROLES] as const).map((r) => {
+                const count = r === 'All' ? employees.length : employees.filter(e => e.role === r).length;
+                const active = empRoleFilter === r;
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setEmpRoleFilter(r)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : count > 0
+                          ? 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                          : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {r === 'All' ? (isSw ? `Wote (${count})` : `All (${count})`) : `${r} (${count})`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {showAddEmployee && (
             <form onSubmit={handleSaveEmployee} className="bg-white dark:bg-slate-950 border p-6 rounded-xl shadow text-xs grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-fade-in">
               <div className="lg:col-span-3 border-b pb-1">
                 <span className="font-extrabold text-slate-800 uppercase text-xs">
-                  {isSw ? 'Fomu ya Mfanyakazi Mpya' : 'New Employee Dossier'}
+                  {isSw ? 'Fomu ya Mfanyakazi / Cashier Mpya' : 'New Employee / Cashier Profile'}
                 </span>
               </div>
               <div>
@@ -758,7 +911,9 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                       </tr>
                     </thead>
                     <tbody className="divide-y text-slate-800">
-                      {employees.map((em) => {
+                      {employees
+                        .filter((em) => empRoleFilter === 'All' || em.role === empRoleFilter)
+                        .map((em) => {
                         const today = new Date().toISOString().split('T')[0];
                         const checked = em.attendance[today];
                         return (
@@ -767,7 +922,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                               <td className="p-2">
                                 <div className="font-bold text-slate-900">{em.name}</div>
                                 <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px]">
-                                  <span className="text-slate-400 font-mono">{em.phone}</span>
+                                  {em.phone && <span className="text-slate-500 font-mono">{em.phone}</span>}
                                   <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded font-semibold ${em.pin ? 'bg-slate-200 text-slate-900 border border-slate-300' : 'bg-slate-100 text-slate-700 border border-dashed border-slate-400'}`}>
                                     <Lock className="h-2.5 w-2.5" />
                                     {em.pin ? (isSw ? 'PIN Imewekwa' : 'PIN Set') : (isSw ? 'Hana PIN' : 'No PIN')}
@@ -782,6 +937,34 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                                   >
                                     {em.pin ? (isSw ? 'Badili PIN' : 'Edit PIN') : (isSw ? 'Weka PIN' : 'Set PIN')}
                                   </button>
+                                  {confirmDeleteEmpId === em.id ? (
+                                    <span className="inline-flex items-center gap-1 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteEmployee(em)}
+                                        className="font-bold text-red-700 hover:underline cursor-pointer"
+                                      >
+                                        {isSw ? 'Futa' : 'Delete'}
+                                      </button>
+                                      <span className="text-slate-300">|</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteEmpId(null)}
+                                        className="text-slate-600 cursor-pointer"
+                                      >
+                                        {isSw ? 'Hapana' : 'No'}
+                                      </button>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteEmpId(em.id)}
+                                      className="text-red-600 hover:underline font-semibold cursor-pointer inline-flex items-center gap-0.5"
+                                    >
+                                      <Trash2 className="h-2.5 w-2.5" />
+                                      <span>{isSw ? 'Ondoa' : 'Remove'}</span>
+                                    </button>
+                                  )}
                                 </div>
                                 {editingPinEmpId === em.id && (
                                   <div className="mt-1.5 flex items-center gap-1.5">
@@ -813,7 +996,18 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                               </td>
                             )}
                             {staffColCtrl.isVisible('role') && (
-                              <td className="p-2"><span className="px-2 py-0.5 bg-slate-100 text-slate-900 border border-slate-200 rounded font-black uppercase text-[9.5px]">{em.role}</span></td>
+                              <td className="p-2">
+                                <select
+                                  value={em.role}
+                                  onChange={(e) => handleUpdateEmployeeRole(em, e.target.value as UserRole)}
+                                  className="px-2 py-1 bg-slate-100 text-slate-900 border border-slate-300 rounded-md font-bold text-[10.5px] cursor-pointer focus:outline-none focus:ring-1 focus:ring-slate-900"
+                                  aria-label={isSw ? `Badili cheo cha ${em.name}` : `Change role for ${em.name}`}
+                                >
+                                  {ASSIGNABLE_STAFF_ROLES.map((r) => (
+                                    <option key={r} value={r}>{r}</option>
+                                  ))}
+                                </select>
+                              </td>
                             )}
                             {staffColCtrl.isVisible('salary') && (
                               <td className="p-2 text-right font-mono font-bold text-slate-700">TZS {em.salary.toLocaleString()}</td>
