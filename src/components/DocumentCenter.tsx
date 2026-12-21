@@ -1024,8 +1024,8 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
         </div>
 
         {/* Right Tabbed Results Table - Col 8 */}
-        <div className="lg:col-span-8 bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-205 dark:border-slate-800 shadow-sm min-h-[585px] flex flex-col justify-between">
-          <div className="space-y-3">
+        <div className="lg:col-span-8 bg-white dark:bg-slate-950 p-3.5 sm:p-5 rounded-2xl border border-slate-205 dark:border-slate-800 shadow-sm min-h-[585px] flex flex-col justify-between min-w-0">
+          <div className="space-y-3 min-w-0">
             
             {/* Category Results Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b pb-2 mb-3 gap-2 dark:border-slate-800">
@@ -1409,9 +1409,9 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                   {filteredInvoices.map((inv) => (
                     <div 
                       key={inv.id} 
-                      className="p-3 bg-slate-50 dark:bg-slate-900/50 border dark:border-slate-800/80 hover:bg-slate-100/70 dark:hover:bg-slate-900 rounded-xl flex items-center justify-between text-xs transition-all relative group"
+                      className="p-3 bg-slate-50 dark:bg-slate-900/50 border dark:border-slate-800/80 hover:bg-slate-100/70 dark:hover:bg-slate-900 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-all relative group min-w-0"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                         <input
                           type="checkbox"
                           checked={selectedDocIds.includes(inv.id)}
@@ -1420,25 +1420,25 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                               prev.includes(inv.id) ? prev.filter(id => id !== inv.id) : [...prev, inv.id]
                             );
                           }}
-                          className="h-4 w-4 rounded border-slate-300 text-slate-900 accent-slate-900 focus:ring-slate-900 cursor-pointer shrink-0"
+                          className="h-4 w-4 mt-1 sm:mt-0 rounded border-slate-300 text-slate-900 accent-slate-900 focus:ring-slate-900 cursor-pointer shrink-0"
                         />
                         <div className="h-8 w-8 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 flex items-center justify-center shrink-0">
                           <FileText className="h-4.5 w-4.5" />
                         </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                             <strong className="font-bold text-slate-900 dark:text-slate-100">{inv.invoiceNumber}</strong>
                             <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                               ({inv.invoiceDate}
                               {getInvoiceTimeLabel(inv) ? ` · ${getInvoiceTimeLabel(inv)}` : ''})
                             </span>
                           </div>
-                          <span className="text-[10px] text-slate-500 block font-medium">
+                          <span className="text-[10px] text-slate-500 block font-medium break-words">
                             To: <strong className="text-slate-700 dark:text-slate-300">{inv.customerDetails.fullName}</strong> | Signed: <strong className="text-slate-900 dark:text-white">{inv.salesperson}</strong>
                           </span>
                           {getInvoiceItemsSummary(inv) && (
                             <span
-                              className="text-[11px] text-slate-700 dark:text-slate-300 block font-medium mt-0.5 truncate max-w-xl"
+                              className="text-[11px] text-slate-700 dark:text-slate-300 block font-medium mt-0.5 line-clamp-2 sm:truncate"
                               title={inv.items.map(it => `${it.productName} x${it.quantity}`).join(', ')}
                             >
                               {language === 'SW' ? 'Bidhaa:' : 'Items:'}{' '}
@@ -1450,17 +1450,17 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-4 shrink-0">
-                        <div className="text-right">
-                          <strong className="font-mono text-slate-900 dark:text-white block">TZS {inv.grandTotal.toLocaleString()}</strong>
-                          <span className={`text-[8.5px] font-sans px-1.5 py-0.5 rounded uppercase font-black tracking-wide border ${
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t border-slate-200/70 sm:border-t-0 dark:border-slate-800">
+                        <div className="text-left sm:text-right">
+                          <strong className="font-mono text-slate-900 dark:text-white block whitespace-nowrap tabular-nums">TZS {inv.grandTotal.toLocaleString()}</strong>
+                          <span className={`inline-block mt-0.5 text-[8.5px] font-sans px-1.5 py-0.5 rounded uppercase font-black tracking-wide border ${
                             inv.status === 'Paid' ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-950' : 'bg-slate-100 text-slate-800 border-slate-300 border-dashed dark:bg-slate-900 dark:text-slate-300'
                           }`}>
                             {inv.status}
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1 opacity-90 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() => { setSelectedInvoice(inv); setSelectedQuotation(null); }}
                             className="p-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer"
@@ -1512,9 +1512,9 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                   {filteredQuotations.map((q) => (
                     <div 
                       key={q.id} 
-                      className="p-3 bg-slate-50 dark:bg-slate-900/50 border dark:border-slate-800/80 hover:bg-slate-100/70 dark:hover:bg-slate-900 rounded-xl flex items-center justify-between text-xs transition-all relative group"
+                      className="p-3 bg-slate-50 dark:bg-slate-900/50 border dark:border-slate-800/80 hover:bg-slate-100/70 dark:hover:bg-slate-900 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-all relative group min-w-0"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                         <input
                           type="checkbox"
                           checked={selectedDocIds.includes(q.id)}
@@ -1523,27 +1523,27 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                               prev.includes(q.id) ? prev.filter(id => id !== q.id) : [...prev, q.id]
                             );
                           }}
-                          className="h-4 w-4 rounded border-slate-300 text-slate-900 accent-slate-900 focus:ring-slate-900 cursor-pointer shrink-0"
+                          className="h-4 w-4 mt-1 sm:mt-0 rounded border-slate-300 text-slate-900 accent-slate-900 focus:ring-slate-900 cursor-pointer shrink-0"
                         />
                         <div className="h-8 w-8 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 flex items-center justify-center shrink-0">
                           <QrCode className="h-4.5 w-4.5" />
                         </div>
-                        <div>
-                          <div className="flex items-center gap-1.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <strong className="font-bold text-slate-900 dark:text-slate-100">{q.quotationNumber}</strong>
                             <span className="text-[10px] text-slate-400 font-mono">({q.date})</span>
                           </div>
-                          <span className="text-[10px] text-slate-500 block font-medium">To: <strong className="text-slate-700 dark:text-slate-300">{q.clientName}</strong> | Mode: <span className="uppercase text-slate-900 dark:text-white font-bold font-mono">{q.pricingType}</span></span>
+                          <span className="text-[10px] text-slate-500 block font-medium break-words">To: <strong className="text-slate-700 dark:text-slate-300">{q.clientName}</strong> | Mode: <span className="uppercase text-slate-900 dark:text-white font-bold font-mono">{q.pricingType}</span></span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-4 shrink-0">
-                        <div className="text-right">
-                          <strong className="font-mono text-slate-900 dark:text-white block">TZS {q.grandTotal.toLocaleString()}</strong>
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t border-slate-200/70 sm:border-t-0 dark:border-slate-800">
+                        <div className="text-left sm:text-right">
+                          <strong className="font-mono text-slate-900 dark:text-white block whitespace-nowrap tabular-nums">TZS {q.grandTotal.toLocaleString()}</strong>
                           <span className="text-[8px] uppercase tracking-wider block font-black text-slate-400">Estimate List</span>
                         </div>
 
-                         <div className="flex items-center gap-1 opacity-90 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+                         <div className="flex items-center gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() => { setSelectedQuotation(q); setSelectedInvoice(null); }}
                             className="p-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer"
@@ -1598,27 +1598,27 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                   {filteredQrLogs.slice(0, 30).map((log) => (
                     <div 
                       key={log.id} 
-                      className="p-3 bg-slate-50 dark:bg-slate-900/50 border dark:border-slate-800 rounded-xl flex items-center justify-between text-xs"
+                      className="p-3 bg-slate-50 dark:bg-slate-900/50 border dark:border-slate-800 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs min-w-0"
                     >
-                      <div className="flex-1 min-w-0 pr-4">
-                        <div className="flex items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase font-sans select-none border ${
                             log.type === 'invoice' ? 'bg-slate-900 border-slate-900 text-white' :
                             log.type === 'quotation' ? 'bg-slate-200 border-slate-300 text-slate-900' : 'bg-white border-slate-300 text-slate-800'
                           }`}>
                             {log.type}
                           </span>
-                          <strong className="font-mono text-slate-700 dark:text-slate-300">{log.transactionId}</strong>
+                          <strong className="font-mono text-slate-700 dark:text-slate-300 break-all">{log.transactionId}</strong>
                         </div>
                         <div className="text-[10px] font-mono text-slate-700 dark:text-slate-300 block mt-1 select-all break-all leading-normal">
                           {log.url}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                         <button
                           onClick={() => handleCopyVerificationLink(log.url, log.id)}
-                          className="p-1 bg-white dark:bg-slate-800 hover:bg-slate-100 border rounded text-slate-600 transition-colors cursor-pointer shrink-0"
+                          className="p-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 border rounded text-slate-600 transition-colors cursor-pointer shrink-0"
                           title="Copy Link"
                         >
                           {copiedUrlId === log.id ? (
@@ -1631,7 +1631,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                           href={log.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="p-1 bg-white dark:bg-slate-800 hover:bg-slate-100 border rounded text-slate-800 dark:text-slate-200 transition-colors shrink-0"
+                          className="p-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 border rounded text-slate-800 dark:text-slate-200 transition-colors shrink-0"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
                         </a>

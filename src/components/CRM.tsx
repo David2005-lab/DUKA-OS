@@ -635,7 +635,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full min-w-[700px] text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   <th className="py-2.5 px-4">{isSw ? 'Mteja / Simu' : 'Customer / Phone'}</th>

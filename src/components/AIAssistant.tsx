@@ -413,9 +413,9 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                 </h3>
                 <div className="space-y-3">
                   <div>
-                    <div className="flex justify-between text-xs mb-1 font-medium text-slate-700">
-                      <span>{isSw ? 'Malipo ya Taslimu (Cash)' : 'Cash Payments'}</span>
-                      <span className="font-mono font-bold">TZS {auditData.cashSales.toLocaleString()}</span>
+                    <div className="flex justify-between items-baseline gap-3 text-xs mb-1 font-medium text-slate-700">
+                      <span className="min-w-0">{isSw ? 'Malipo ya Taslimu (Cash)' : 'Cash Payments'}</span>
+                      <span className="font-mono font-bold whitespace-nowrap shrink-0 tabular-nums">TZS {auditData.cashSales.toLocaleString()}</span>
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
                       <div
@@ -427,9 +427,9 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                     </div>
                   </div>
                   <div>
-                    <div className="flex justify-between text-xs mb-1 font-medium text-slate-700">
-                      <span>{isSw ? 'Pesa kwa Simu (M-Pesa / Tigo / Airtel)' : 'Mobile Money'}</span>
-                      <span className="font-mono font-bold">TZS {auditData.mobileSales.toLocaleString()}</span>
+                    <div className="flex justify-between items-baseline gap-3 text-xs mb-1 font-medium text-slate-700">
+                      <span className="min-w-0">{isSw ? 'Pesa kwa Simu (M-Pesa / Tigo / Airtel)' : 'Mobile Money'}</span>
+                      <span className="font-mono font-bold whitespace-nowrap shrink-0 tabular-nums">TZS {auditData.mobileSales.toLocaleString()}</span>
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
                       <div
@@ -443,9 +443,9 @@ export default function AIAssistant({ language = 'SW' }: AIAssistantProps) {
                     </div>
                   </div>
                   <div>
-                    <div className="flex justify-between text-xs mb-1 font-medium text-slate-700">
-                      <span>{isSw ? 'Benki & Malipo ya Ankara' : 'Bank Transfer & Invoiced Payments'}</span>
-                      <span className="font-mono font-bold">TZS {auditData.bankSales.toLocaleString()}</span>
+                    <div className="flex justify-between items-baseline gap-3 text-xs mb-1 font-medium text-slate-700">
+                      <span className="min-w-0">{isSw ? 'Benki & Malipo ya Ankara' : 'Bank Transfer & Invoiced Payments'}</span>
+                      <span className="font-mono font-bold whitespace-nowrap shrink-0 tabular-nums">TZS {auditData.bankSales.toLocaleString()}</span>
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
                       <div

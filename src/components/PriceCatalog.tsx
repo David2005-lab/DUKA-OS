@@ -699,9 +699,73 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
               </div>
             </div>
 
-            {/* Product Grid Table */}
-            <div className="overflow-x-auto rounded-xl border border-slate-205 dark:border-slate-800">
-              <table className="w-full text-left border-collapse">
+            {/* Mobile Card List (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {filteredProducts.length === 0 ? (
+                <div className="py-10 text-center text-slate-405 font-semibold border border-slate-200 dark:border-slate-800 rounded-xl">
+                  <ShoppingBag className="h-6 w-6 mx-auto mb-1 text-slate-305" />
+                  <p>{language === 'SW' ? 'Hakuna bidhaa inayolingana' : 'No matching materials cataloged'}</p>
+                </div>
+              ) : (
+                filteredProducts.map((p) => {
+                  const isChecked = !!selectedProducts[p.id];
+                  const branchQty = p.branchStock[currentBranch] ?? p.quantity ?? 0;
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => handleToggleProduct(p.id)}
+                      className={`p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
+                        isChecked
+                          ? 'bg-slate-100/80 dark:bg-slate-800/50 border-slate-400 dark:border-slate-600'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => handleToggleProduct(p.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-4 w-4 mt-0.5 accent-slate-900 text-slate-900 border-slate-300 dark:border-slate-700 rounded cursor-pointer shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-slate-900 dark:text-slate-100 text-xs leading-snug">{p.name}</div>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-mono mt-0.5 truncate">
+                            {p.sku} · {p.category}
+                          </span>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                          branchQty > 0
+                            ? 'text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700'
+                            : 'text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700'
+                        }`}>
+                          {branchQty > 0 ? `${branchQty} pcs` : 'Out'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px]">
+                        <div>
+                          <span className="text-[10px] text-slate-500 block">{language === 'SW' ? 'Bei ya Reja Reja' : 'Retail Price'}</span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
+                            TZS {p.sellingPrice.toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[10px] text-slate-500 block">{language === 'SW' ? 'Bei ya Jumla' : 'Wholesale Price'}</span>
+                          <span className="font-mono font-bold text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                            TZS {p.wholesalePrice.toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Product Grid Table (md+) */}
+            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-205 dark:border-slate-800">
+              <table className="w-full min-w-[580px] text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/70 dark:bg-slate-900/60 text-slate-505 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 font-bold select-none text-[10.5px]">
                     {priceColCtrl.isVisible('select') && <th className="py-2.5 px-3 w-10 text-center">✓</th>}
@@ -750,17 +814,17 @@ export default function PriceCatalog({ language, currentBranch, userEmail }: Pri
                             </td>
                           )}
                           {priceColCtrl.isVisible('retail') && (
-                            <td className="py-3 px-3 text-right font-mono font-black text-slate-900 dark:text-slate-100">
+                            <td className="py-3 px-3 text-right font-mono font-black text-slate-900 dark:text-slate-100 whitespace-nowrap tabular-nums">
                               {p.sellingPrice.toLocaleString()}
                             </td>
                           )}
                           {priceColCtrl.isVisible('wholesale') && (
-                            <td className="py-3 px-3 text-right font-mono font-black text-slate-800 dark:text-slate-200">
+                            <td className="py-3 px-3 text-right font-mono font-black text-slate-800 dark:text-slate-200 whitespace-nowrap tabular-nums">
                               {p.wholesalePrice.toLocaleString()}
                             </td>
                           )}
                           {priceColCtrl.isVisible('stock') && (
-                            <td className="py-3 px-3 text-center font-bold">
+                            <td className="py-3 px-3 text-center font-bold whitespace-nowrap">
                               {branchQty > 0 ? (
                                 <span className="text-slate-900 dark:text-slate-100 bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded text-[9.5px]">
                                   {branchQty} pcs

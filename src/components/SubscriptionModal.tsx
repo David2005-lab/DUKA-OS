@@ -1504,9 +1504,11 @@ export default function SubscriptionModal({
                 <Building2 className="h-3 w-3 text-slate-400 shrink-0" />
                 <strong className="text-slate-900 truncate">{activeLicense.clientName}</strong>
               </span>
-              <span className="flex items-center gap-1 shrink-0">
-                <Calendar className="h-3 w-3 text-slate-400 shrink-0" />
-                <LiveLicenseCountdown license={activeLicense} language={language} variant="status" />
+              <span className="flex items-start gap-1.5 min-w-0">
+                <Calendar className="h-3 w-3 text-slate-400 shrink-0 mt-0.5" />
+                <span className="min-w-0 leading-snug">
+                  <LiveLicenseCountdown license={activeLicense} language={language} variant="status" />
+                </span>
               </span>
             </div>
           </div>

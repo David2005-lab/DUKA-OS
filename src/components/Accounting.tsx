@@ -156,41 +156,41 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
                   {/* Revenue section */}
                   <div className="space-y-2">
                     <span className="font-bold uppercase tracking-wider text-slate-400 block text-[10px]">OPERATING REVENUES</span>
-                    <div className="flex justify-between border-b pb-1">
-                      <span>POS Receipts / Invoiced Sales Volume</span>
-                      <span className="font-mono text-slate-800 dark:text-white">+ TZS {totalSalesRevenue.toLocaleString()}</span>
+                    <div className="flex justify-between items-baseline gap-3 border-b pb-1">
+                      <span className="min-w-0">POS Receipts / Invoiced Sales Volume</span>
+                      <span className="font-mono text-slate-800 dark:text-white whitespace-nowrap shrink-0 tabular-nums">+ TZS {totalSalesRevenue.toLocaleString()}</span>
                     </div>
-                    <div className="flex justify-between border-b pb-1 text-slate-500">
-                      <span>Rebates & Customer Returns Deduction</span>
-                      <span className="font-mono">- TZS {totalRefunds.toLocaleString()}</span>
+                    <div className="flex justify-between items-baseline gap-3 border-b pb-1 text-slate-500">
+                      <span className="min-w-0">Rebates & Customer Returns Deduction</span>
+                      <span className="font-mono whitespace-nowrap shrink-0 tabular-nums">- TZS {totalRefunds.toLocaleString()}</span>
                     </div>
-                    <div className="flex justify-between font-bold text-slate-900 border-b-2 pt-1 uppercase dark:text-white">
-                      <span>Net Sales Revenues</span>
-                      <span className="font-mono">TZS {grossProfit.toLocaleString()}</span>
+                    <div className="flex justify-between items-baseline gap-3 font-bold text-slate-900 border-b-2 pt-1 uppercase dark:text-white">
+                      <span className="min-w-0">Net Sales Revenues</span>
+                      <span className="font-mono whitespace-nowrap shrink-0 tabular-nums">TZS {grossProfit.toLocaleString()}</span>
                     </div>
                   </div>
 
                   {/* Expenses section */}
                   <div className="space-y-2 pt-4">
                     <span className="font-bold uppercase tracking-wider text-slate-400 block text-[10px]">OPERATING DISBURSEMENTS (EXPENSES)</span>
-                    <div className="flex justify-between border-b pb-1 text-slate-500">
-                      <span>Cost of Goods Sold (Procurements restock)</span>
-                      <span className="font-mono text-slate-700">- TZS {totalExpenses.toLocaleString()}</span>
+                    <div className="flex justify-between items-baseline gap-3 border-b pb-1 text-slate-500">
+                      <span className="min-w-0">Cost of Goods Sold (Procurements restock)</span>
+                      <span className="font-mono text-slate-700 whitespace-nowrap shrink-0 tabular-nums">- TZS {totalExpenses.toLocaleString()}</span>
                     </div>
-                    <div className="flex justify-between font-bold text-slate-900 border-b-2 pt-1 uppercase dark:text-white">
-                      <span>Total Operating Costs</span>
-                      <span className="font-mono">TZS {totalExpenses.toLocaleString()}</span>
+                    <div className="flex justify-between items-baseline gap-3 font-bold text-slate-900 border-b-2 pt-1 uppercase dark:text-white">
+                      <span className="min-w-0">Total Operating Costs</span>
+                      <span className="font-mono whitespace-nowrap shrink-0 tabular-nums">TZS {totalExpenses.toLocaleString()}</span>
                     </div>
                   </div>
 
                   {/* Net Profit Section */}
                   <div className="pt-6">
-                    <div className={`p-4 rounded-xl flex justify-between items-center border ${netEarnings >= 0 ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-950 border-slate-400'}`}>
-                      <div>
+                    <div className={`p-4 rounded-xl flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 border ${netEarnings >= 0 ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-950 border-slate-400'}`}>
+                      <div className="min-w-0">
                         <strong className="text-sm block">NET OPERATING INCOME (PROFIT)</strong>
                         <span className={`text-[10px] block font-normal ${netEarnings >= 0 ? 'text-slate-300' : 'text-slate-600'}`}>Sales Credits minus COGS debits.</span>
                       </div>
-                      <span className="font-mono font-black text-lg">TZS {netEarnings.toLocaleString()}</span>
+                      <span className="font-mono font-black text-lg whitespace-nowrap shrink-0 tabular-nums">TZS {netEarnings.toLocaleString()}</span>
                     </div>
                   </div>
                 </div>
@@ -206,20 +206,20 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
 
                 <div className="space-y-3">
                   <span className="font-bold text-slate-400 block uppercase">Cash Inflow (Operating activities)</span>
-                  <div className="flex justify-between border-b pb-1">
-                    <span>Cash collected from Sales</span>
-                    <span className="font-mono text-slate-900 font-semibold">+ TZS {totalSalesRevenue.toLocaleString()}</span>
+                  <div className="flex justify-between items-baseline gap-3 border-b pb-1">
+                    <span className="min-w-0">Cash collected from Sales</span>
+                    <span className="font-mono text-slate-900 font-semibold whitespace-nowrap shrink-0 tabular-nums">+ TZS {totalSalesRevenue.toLocaleString()}</span>
                   </div>
 
                   <span className="font-bold text-slate-400 block uppercase pt-3">Cash Outflow (Operating activities)</span>
-                  <div className="flex justify-between border-b pb-1">
-                    <span>Cash paid for Inventories COGS</span>
-                    <span className="font-mono text-slate-600">- TZS {totalExpenses.toLocaleString()}</span>
+                  <div className="flex justify-between items-baseline gap-3 border-b pb-1">
+                    <span className="min-w-0">Cash paid for Inventories COGS</span>
+                    <span className="font-mono text-slate-600 whitespace-nowrap shrink-0 tabular-nums">- TZS {totalExpenses.toLocaleString()}</span>
                   </div>
 
-                  <div className="flex justify-between font-black text-slate-900 border-t border-double pt-3 text-sm dark:text-white">
-                    <span>NET INCREASE IN CASH TRUSTS</span>
-                    <span className="font-mono text-slate-900 dark:text-slate-100">TZS {netEarnings.toLocaleString()}</span>
+                  <div className="flex justify-between items-baseline gap-3 font-black text-slate-900 border-t border-double pt-3 text-sm dark:text-white">
+                    <span className="min-w-0">NET INCREASE IN CASH TRUSTS</span>
+                    <span className="font-mono text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 tabular-nums">TZS {netEarnings.toLocaleString()}</span>
                   </div>
                 </div>
               </div>
@@ -456,9 +456,9 @@ export default function Accounting({ language, currentBranch }: AccountingProps)
             <div className="bg-white dark:bg-slate-950 p-4 border rounded-xl space-y-2">
               <strong className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-1">Tax liabilities index</strong>
               
-              <div className="flex justify-between pt-1.5 font-medium">
-                <span>Value Added Tax (18% on gross)</span>
-                <span className="font-mono font-bold">TZS {((grossProfit * 18)/118).toLocaleString()}</span>
+              <div className="flex justify-between items-baseline gap-3 pt-1.5 font-medium">
+                <span className="min-w-0">Value Added Tax (18% on gross)</span>
+                <span className="font-mono font-bold whitespace-nowrap shrink-0 tabular-nums">TZS {((grossProfit * 18)/118).toLocaleString()}</span>
               </div>
               <p className="text-[10px] text-slate-400 italic">Simulated real-time EFD / E-Tax values generated automatically as transactions scale.</p>
             </div>
