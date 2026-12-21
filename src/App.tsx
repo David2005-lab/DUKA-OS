@@ -1740,7 +1740,7 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 w-full lg:w-auto overflow-x-auto sm:flex-wrap pb-0.5 sm:pb-0">
                 <button
                   type="button"
                   onClick={() => setActiveTab('pos')}
@@ -3336,10 +3336,10 @@ export default function App() {
       />
 
       {/* Main Workspace Container */}
-      <main className="flex-1 min-w-0 transition-all duration-200 pt-16 md:pt-4 px-3 sm:px-5 lg:px-6 pb-8 animate-fade-in">
-        <div className="w-full max-w-[1440px] mx-auto space-y-3.5">
+      <main className="flex-1 min-w-0 overflow-x-hidden transition-all duration-200 pt-16 md:pt-4 px-2.5 sm:px-5 lg:px-6 pb-8 animate-fade-in">
+        <div className="w-full max-w-[1440px] mx-auto space-y-3">
           {/* Top Workspace Header Matching Screenshot Layout */}
-          <header className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 space-y-2 shadow-2xs">
+          <header className="bg-white border border-slate-200 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 space-y-2 shadow-2xs">
             {/* Row 1: Breadcrumbs */}
             <div className="flex items-center justify-between gap-2 min-w-0 text-xs">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -3365,10 +3365,10 @@ export default function App() {
 
             {/* Row 2: Action & Context Controls Bar (Dashboard only) */}
             {activeTab === 'dashboard' && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs overflow-x-auto sm:flex-wrap pb-0.5 sm:pb-0">
               {/* Language Switcher */}
               <div
-                className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 font-bold"
+                className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 font-bold shrink-0"
                 role="group"
                 aria-label={sw ? 'Chagua Lugha' : 'Select Language'}
               >
@@ -3429,7 +3429,7 @@ export default function App() {
               </div>
 
               {/* Combined Online Status + Manual Sync Pill */}
-              <div className="flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
+              <div className="flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowCloudModal(true)}
@@ -3462,7 +3462,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowCloudModal(true)}
-                className={`px-2.5 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors cursor-pointer max-w-[200px] ${
+                className={`px-2.5 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors cursor-pointer max-w-[200px] shrink-0 ${
                   cloudUser && cloudEmailVerified
                     ? 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700'
                     : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'

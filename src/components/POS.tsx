@@ -153,6 +153,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   const [showRxDetails, setShowRxDetails] = useState(false);
   const [expiredWarningItems, setExpiredWarningItems] = useState<string[] | null>(null);
   const [cart, setCart] = useState<{ product: Product; quantity: number; discount: number; isUnlisted?: boolean; unlistedDetails?: string; dosageNote?: string }[]>([]);
+  const [mobilePosTab, setMobilePosTab] = useState<'catalog' | 'cart'>('catalog');
   const [isUnlistedModalOpen, setIsUnlistedModalOpen] = useState(false);
   const [unlistedName, setUnlistedName] = useState('');
   const [unlistedDetails, setUnlistedDetails] = useState('');
@@ -974,6 +975,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       ...(prescriptionRef.trim() ? { prescriptionRef: prescriptionRef.trim() } : {}),
       items: cart.map(c => ({ ...c }))
     });
+    setMobilePosTab('cart');
 
     // Auto-trigger Print Preview Modal on Checkout complete for fast physical printing
     setTimeout(() => {
@@ -1261,10 +1263,10 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   })();
 
   return (
-    <div className="flex flex-col sm:h-[calc(100vh-140px)] lg:h-[calc(100vh-140px)] w-full gap-3 p-1 sm:overflow-hidden overflow-y-auto pb-16 sm:pb-0">
+    <div className="flex flex-col sm:h-[calc(100vh-140px)] lg:h-[calc(100vh-140px)] w-full gap-3 p-0.5 sm:p-1 sm:overflow-hidden pb-24 sm:pb-0">
       
       {/* Top Controller Desk */}
-      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between bg-white p-4 rounded-xl border border-slate-200 shadow-xs shrink-0">
+      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between bg-white p-3 sm:p-4 rounded-xl border border-slate-200 shadow-xs shrink-0">
         <div className="flex items-center gap-3">
           <div className="bg-slate-900 text-white p-2.5 rounded-lg shrink-0">
             <ShoppingCart className="h-5 w-5" />
@@ -1349,7 +1351,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
         </div>
 
         {/* Dynamic Section Switcher, Pricing Mode, and QR Verifier */}
-        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-lg gap-1 border border-slate-200/80 shrink-0">
+        <div className="flex flex-wrap sm:flex-wrap items-center bg-slate-100 p-1 rounded-lg gap-1 border border-slate-200/80 shrink-0 w-full sm:w-auto overflow-x-auto">
           <button
             type="button"
             onClick={() => setPosSection('terminal')}
@@ -1485,10 +1487,41 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
       </div>
 
       {posSection === 'terminal' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 lg:gap-6 flex-1 sm:overflow-hidden">
+        <div className="flex flex-col flex-1 min-h-0 gap-3">
+          {/* Mobile Tab Switcher (Catalog vs Cart) */}
+          <div className="sm:hidden sticky top-14 z-20 flex bg-slate-100/95 backdrop-blur-sm dark:bg-slate-900 p-1 rounded-xl gap-1 border border-slate-200 dark:border-slate-800 shadow-xs shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobilePosTab('catalog')}
+              className={`flex-1 py-2.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                mobilePosTab === 'catalog'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              <span>🛍️</span>
+              <span>{language === 'SW' ? `Bidhaa (${filteredProducts.length})` : `Products (${filteredProducts.length})`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobilePosTab('cart')}
+              className={`flex-1 py-2.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                mobilePosTab === 'cart'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              <span>🛒</span>
+              <span className="truncate">
+                {language === 'SW' ? `Kikapu (${cart.length})` : `Cart (${cart.length})`}
+              </span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 lg:gap-6 flex-1 min-h-0 sm:overflow-hidden">
           
-          {/* Products Catalog Display - Col 6 on md, 7 on lg */}
-          <div className="sm:col-span-6 lg:col-span-7 flex flex-col h-[55vh] sm:h-full bg-slate-50 dark:bg-slate-900 rounded-xl p-3 sm:p-4 overflow-hidden border border-slate-200 dark:border-slate-800">
+            {/* Products Catalog Display - Col 6 on md, 7 on lg */}
+            <div className={`${mobilePosTab === 'catalog' ? 'flex' : 'hidden sm:flex'} sm:col-span-6 lg:col-span-7 flex-col sm:h-full bg-slate-50 dark:bg-slate-900 rounded-xl p-3 sm:p-4 sm:overflow-hidden border border-slate-200 dark:border-slate-800`}>
             
             {/* Retail vs Wholesale Pricing Select Tool */}
             <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200/50 dark:border-slate-800/50 gap-1 mb-3 shrink-0">
@@ -1651,7 +1684,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 </button>
               </div>
             ) : (
-              <div className="flex-1 overflow-y-auto min-h-0 grid grid-cols-2 sm:grid-cols-3 gap-3 pr-1 pb-1 touch-pan-y">
+              <div className="sm:flex-1 sm:overflow-y-auto min-h-0 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 sm:pr-1 pb-1">
                 {filteredProducts.map((p) => {
                   const qty = p.branchStock[currentBranch] ?? p.quantity;
                   const isLow = qty <= p.reorderLevel;
@@ -1766,7 +1799,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
           </div>
 
           {/* POS Cart Summary - Col 6 on md, 5 on lg */}
-          <div className="sm:col-span-6 lg:col-span-5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col h-[70vh] sm:h-full overflow-hidden shadow-2xs">
+          <div className={`${mobilePosTab === 'cart' ? 'flex' : 'hidden sm:flex'} sm:col-span-6 lg:col-span-5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex-col sm:h-full sm:overflow-hidden shadow-2xs`}>
             
             {/* Compact Cart Header */}
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 flex justify-between items-center gap-2 shrink-0">
@@ -2311,7 +2344,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
             )}
 
             {/* Cart items panel */}
-            <div className="flex-1 overflow-y-auto min-h-0 p-4 space-y-3 touch-pan-y">
+            <div className="sm:flex-1 sm:overflow-y-auto min-h-0 p-3 sm:p-4 space-y-3">
               {cart.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-slate-400 text-center py-10">
                   <ShoppingCart className="h-8 w-8 text-slate-300 mb-2" />
@@ -2767,9 +2800,33 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
               </div>
             )}
-
+          </div>
           </div>
 
+          {/* Mobile Sticky Cart Action Bar while browsing Catalog */}
+          {mobilePosTab === 'catalog' && cart.length > 0 && (
+            <div className="sm:hidden fixed bottom-3 left-3 right-3 z-30 bg-slate-900 text-white rounded-2xl px-4 py-3 shadow-xl border border-slate-700 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                  {language === 'SW' ? `${cart.length} bidhaa kikapuni` : `${cart.length} item(s) in cart`}
+                </div>
+                <div className="text-sm font-black font-mono tabular-nums truncate">
+                  TZS {grandTotal.toLocaleString()}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobilePosTab('cart');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 active:scale-95 text-white font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm"
+              >
+                <ShoppingCart className="h-4 w-4" />
+                <span>{language === 'SW' ? 'Fungua Kikapu →' : 'Open Cart →'}</span>
+              </button>
+            </div>
+          )}
         </div>
       ) : posSection === 'orders' ? (
         <div className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">
@@ -3569,9 +3626,9 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     type="submit"
                     className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-black uppercase flex items-center gap-1.5 shadow-sm cursor-pointer"
                   >
-                  <Plus className="h-4 w-4" />
-                  <span>{language === 'SW' ? 'Weka Kikapuni' : 'Add to Cart'}</span>
-                </button>
+                    <Plus className="h-4 w-4" />
+                    <span>{language === 'SW' ? 'Weka Kikapuni' : 'Add to Cart'}</span>
+                  </button>
               </div>
             </form>
           </div>

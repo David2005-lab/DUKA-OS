@@ -85,14 +85,14 @@ export const FEATURED_PACKAGE_OFFERS: Record<LicenseTier, FeaturedPackageOffer> 
   Professional: {
     tier: 'Professional',
     basePeriod: '3',
-    priceTzs: 128250,
+    priceTzs: 285000,
     baseMonths: 3,
     bonusMonths: 2,
     totalMonths: 5,
     baseDurationSw: 'Miezi 3',
     baseDurationEn: '3 Months',
-    priceLabelSw: 'TZS 128,250 / miezi 3',
-    priceLabelEn: 'TZS 128,250 / 3 months',
+    priceLabelSw: 'TZS 285,000 / miezi 3',
+    priceLabelEn: 'TZS 285,000 / 3 months',
     offerBadgeSw: 'OFA: +2 Miezi Bure',
     offerBadgeEn: 'OFFER: +2 Months Free',
     offerSummarySw: 'Lipia miezi 3, pata miezi 2 bure (Jumla miezi 5)',
@@ -104,14 +104,14 @@ export const FEATURED_PACKAGE_OFFERS: Record<LicenseTier, FeaturedPackageOffer> 
   Enterprise: {
     tier: 'Enterprise',
     basePeriod: '6',
-    priceTzs: 243000,
+    priceTzs: 1080000,
     baseMonths: 6,
     bonusMonths: 6,
     totalMonths: 12,
     baseDurationSw: 'Miezi 6',
     baseDurationEn: '6 Months',
-    priceLabelSw: 'TZS 243,000 / miezi 6',
-    priceLabelEn: 'TZS 243,000 / 6 months',
+    priceLabelSw: 'TZS 1,080,000 / miezi 6',
+    priceLabelEn: 'TZS 1,080,000 / 6 months',
     offerBadgeSw: 'OFA: +6 Miezi Bure',
     offerBadgeEn: 'OFFER: +6 Months Free',
     offerSummarySw: 'Lipia miezi 6, pata miezi 6 bure (Jumla mwaka 1)',
@@ -146,7 +146,7 @@ export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
     id: 'Professional',
     name: 'Professional Package',
     tagline: 'Full billing, CRM, accounting & multi-branch control for growing businesses',
-    priceLabel: 'TZS 128,250 / 3 months',
+    priceLabel: 'TZS 95,000 / 1 month',
     maxBranches: 3,
     maxProducts: 2500,
     allowBranchTransfers: true,
@@ -178,7 +178,7 @@ export const TIER_CONFIGS: Record<LicenseTier, TierConfig> = {
     id: 'Enterprise',
     name: 'Enterprise Unlimited',
     tagline: 'Complete multi-branch ERP with Online Storefront & Business Intelligence',
-    priceLabel: 'TZS 243,000 / 6 months',
+    priceLabel: 'TZS 180,000 / 1 month',
     maxBranches: 999,
     maxProducts: 999999,
     allowBranchTransfers: true,
@@ -217,28 +217,28 @@ export function getPackageTotalTzs(
     if (period === '1') {
       return { price: 45000, discountLabel: 'Ofa: +2 Miezi Bure', bonusMonths: 2, totalMonths: 3 };
     }
-    if (period === '3') return { price: 128250, discountLabel: 'Okoa 5%' };
-    if (period === '6') return { price: 243000, discountLabel: 'Okoa 10%' };
-    if (period === '12') return { price: 459000, discountLabel: 'Okoa 15%' };
-    return { price: 810000 };
+    if (period === '3') return { price: 135000, discountLabel: 'Okoa 5%' };
+    if (period === '6') return { price: 270000, discountLabel: 'Okoa 10%' };
+    if (period === '12') return { price: 540000, discountLabel: 'Okoa 15%' };
+    return { price: 900000 };
   }
   if (tier === 'Professional') {
-    if (period === '1') return { price: 45000 };
+    if (period === '1') return { price: 95000 };
     if (period === '3') {
-      return { price: 128250, discountLabel: 'Ofa: +2 Miezi Bure', bonusMonths: 2, totalMonths: 5 };
+      return { price: 285000, discountLabel: 'Ofa: +2 Miezi Bure', bonusMonths: 2, totalMonths: 5 };
     }
-    if (period === '6') return { price: 243000, discountLabel: 'Okoa 10%' };
-    if (period === '12') return { price: 459000, discountLabel: 'Okoa 15%' };
-    return { price: 810000 };
+    if (period === '6') return { price: 570000, discountLabel: 'Okoa 10%' };
+    if (period === '12') return { price: 1140000, discountLabel: 'Okoa 15%' };
+    return { price: 1800000 };
   }
   // Enterprise Unlimited
-  if (period === '1') return { price: 45000 };
-  if (period === '3') return { price: 128250, discountLabel: 'Okoa 5%' };
+  if (period === '1') return { price: 180000 };
+  if (period === '3') return { price: 540000, discountLabel: 'Okoa 5%' };
   if (period === '6') {
-    return { price: 243000, discountLabel: 'Ofa: +6 Miezi Bure', bonusMonths: 6, totalMonths: 12 };
+    return { price: 1080000, discountLabel: 'Ofa: +6 Miezi Bure', bonusMonths: 6, totalMonths: 12 };
   }
-  if (period === '12') return { price: 459000, discountLabel: 'Okoa 15%' };
-  return { price: 810000 };
+  if (period === '12') return { price: 2160000, discountLabel: 'Okoa 15%' };
+  return { price: 3500000 };
 }
 
 const STORAGE_KEY = 'SmartERP_ActiveLicense_v1';

@@ -823,7 +823,7 @@ export default function Sidebar({
       {/* =========================================================================
           1. DEDICATED MOBILE TOP BAR (Fixed at top on screens < md)
           ========================================================================= */}
-      <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white border-b border-slate-200 z-40 px-3 flex items-center justify-between gap-2">
+      <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white border-b border-slate-200 z-40 px-2.5 flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => setMobileMenuOpen(true)}
@@ -835,7 +835,7 @@ export default function Sidebar({
             <Menu className="h-4.5 w-4.5 text-slate-700" />
           </button>
 
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
             {profile?.logoUrl ? (
               <img
                 src={profile.logoUrl}
@@ -848,29 +848,29 @@ export default function Sidebar({
                 <Store className="h-4 w-4" />
               </div>
             )}
-            <span className="font-sans font-bold text-sm text-slate-900 tracking-tight truncate">Duka OS</span>
+            <span className="hidden min-[380px]:inline font-sans font-bold text-sm text-slate-900 tracking-tight truncate">Duka OS</span>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+            className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border ${
               isOnline
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-amber-50 text-amber-800 border-amber-200'
             }`}
           >
-            <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-            <span>{isOnline ? (sw ? 'Mtandaoni' : 'Online') : 'Offline'}</span>
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            <span className="hidden min-[400px]:inline">{isOnline ? (sw ? 'Mtandaoni' : 'Online') : 'Offline'}</span>
           </span>
 
           <button
             onClick={() => setShowShiftModal(true)}
-            className="h-8 px-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            className="h-8 px-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 flex items-center gap-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             title={sw ? 'Cashier na Zamu ya Sasa' : 'Active Cashier & Shift'}
           >
             <UserCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-            <span className="max-w-[74px] truncate">{activeOperator || (sw ? 'Cashier' : 'Cashier')}</span>
+            <span className="max-w-[68px] truncate">{activeOperator || (sw ? 'Cashier' : 'Cashier')}</span>
           </button>
 
           <button
