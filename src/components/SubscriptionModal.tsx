@@ -262,6 +262,7 @@ export default function SubscriptionModal({
   const deviceInstallId = getOrCreateDeviceInstallationId();
 
   // Self-Service Payment & Renewal Request states
+  const [billingPeriod, setBillingPeriod] = useState<'1' | '3' | '6' | '12'>('1');
   const [reqTier, setReqTier] = useState<LicenseTier>(requiredTier || activeLicense.tier || 'Professional');
   const [reqMonths, setReqMonths] = useState<'1' | '3' | '6' | '12' | 'LIFETIME'>('1');
   const [reqTxnCode, setReqTxnCode] = useState('');
@@ -1628,13 +1629,80 @@ export default function SubscriptionModal({
                 </span>
               </div>
 
+              {/* Billing Period Segmented Toggle (defaults to 1 Month for approachable pricing) */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-2.5 sm:px-3.5 sm:py-2.5">
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-slate-900 block">
+                    {isSw ? 'Chagua Muda wa Malipo' : 'Choose Billing Period'}
+                  </span>
+                  <span className="text-[11px] text-slate-500 block">
+                    {isSw
+                      ? 'Lipa kwa mwezi mmoja au chagua miezi mingi kupata ofa ya miezi bure'
+                      : 'Pay monthly or switch to multi-month plans for bonus free months'}
+                  </span>
+                </div>
+                <div
+                  role="tablist"
+                  aria-label={isSw ? 'Muda wa malipo' : 'Billing period'}
+                  className="grid grid-cols-4 sm:flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg shrink-0"
+                >
+                  {(
+                    [
+                      { id: '1', swLabel: 'Mwezi 1', enLabel: '1 Mo' },
+                      { id: '3', swLabel: 'Miezi 3', enLabel: '3 Mos' },
+                      { id: '6', swLabel: 'Miezi 6', enLabel: '6 Mos' },
+                      { id: '12', swLabel: 'Mwaka 1', enLabel: '1 Yr' }
+                    ] as const
+                  ).map(opt => {
+                    const active = billingPeriod === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setBillingPeriod(opt.id)}
+                        className={`min-h-[36px] px-2 sm:px-3 py-1.5 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          active
+                            ? 'bg-slate-900 text-white shadow-2xs'
+                            : 'text-slate-700 hover:text-slate-900 hover:bg-white/70'
+                        }`}
+                      >
+                        {isSw ? opt.swLabel : opt.enLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-stretch">
                 {(['Starter', 'Professional', 'Enterprise'] as LicenseTier[]).map(tierKey => {
                   const cfg = TIER_CONFIGS[tierKey];
                   const offer = FEATURED_PACKAGE_OFFERS[tierKey];
+                  const priceInfo = getPackageOfferInfo(tierKey, billingPeriod);
+                  const monthsNum = Number(billingPeriod);
+                  const monthlyRate = Math.round(priceInfo.price / monthsNum);
+                  const periodLabelSw =
+                    billingPeriod === '1'
+                      ? 'Mwezi 1'
+                      : billingPeriod === '12'
+                      ? 'Mwaka 1'
+                      : `Miezi ${billingPeriod}`;
+                  const periodLabelEn =
+                    billingPeriod === '1'
+                      ? '1 Month'
+                      : billingPeriod === '12'
+                      ? '1 Year'
+                      : `${billingPeriod} Months`;
                   const isPaidCurrent = activeLicense.tier === tierKey && !expired && !activeLicense.isTrial;
                   const isTrialCurrent = activeLicense.tier === tierKey && !expired && Boolean(activeLicense.isTrial);
                   const isHighlighted = tierKey === 'Professional';
+                  const hasOfferOnSelectedPeriod = Boolean(priceInfo.bonusMonths && priceInfo.totalMonths);
+                  const offerPeriodLabelSw = offer.baseDurationSw;
+                  const offerPeriodLabelEn = offer.baseDurationEn;
+                  const effectiveMonthlyWithBonus = hasOfferOnSelectedPeriod && priceInfo.totalMonths
+                    ? Math.round(priceInfo.price / priceInfo.totalMonths)
+                    : null;
 
                   return (
                     <div
@@ -1673,52 +1741,91 @@ export default function SubscriptionModal({
 
                         <div>
                           <div className="flex items-baseline gap-1.5 flex-wrap">
-                            <span className="text-xl font-black text-slate-900 tabular-nums">
-                              TZS {offer.priceTzs.toLocaleString()}
+                            <span className="text-xl font-black text-slate-900 tabular-nums whitespace-nowrap">
+                              TZS {(billingPeriod === '1' ? priceInfo.price : monthlyRate).toLocaleString()}
                             </span>
-                            <span className="text-xs font-semibold text-slate-500">
-                              / {isSw ? offer.baseDurationSw : offer.baseDurationEn}
+                            <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
+                              / {isSw ? 'mwezi' : 'month'}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{cfg.tagline}</p>
+                          {billingPeriod !== '1' ? (
+                            <div className="text-[11px] text-slate-600 mt-0.5 font-medium tabular-nums">
+                              {isSw
+                                ? `Jumla: TZS ${priceInfo.price.toLocaleString()} kwa ${periodLabelSw}`
+                                : `Total: TZS ${priceInfo.price.toLocaleString()} for ${periodLabelEn}`}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {isSw ? 'Malipo nafuu ya mwezi mmoja' : 'Flexible single-month billing'}
+                            </div>
+                          )}
+                          <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">{cfg.tagline}</p>
                         </div>
 
-                        {/* First-User Bonus Offer Callout */}
-                        <div
-                          className={`rounded-lg border px-3 py-2.5 space-y-1 ${
-                            tierKey === 'Enterprise'
-                              ? 'bg-emerald-50 border-emerald-200'
-                              : tierKey === 'Professional'
-                              ? 'bg-teal-50 border-teal-200'
-                              : 'bg-amber-50 border-amber-200'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide ${
-                                tierKey === 'Enterprise'
-                                  ? 'text-emerald-800'
-                                  : tierKey === 'Professional'
-                                  ? 'text-teal-800'
-                                  : 'text-amber-800'
-                              }`}
-                            >
-                              <Gift className="h-3.5 w-3.5 shrink-0" />
-                              <span>{isSw ? offer.offerBadgeSw : offer.offerBadgeEn}</span>
-                            </span>
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/90 text-slate-700 border border-slate-200 whitespace-nowrap">
-                              {isSw ? `Jumla: ${offer.totalDurationSw}` : `Total: ${offer.totalDurationEn}`}
-                            </span>
+                        {/* Contextual Bonus Offer or Savings Callout */}
+                        {hasOfferOnSelectedPeriod ? (
+                          <div
+                            className={`rounded-lg border px-3 py-2.5 space-y-1 ${
+                              tierKey === 'Enterprise'
+                                ? 'bg-emerald-50 border-emerald-200'
+                                : tierKey === 'Professional'
+                                ? 'bg-teal-50 border-teal-200'
+                                : 'bg-amber-50 border-amber-200'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span
+                                className={`inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide ${
+                                  tierKey === 'Enterprise'
+                                    ? 'text-emerald-800'
+                                    : tierKey === 'Professional'
+                                    ? 'text-teal-800'
+                                    : 'text-amber-800'
+                                }`}
+                              >
+                                <Gift className="h-3.5 w-3.5 shrink-0" />
+                                <span>{isSw ? offer.offerBadgeSw : offer.offerBadgeEn}</span>
+                              </span>
+                              <span className="text-[10px] font-bold text-slate-700 whitespace-nowrap tabular-nums">
+                                {isSw ? `Jumla: ${offer.totalDurationSw}` : `Total: ${offer.totalDurationEn}`}
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-medium text-slate-700 leading-snug">
+                              {isSw ? offer.offerSummarySw : offer.offerSummaryEn}
+                            </p>
+                            {effectiveMonthlyWithBonus && (
+                              <p className="text-[10px] font-semibold text-slate-600 tabular-nums">
+                                {isSw
+                                  ? `Sawa na ~TZS ${effectiveMonthlyWithBonus.toLocaleString()}/mwezi kwa miezi ${priceInfo.totalMonths}`
+                                  : `Effective ~TZS ${effectiveMonthlyWithBonus.toLocaleString()}/mo over ${priceInfo.totalMonths} months`}
+                              </p>
+                            )}
                           </div>
-                          <p className="text-[11px] font-medium text-slate-700 leading-snug">
-                            {isSw ? offer.offerSummarySw : offer.offerSummaryEn}
-                          </p>
-                          <p className="text-[10px] text-slate-500">
-                            {isSw
-                              ? 'Kwa mtumiaji wa kwanza • Kwenye kifurushi hiki pekee'
-                              : 'First-time user only • Applies to this package'}
-                          </p>
-                        </div>
+                        ) : (
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 space-y-1">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-800">
+                                <Gift className="h-3.5 w-3.5 text-teal-700 shrink-0" />
+                                <span>
+                                  {priceInfo.discountLabel
+                                    ? priceInfo.discountLabel
+                                    : isSw
+                                    ? `Ofa ya +${offer.bonusMonths} Miezi Bure`
+                                    : `+${offer.bonusMonths} Months Free Offer`}
+                                </span>
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setBillingPeriod(offer.basePeriod as '1' | '3' | '6' | '12')}
+                              className="text-[11px] font-semibold text-teal-700 hover:text-teal-900 hover:underline text-left cursor-pointer"
+                            >
+                              {isSw
+                                ? `Ona ofa ya ${offerPeriodLabelSw} (+${offer.bonusMonths} bure) →`
+                                : `View ${offerPeriodLabelEn} offer (+${offer.bonusMonths} free) →`}
+                            </button>
+                          </div>
+                        )}
 
                         <div className="pt-2 border-t border-slate-100 space-y-2">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
@@ -1740,10 +1847,10 @@ export default function SubscriptionModal({
                           type="button"
                           onClick={() => {
                             setReqTier(cfg.id);
-                            setReqMonths(offer.basePeriod);
+                            setReqMonths(billingPeriod);
                             setActiveView('activate');
                           }}
-                          className={`w-full py-2.5 px-3 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
+                          className={`w-full py-2.5 px-3 rounded-lg font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap ${
                             isPaidCurrent
                               ? 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-50'
                               : 'bg-teal-700 hover:bg-teal-800 text-white shadow-2xs'
@@ -1751,15 +1858,15 @@ export default function SubscriptionModal({
                         >
                           {isPaidCurrent
                             ? (isSw ? 'Ongeza Muda / Weka Kifunguo Kipya' : 'Extend / Enter New Code')
-                            : (isSw ? `Chagua ${cfg.id} (${offer.baseDurationSw})` : `Choose ${cfg.id} (${offer.baseDurationEn})`)}
+                            : (isSw ? `Chagua ${cfg.id} (${periodLabelSw})` : `Choose ${cfg.id} (${periodLabelEn})`)}
                         </button>
                         <a
                           href={buildDevTekRenewalWhatsAppUrl(activeLicense, db.getProfile()?.name, cfg.id)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="w-full py-2 px-3 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors"
+                          className="w-full py-2 px-3 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                         >
-                          <Send className="h-3 w-3 text-teal-700" />
+                          <Send className="h-3 w-3 text-teal-700 shrink-0" />
                           <span>{isSw ? `Omba Kifunguo cha ${cfg.id} WhatsApp` : `Request ${cfg.id} Key on WhatsApp`}</span>
                         </a>
                       </div>
