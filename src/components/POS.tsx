@@ -166,7 +166,17 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   const [splitPayment, setSplitPayment] = useState(false);
   const [splitAmounts, setSplitAmounts] = useState({ Cash: 0, Card: 0, Mobile: 0 });
   const [amountPaid, setAmountPaid] = useState('');
-  const [heldCarts, setHeldCarts] = useState<POSOrder[]>([]);
+  const [heldCarts, setHeldCarts] = useState<POSOrder[]>(() => {
+    try {
+      const saved = localStorage.getItem(`SmartERP_HeldCarts_${currentBranch}`);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  const [isHeldCartsModalOpen, setIsHeldCartsModalOpen] = useState(false);
   const [pricingMode, setPricingMode] = useState<'Retail' | 'Wholesale'>(() => {
     return (localStorage.getItem('SmartERP_POSPricingMode') as 'Retail' | 'Wholesale') || 'Retail';
   });
@@ -526,12 +536,20 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
   }, [currentBranch]);
 
   const loadHeldCarts = (): POSOrder[] => {
-    const data = localStorage.getItem('SmartERP_HeldCarts');
-    return data ? JSON.parse(data) : [];
+    try {
+      const data = localStorage.getItem(`SmartERP_HeldCarts_${currentBranch}`);
+      return data ? JSON.parse(data) : [];
+    } catch {
+      return [];
+    }
   };
 
   const saveHeldCarts = (carts: POSOrder[]) => {
-    localStorage.setItem('SmartERP_HeldCarts', JSON.stringify(carts));
+    try {
+      localStorage.setItem(`SmartERP_HeldCarts_${currentBranch}`, JSON.stringify(carts));
+    } catch {
+      // ignore
+    }
     setHeldCarts(carts);
   };
 
@@ -728,11 +746,10 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     saveHeldCarts(updated);
     setCart([]);
     db.logAudit('CREATE', 'POSCart', 'On Hold: Suspended current POS shopping queue', userEmail);
-    alert(language === 'SW' ? 'Muamala Umesitishwa!' : 'Transaction placed on hold successfully!');
+    alert(language === 'SW' ? 'Muamala Umesitishwa na Kuhifadhiwa!' : 'Transaction placed on hold successfully!');
   };
 
   const handleResumeCart = (held: POSOrder) => {
-    // Load back
     setCart(
       held.items.map((i) => ({
         product: i.product,
@@ -745,7 +762,14 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     );
     const updated = heldCarts.filter((c) => c.id !== held.id);
     saveHeldCarts(updated);
+    setIsHeldCartsModalOpen(false);
     db.logAudit('UPDATE', 'POSCart', 'Resumed suspended shopping cart order', userEmail);
+  };
+
+  const handleDiscardHeldCart = (heldId: string) => {
+    const updated = heldCarts.filter((c) => c.id !== heldId);
+    saveHeldCarts(updated);
+    db.logAudit('DELETE', 'POSCart', 'Discarded parked/held cart', userEmail);
   };
 
   // Complete checkout
@@ -1598,19 +1622,17 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 </button>
               </form>
 
-              {/* Suspend Orders indicator */}
+              {/* Parked / Held Carts indicator button */}
               {heldCarts.length > 0 && (
                 <div className="flex gap-2">
-                  {heldCarts.map((h, i) => (
-                    <button
-                      key={h.id}
-                      onClick={() => handleResumeCart(h)}
-                      className="bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold px-3 py-2 rounded-xl flex items-center gap-1 leading-none cursor-pointer"
-                    >
-                      <History className="h-3.5 w-3.5" />
-                      <span>C-{i+1}</span>
-                    </button>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setIsHeldCartsModalOpen(true)}
+                    className="bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold px-3.5 py-2 rounded-xl flex items-center gap-1.5 leading-none cursor-pointer shadow-2xs"
+                  >
+                    <History className="h-4 w-4 text-amber-600 animate-pulse" />
+                    <span>{language === 'SW' ? `Vikapu Vilivyosimamishwa (${heldCarts.length})` : `Parked Carts (${heldCarts.length})`}</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -3631,6 +3653,104 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Parked / Held Carts Modal */}
+      {isHeldCartsModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50">
+              <div className="flex items-center gap-2">
+                <History className="h-5 w-5 text-amber-600" />
+                <h3 className="font-black text-slate-900 dark:text-white text-base">
+                  {language === 'SW' ? 'Vikapu Vilivyosimamishwa (Parked Carts)' : 'Parked / Held Carts'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsHeldCartsModalOpen(false)}
+                className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-3.5 flex-1">
+              {heldCarts.length === 0 ? (
+                <div className="py-12 text-center text-slate-400 text-sm font-medium">
+                  {language === 'SW' ? 'Hakuna vikapu vilivyosimama kwa sasa.' : 'No parked carts found.'}
+                </div>
+              ) : (
+                heldCarts.map((h, i) => {
+                  const totalQty = h.items.reduce((sum, item) => sum + item.quantity, 0);
+                  const timeStr = new Date(h.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  return (
+                    <div key={h.id} className="p-4 rounded-xl border border-amber-200/80 bg-amber-50/40 dark:bg-amber-950/20 dark:border-amber-900/40 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="bg-amber-600 text-white font-black text-xs px-2.5 py-1 rounded-lg">
+                            Kikapuni #{i + 1}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                            {timeStr} · {h.items.length} {language === 'SW' ? 'aina za bidhaa' : 'items'} ({totalQty} {language === 'SW' ? 'jumla' : 'qty'})
+                          </span>
+                        </div>
+                        <div className="text-sm font-black text-slate-900 dark:text-white font-mono">
+                          TZS {h.grandTotal.toLocaleString()}
+                        </div>
+                      </div>
+
+                      <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1 bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
+                        {h.items.slice(0, 3).map((it, idx) => (
+                          <div key={idx} className="flex justify-between truncate">
+                            <span className="font-semibold truncate mr-2">
+                              {it.isUnlisted ? `(Nje) ${it.product.name}` : it.product.name}
+                            </span>
+                            <span className="font-mono shrink-0">×{it.quantity}</span>
+                          </div>
+                        ))}
+                        {h.items.length > 3 && (
+                          <div className="text-[11px] text-slate-400 italic">
+                            +{h.items.length - 3} {language === 'SW' ? 'bidhaa zaidi...' : 'more items...'}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleDiscardHeldCart(h.id)}
+                          className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>{language === 'SW' ? 'Futa' : 'Discard'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleResumeCart(h)}
+                          className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          <span>{language === 'SW' ? 'Tumia Kikapu Hiki' : 'Resume Cart'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setIsHeldCartsModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs cursor-pointer"
+              >
+                {language === 'SW' ? 'Funga' : 'Close'}
+              </button>
+            </div>
           </div>
         </div>
       )}
