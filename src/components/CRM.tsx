@@ -316,9 +316,9 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
   return (
     <div className="space-y-4">
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white px-4 py-3.5 rounded-xl border border-slate-200 shadow-2xs gap-3">
+      <div className="duka-page-header flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+          <div className="h-9 w-9 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shrink-0">
             <Users className="h-4.5 w-4.5" />
           </div>
           <div className="min-w-0">
@@ -338,7 +338,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
             <input
               type="text"
               placeholder={isSw ? 'Tafuta mteja...' : 'Search customers...'}
-              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 pr-7"
+              className="w-full bg-slate-50/80 border border-slate-200/90 rounded-lg px-3 py-2 text-xs text-slate-800 pr-7"
               value={crmSearch}
               onChange={(e) => setCrmSearch(e.target.value)}
             />
@@ -354,7 +354,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
 
           <button
             onClick={() => setShowAddForm(!showAddForm)}
-            className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-xs shrink-0 transition-colors cursor-pointer"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-xs shrink-0 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
             <span>{isSw ? 'Sajili Mteja' : 'Add Customer'}</span>
@@ -364,41 +364,41 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
 
       {/* Customer Debt & Receivables Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
-          <div>
+        <div className="duka-card p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
               {isSw ? 'Jumla ya Madeni ya Wateja' : 'Total Customer Debt'}
             </span>
-            <p className="text-lg font-black text-slate-900 font-mono mt-0.5">
+            <p className="text-lg font-extrabold text-slate-900 font-mono mt-0.5 tabular-nums whitespace-nowrap">
               TZS {totalReceivables.toLocaleString()}
             </p>
             <span className="text-[11px] text-slate-500">
               {isSw ? `Wateja ${totalDebtorsCount} wenye deni` : `${totalDebtorsCount} customer(s) with unpaid balance`}
             </span>
           </div>
-          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-900">
+          <div className="h-10 w-10 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-700 shrink-0">
             <AlertCircle className="h-5 w-5" />
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
-          <div>
+        <div className="duka-card p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
               {isSw ? 'Mapato Yaliyokusanywa' : 'Lifetime Paid Revenue'}
             </span>
-            <p className="text-lg font-black text-slate-900 font-mono mt-0.5">
+            <p className="text-lg font-extrabold text-slate-900 font-mono mt-0.5 tabular-nums whitespace-nowrap">
               TZS {totalLifetimeCollected.toLocaleString()}
             </p>
             <span className="text-[11px] text-slate-500">
               {isSw ? 'Ankara za wateja zilizolipwa' : 'Settled customer invoices'}
             </span>
           </div>
-          <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700">
+          <div className="h-10 w-10 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shrink-0">
             <Wallet className="h-5 w-5" />
           </div>
         </div>
 
-        <div className="md:col-span-2 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="md:col-span-2 duka-card p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
               {isSw ? 'Kichujio cha Madeni & Mikopo' : 'Credit & Debt Ledger Filter'}
@@ -410,13 +410,13 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-lg border border-slate-200">
+            <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80">
               <button
                 type="button"
                 onClick={() => setDebtFilter('all')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   debtFilter === 'all'
-                    ? 'bg-slate-900 text-white shadow-2xs'
+                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/70'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -425,23 +425,23 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
               <button
                 type="button"
                 onClick={() => setDebtFilter('debtors')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   debtFilter === 'debtors'
-                    ? 'bg-slate-900 text-white shadow-2xs'
-                    : 'text-slate-700 hover:bg-slate-200/70'
+                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/70'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {isSw ? `Wenye Madeni (${totalDebtorsCount})` : `With Debt (${totalDebtorsCount})`}
               </button>
             </div>
 
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
+            <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80">
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                   viewMode === 'cards'
-                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200'
+                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/70'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
                 title={isSw ? 'Mwonekano wa Kadi' : 'Card View'}
@@ -452,9 +452,9 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                   viewMode === 'table'
-                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200'
+                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/70'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
                 title={isSw ? 'Orodha ya Haraka ya Kudai Madeni' : 'Quick Debt Collection Table'}
@@ -468,15 +468,15 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
       </div>
 
       {statusNotice && (
-        <div className="bg-slate-100 border border-slate-300 text-slate-900 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between">
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-slate-800 shrink-0" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
             <span>{statusNotice}</span>
           </div>
           <button
             type="button"
             onClick={() => setStatusNotice(null)}
-            className="text-slate-700 hover:text-slate-950 font-bold"
+            className="text-emerald-700 hover:text-emerald-950 font-bold cursor-pointer"
           >
             ✕
           </button>
@@ -484,7 +484,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
       )}
 
       {showAddForm && (
-        <form onSubmit={handleSubmitCustomer} className="bg-white dark:bg-slate-950 p-6 rounded-xl border shadow-lg grid grid-cols-1 md:grid-cols-3 gap-4 text-xs animate-fade-in">
+        <form onSubmit={handleSubmitCustomer} className="duka-card dark:bg-slate-950 p-6 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="md:col-span-3 border-b pb-1.5 mb-2">
             <span className="font-extrabold text-xs uppercase text-slate-800">
               {isSw ? 'Fomu ya Kusajili Mteja Mpya' : 'Add Account Client Sheet'}
@@ -601,7 +601,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           <div className="md:col-span-3 flex justify-end">
             <button
               type="submit"
-              className="bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 px-6 rounded-lg leading-none shadow cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-6 rounded-lg leading-none shadow-xs cursor-pointer"
             >
               {isSw ? 'Thibitisha & Sajili Mteja' : 'Verify & Register Client Profile'}
             </button>
@@ -611,13 +611,13 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
 
       {/* CRM database records */}
       {customers.length === 0 ? (
-        <div className="flex flex-col items-center justify-center p-12 text-center text-slate-400 bg-white dark:bg-slate-950 rounded-xl border">
+        <div className="duka-card flex flex-col items-center justify-center p-12 text-center text-slate-400 dark:bg-slate-950">
           <Users className="h-10 w-10 text-slate-300 mb-2" />
           <span className="font-extrabold text-sm uppercase text-slate-500">{t.noData}</span>
           <p className="text-xs text-slate-400 mt-1">{t.noDataDesc}</p>
         </div>
       ) : viewMode === 'table' ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="duka-card overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
@@ -676,7 +676,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                                 href={buildDebtReminderUrl(c)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
                               >
                                 <MessageCircle className="h-3.5 w-3.5" />
                                 <span>{isSw ? 'Dai WhatsApp' : 'WhatsApp'}</span>
@@ -684,11 +684,11 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                               <button
                                 type="button"
                                 onClick={() => handleCopyDebtMessage(c)}
-                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-md bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                                 title={isSw ? 'Nakili ujumbe wa deni' : 'Copy debt reminder message'}
                               >
                                 {copiedCustId === c.id ? (
-                                  <Check className="h-3 w-3 text-slate-900" />
+                                  <Check className="h-3 w-3 text-emerald-600" />
                                 ) : (
                                   <Copy className="h-3 w-3" />
                                 )}
@@ -697,14 +697,14 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                               <button
                                 type="button"
                                 onClick={() => handleSettleCustomerDebt(c)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                               >
-                                <CheckCircle2 className="h-3.5 w-3.5 text-slate-200" />
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                                 <span>{isSw ? 'Lipa Deni' : 'Settle'}</span>
                               </button>
                             </>
                           ) : (
-                            <span className="text-[11px] font-semibold text-slate-700">
+                            <span className="text-[11px] font-semibold text-emerald-700">
                               {isSw ? 'Hana Deni' : 'Clear'}
                             </span>
                           )}
@@ -718,29 +718,31 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredCustomerRows.map(({ customer: c, metrics }) => {
             const hasDebt = metrics.outstandingDebt > 0;
             return (
-              <div key={c.id} className={`bg-white dark:bg-slate-950 border rounded-xl p-4 flex flex-col justify-between hover:shadow transition-all relative ${
-                hasDebt ? 'border-slate-900 dark:border-slate-400' : 'border-slate-200 dark:border-slate-800'
+              <div key={c.id} className={`duka-card dark:bg-slate-950 p-4 flex flex-col justify-between transition-all relative ${
+                hasDebt ? 'border-amber-300/90 dark:border-amber-700' : ''
               }`}>
                 
                 {/* Account card header */}
                 <div>
-                  <div className="flex justify-between items-start">
-                    <div className="flex items-center gap-2">
-                      <div className="h-10 w-10 bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 rounded-lg flex items-center justify-center text-sm font-black uppercase">
+                  <div className="flex justify-between items-start gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className={`h-10 w-10 rounded-xl flex items-center justify-center text-sm font-bold uppercase shrink-0 border ${
+                        hasDebt ? 'bg-amber-50 text-amber-800 border-amber-200/80' : 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                      }`}>
                         {c.fullName[0]}{c.fullName.split(' ')?.[1]?.[0] || ''}
                       </div>
-                      <div>
-                        <h3 className="font-bold text-slate-900 dark:text-white text-xs leading-none">{c.fullName}</h3>
-                        <span className="text-[10px] text-slate-400 font-medium block mt-1 line-clamp-1">{c.companyName || (isSw ? 'Mteja Binafsi' : 'Individual Contact')}</span>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-slate-900 dark:text-white text-xs leading-snug truncate">{c.fullName}</h3>
+                        <span className="text-[10.5px] text-slate-500 font-medium block mt-0.5 line-clamp-1">{c.companyName || (isSw ? 'Mteja Binafsi' : 'Individual Contact')}</span>
                       </div>
                     </div>
 
-                    <span className="bg-slate-100 border border-slate-200 text-slate-800 text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-0.5 leading-none tabular-nums">
-                      <Award className="h-3 w-3" />
+                    <span className="bg-slate-50 border border-slate-200/80 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1 leading-none tabular-nums shrink-0">
+                      <Award className="h-3 w-3 text-emerald-600" />
                       <span>{c.loyaltyPoints} {isSw ? 'pointi' : 'pts'}</span>
                     </span>
                   </div>
@@ -754,24 +756,24 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                   </div>
 
                   {/* Customer Debt / Credit Ledger Box */}
-                  <div className={`mt-3.5 p-3 rounded-lg border text-xs ${
+                  <div className={`mt-3.5 p-3 rounded-xl border text-xs ${
                     hasDebt
-                      ? 'bg-slate-100 border-slate-400 text-slate-950'
-                      : 'bg-slate-50 border-slate-200 text-slate-800'
+                      ? 'bg-amber-50/75 border-amber-200/90 text-amber-950'
+                      : 'bg-emerald-50/50 border-emerald-200/70 text-emerald-950'
                   }`}>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-bold uppercase tracking-wider">
                         {hasDebt
                           ? (isSw ? 'Deni Lililobaki' : 'Outstanding Debt Balance')
                           : (isSw ? 'Hali ya Mkopo' : 'Credit Status')}
                       </span>
-                      <span className={`font-mono font-black text-xs tabular-nums ${hasDebt ? 'text-slate-950' : 'text-slate-700'}`}>
+                      <span className={`font-mono font-bold text-xs tabular-nums whitespace-nowrap ${hasDebt ? 'text-amber-900' : 'text-emerald-700'}`}>
                         {hasDebt ? `TZS ${metrics.outstandingDebt.toLocaleString()}` : (isSw ? 'SAFI (TZS 0)' : 'CLEAR (0 TZS)')}
                       </span>
                     </div>
 
                     {metrics.unpaidInvoices.length > 0 && (
-                      <div className="mt-1.5 text-[10px] text-slate-700 font-mono">
+                      <div className="mt-1.5 text-[10px] text-amber-800 font-mono">
                         {isSw ? `Ankara Zisizolipwa (${metrics.unpaidInvoices.length}):` : `Unpaid Invoices (${metrics.unpaidInvoices.length}):`}{' '}
                         {metrics.unpaidInvoices.map((i) => i.invoiceNumber).join(', ')}
                       </div>
@@ -784,7 +786,7 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                             href={buildDebtReminderUrl(c)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold transition-colors shadow-2xs"
+                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-semibold transition-colors shadow-2xs whitespace-nowrap"
                             title={isSw ? 'Tuma Kikumbusho cha Deni WhatsApp' : 'Send 1-Click WhatsApp Debt Payment Reminder'}
                           >
                             <MessageCircle className="h-3 w-3" />
@@ -793,11 +795,11 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                           <button
                             type="button"
                             onClick={() => handleCopyDebtMessage(c)}
-                            className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[10px] font-semibold transition-colors cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[10.5px] font-semibold transition-colors cursor-pointer"
                             title={isSw ? 'Nakili Ujumbe wa Deni' : 'Copy Debt Message'}
                           >
                             {copiedCustId === c.id ? (
-                              <Check className="h-3 w-3 text-slate-900" />
+                              <Check className="h-3 w-3 text-emerald-600" />
                             ) : (
                               <Copy className="h-3 w-3" />
                             )}
@@ -805,10 +807,10 @@ export default function CRM({ language, currentBranch, userEmail }: CRMProps) {
                           <button
                             type="button"
                             onClick={() => handleSettleCustomerDebt(c)}
-                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
                             title={isSw ? 'Weka deni kuwa limelipwa' : 'Mark customer debt and unpaid invoices as Paid'}
                           >
-                            <CheckCircle2 className="h-3 w-3 text-slate-200" />
+                            <CheckCircle2 className="h-3 w-3 text-emerald-400" />
                             <span>{isSw ? 'Lipa Deni' : 'Settle Debt'}</span>
                           </button>
                         </>

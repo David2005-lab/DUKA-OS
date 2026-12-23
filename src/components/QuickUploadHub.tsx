@@ -282,11 +282,11 @@ export default function QuickUploadHub({
   };
 
   return (
-    <div className="widget-card p-4 sm:p-5 space-y-4 text-xs h-full flex flex-col">
+    <div className="duka-card p-4 sm:p-5 space-y-4 text-xs h-full flex flex-col">
       {/* Header */}
       <div className="flex justify-between items-center border-b border-slate-100 pb-3">
         <div>
-          <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+          <h2 className="font-semibold text-sm text-slate-900 flex items-center gap-2">
             <UploadCloud className="h-4 w-4 text-blue-600" />
             <span>{isSw ? 'Pakia Nembo, Bidhaa au Picha' : 'Quick Data & Asset Import'}</span>
           </h2>
@@ -299,16 +299,16 @@ export default function QuickUploadHub({
       </div>
 
       {/* Mode Selector Tabs */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 border border-slate-200 rounded-lg">
+      <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl">
         <button
           type="button"
           onClick={() => {
             setActiveMode('logo');
             clearCurrentFileState();
           }}
-          className={`py-1.5 rounded-md font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
+          className={`py-1.5 rounded-lg font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
             activeMode === 'logo'
-              ? 'bg-white text-slate-900 border border-slate-200 shadow-2xs'
+              ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -322,9 +322,9 @@ export default function QuickUploadHub({
             setActiveMode('excel');
             clearCurrentFileState();
           }}
-          className={`py-1.5 rounded-md font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
+          className={`py-1.5 rounded-lg font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
             activeMode === 'excel'
-              ? 'bg-white text-slate-900 border border-slate-200 shadow-2xs'
+              ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -338,9 +338,9 @@ export default function QuickUploadHub({
             setActiveMode('product_pic');
             clearCurrentFileState();
           }}
-          className={`py-1.5 rounded-md font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
+          className={`py-1.5 rounded-lg font-semibold px-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-xs whitespace-nowrap ${
             activeMode === 'product_pic'
-              ? 'bg-white text-slate-900 border border-slate-200 shadow-2xs'
+              ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -355,10 +355,10 @@ export default function QuickUploadHub({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
-        className={`h-36 rounded-xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center cursor-pointer transition-all ${
+        className={`h-36 rounded-xl border-[1.5px] border-dashed flex flex-col items-center justify-center p-4 text-center cursor-pointer transition-all ${
           isDragging
-            ? 'border-blue-500 bg-blue-50/70 scale-[1.01]'
-            : 'border-slate-200 bg-slate-50/60 hover:border-blue-300 hover:bg-blue-50/30'
+            ? 'border-emerald-500 bg-emerald-50/70'
+            : 'border-slate-300/90 bg-slate-50/60 hover:border-emerald-400 hover:bg-emerald-50/25'
         }`}
       >
         <input

@@ -26,7 +26,8 @@ import {
   QrCode,
   Lock,
   KeyRound,
-  Send
+  Send,
+  Search
 } from 'lucide-react';
 import { Product, Branch, StockTransfer, UnlistedSaleAlert } from '../types';
 import { db } from '../db';
@@ -741,10 +742,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
     <div className="space-y-4">
       
       {/* Enterprise Module Header & Subtabs */}
-      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div className="duka-page-header px-4 sm:px-5 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
-            <Package className="h-4.5 w-4.5" />
+          <div className="h-10 w-10 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shrink-0">
+            <Package className="h-5 w-5" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -759,13 +760,13 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                     activeLicense.isTrial ? 'Starter' : activeLicense.tier === 'Starter' ? 'Professional' : 'Enterprise'
                   )
                 }
-                className={`px-2 py-0.5 rounded-md border text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${currentTierConfig.badgeColor}`}
+                className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${currentTierConfig.badgeColor}`}
                 title="View or upgrade your active package SKU and branch limits"
               >
                 <KeyRound className="h-3 w-3" />
                 <span>
                   {activeLicense.isTrial ? 'Trial' : activeLicense.tier}: {products.length} /{' '}
-                  {effectiveMaxProducts >= 999999 ? '∞' : effectiveMaxProducts.toLocaleString()} SKUs •{' '}
+                  {effectiveMaxProducts >= 999999 ? '∞' : effectiveMaxProducts.toLocaleString()} SKUs ·{' '}
                   {effectiveMaxBranches >= 999 ? 'Unlimited Branches' : `${effectiveMaxBranches} Branch(es)`}
                 </span>
               </button>
@@ -774,12 +775,12 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-lg border border-slate-200/80 gap-1">
+        <div className="flex flex-wrap items-center bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 gap-1 shrink-0">
           <button
             onClick={() => setActiveSubTab('catalog')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-md leading-none flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg leading-none flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
               activeSubTab === 'catalog'
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -789,9 +790,9 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
 
           <button
             onClick={() => setActiveSubTab('audit')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-md leading-none flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg leading-none flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
               activeSubTab === 'audit'
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -807,9 +808,9 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
               }
               setActiveSubTab('transfer');
             }}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-md leading-none flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg leading-none flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
               activeSubTab === 'transfer'
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -955,99 +956,99 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-stretch">
               
               {/* Card 1: Unique Products of different catalogs */}
-              <div className="bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-205 dark:border-slate-800 shadow-xs flex items-center justify-between">
-                <div className="space-y-1">
-                  <span className="font-extrabold text-[9px] uppercase tracking-wider text-slate-400 block">
-                    {language === 'SW' ? 'Aina ya Bidhaa' : 'Unique Products Catalog'}
+              <div className="duka-card p-4 flex items-center justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <span className="font-semibold text-[11px] text-slate-500 block truncate">
+                    {language === 'SW' ? 'Aina ya Bidhaa' : 'Unique Products'}
                   </span>
-                  <strong className="text-base tracking-tight text-slate-900 dark:text-white font-mono">
-                    {totalUniqueItems} {language === 'SW' ? 'Bidhaa' : 'SKUs Registered'}
+                  <strong className="text-base tracking-tight text-slate-900 font-mono tabular-nums block">
+                    {totalUniqueItems} {language === 'SW' ? 'Bidhaa' : 'SKUs'}
                   </strong>
-                  <span className="text-[9px] text-slate-400 block mt-0.5 leading-none">
-                    {language === 'SW' ? 'Sajili yetu ya kipekee' : 'Active items in database'}
+                  <span className="text-[11px] text-slate-500 block leading-none">
+                    {language === 'SW' ? 'Sajili yetu ya kipekee' : 'Active in database'}
                   </span>
                 </div>
-                <div className="h-10 w-10 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 rounded-xl flex items-center justify-center">
-                  <Package className="h-5 w-5" />
+                <div className="h-9 w-9 bg-slate-100 text-slate-700 rounded-xl flex items-center justify-center shrink-0">
+                  <Package className="h-4.5 w-4.5" />
                 </div>
               </div>
 
               {/* Card 2: Buying Cost Value (Worth at wholesale) */}
-              <div className="bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-205 dark:border-slate-800 shadow-xs flex items-center justify-between">
-                <div className="space-y-1">
-                  <span className="font-extrabold text-[9px] uppercase tracking-wider text-slate-400 block">
-                    {language === 'SW' ? 'Thamani ya Mtaji' : 'Inventory Buying Cost (Wholesale)'}
+              <div className="duka-card p-4 flex items-center justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <span className="font-semibold text-[11px] text-slate-500 block truncate">
+                    {language === 'SW' ? 'Thamani ya Mtaji' : 'Buying Cost'}
                   </span>
-                  <strong className="text-sm font-mono tracking-tight text-slate-900 dark:text-white block">
+                  <strong className="text-sm font-mono font-bold tracking-tight text-slate-900 tabular-nums block">
                     TZS {totalBuyingValue.toLocaleString()}
                   </strong>
-                  <span className="text-[9px] text-slate-400 block mt-0.5 leading-none">
-                    {language === 'SW' ? 'Thamani kwa bei ya ununuzi' : 'Total cost locked in store'}
+                  <span className="text-[11px] text-slate-500 block leading-none">
+                    {language === 'SW' ? 'Bei ya ununuzi' : 'Cost locked in store'}
                   </span>
                 </div>
-                <div className="h-10 w-10 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 rounded-xl flex items-center justify-center">
-                  <TrendingUp className="h-5 w-5" />
+                <div className="h-9 w-9 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center shrink-0">
+                  <TrendingUp className="h-4.5 w-4.5" />
                 </div>
               </div>
 
               {/* Card 3: Selling Retail Value (Worth at retail value) */}
-              <div className="bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-205 dark:border-slate-800 shadow-xs flex items-center justify-between">
-                <div className="space-y-1">
-                  <span className="font-extrabold text-[9px] uppercase tracking-wider text-slate-400 block">
-                    {language === 'SW' ? 'Thamani ya Reja Reja' : 'Active Store Selling Worth'}
+              <div className="duka-card p-4 flex items-center justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <span className="font-semibold text-[11px] text-slate-500 block truncate">
+                    {language === 'SW' ? 'Thamani ya Rejareja' : 'Selling Worth'}
                   </span>
-                  <strong className="text-sm font-mono tracking-tight text-slate-900 dark:text-white block">
+                  <strong className="text-sm font-mono font-bold tracking-tight text-emerald-700 tabular-nums block">
                     TZS {totalSellingValue.toLocaleString()}
                   </strong>
-                  <span className="text-[9px] text-slate-400 block mt-0.5 leading-none">
-                    {language === 'SW' ? 'Makadirio ya mauzo yote ya duka' : 'Potential revenue on full sell-off'}
+                  <span className="text-[11px] text-slate-500 block leading-none">
+                    {language === 'SW' ? 'Makadirio ya mauzo' : 'Potential revenue'}
                   </span>
                 </div>
-                <div className="h-10 w-10 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 rounded-xl flex items-center justify-center">
-                  <span className="text-xs font-black">TZS</span>
+                <div className="h-9 w-9 bg-emerald-50 text-emerald-700 rounded-xl flex items-center justify-center shrink-0">
+                  <span className="text-[11px] font-bold">TZS</span>
                 </div>
               </div>
 
               {/* Card 4: Low stock / depleted store warnings */}
-              <div className="bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-205 dark:border-slate-800 shadow-xs flex items-center justify-between">
-                <div className="space-y-1">
-                  <span className="font-extrabold text-[9px] uppercase tracking-wider text-slate-405 block">
-                    {language === 'SW' ? 'Bidhaa Chini ya Kiwango' : 'Reorder alert limits'}
+              <div className="duka-card p-4 flex items-center justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <span className="font-semibold text-[11px] text-slate-500 block leading-snug">
+                    {language === 'SW' ? 'Bidhaa Chini ya Kiwango' : 'Low Stock Alerts'}
                   </span>
-                  <strong className={`text-sm tracking-tight font-mono ${lowStockCount > 0 ? 'text-slate-950 dark:text-white font-black' : 'text-slate-900 dark:text-white'}`}>
-                    {lowStockCount} {language === 'SW' ? 'Zimepungua stoki' : 'Items depleted'}
+                  <strong className={`text-sm tracking-tight font-mono font-bold tabular-nums block ${lowStockCount > 0 ? 'text-amber-700' : 'text-slate-900'}`}>
+                    {lowStockCount} {language === 'SW' ? 'Zimepungua' : 'Depleted'}
                   </strong>
-                  <span className="text-[9px] text-slate-400 block mt-0.5 leading-none">
-                    {language === 'SW' ? 'Inahitaji kuagiza upya bidhaa' : 'Below branch warning limit'}
+                  <span className="text-[11px] text-slate-500 block leading-none">
+                    {language === 'SW' ? 'Chini ya kiwango' : 'Below alert limit'}
                   </span>
                 </div>
-                <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${lowStockCount > 0 ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 animate-pulse' : 'bg-slate-100 dark:bg-slate-900 text-slate-450'}`}>
-                  <AlertTriangle className="h-5 w-5" />
+                <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${lowStockCount > 0 ? 'bg-amber-50 border border-amber-200/80 text-amber-700' : 'bg-slate-100 text-slate-400'}`}>
+                  <AlertTriangle className="h-4.5 w-4.5" />
                 </div>
               </div>
 
               {/* Card 5: Expiry Date & Batch Alert Tracker */}
-              <div className="bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-205 dark:border-slate-800 shadow-xs flex items-center justify-between">
-                <div className="space-y-1">
-                  <span className="font-extrabold text-[9px] uppercase tracking-wider text-slate-405 block">
+              <div className="duka-card p-4 flex items-center justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <span className="font-semibold text-[11px] text-slate-500 block truncate">
                     Expiry & Batch Alerts
                   </span>
-                  <strong className={`text-sm tracking-tight font-mono ${totalExpiryAlertCount > 0 ? 'text-slate-950 dark:text-white font-black' : 'text-slate-900 dark:text-slate-100'}`}>
-                    {expiredCount} Expired • {expiringSoonCount} Soon
+                  <strong className={`text-sm tracking-tight font-mono font-bold tabular-nums block ${totalExpiryAlertCount > 0 ? 'text-red-700' : 'text-slate-900'}`}>
+                    {expiredCount} Expired · {expiringSoonCount} Soon
                   </strong>
-                  <span className="text-[9px] text-slate-400 block mt-0.5 leading-none">
-                    Tracks batches expiring ≤ 30 days
+                  <span className="text-[11px] text-slate-500 block leading-none">
+                    Batches ≤ 30 days
                   </span>
                 </div>
-                <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${totalExpiryAlertCount > 0 ? 'bg-slate-900 text-white border border-slate-900' : 'bg-slate-100 text-slate-700'}`}>
-                  <AlertTriangle className="h-5 w-5" />
+                <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${totalExpiryAlertCount > 0 ? 'bg-red-50 border border-red-200/80 text-red-700' : 'bg-slate-100 text-slate-500'}`}>
+                  <AlertTriangle className="h-4.5 w-4.5" />
                 </div>
               </div>
 
             </div>
 
             {/* Quick Stock & Expiry Batch Filter Pills */}
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+            <div className="duka-card flex flex-wrap items-center justify-between gap-2.5 p-3">
               <div className="text-xs font-semibold text-slate-600">
                 Quick Inventory & Batch Filter:
               </div>
@@ -1055,10 +1056,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 <button
                   type="button"
                   onClick={() => setCatalogFilterMode('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     catalogFilterMode === 'all'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
                   }`}
                 >
                   All Products ({products.length})
@@ -1066,10 +1067,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 <button
                   type="button"
                   onClick={() => setCatalogFilterMode('low-stock')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     catalogFilterMode === 'low-stock'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-800 border border-slate-300 hover:bg-slate-200'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
                   }`}
                 >
                   Low Stock ({lowStockCount})
@@ -1077,10 +1078,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 <button
                   type="button"
                   onClick={() => setCatalogFilterMode('expiry-alert')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     catalogFilterMode === 'expiry-alert'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-800 border border-slate-300 hover:bg-slate-200'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
                   }`}
                 >
                   Expiring / Expired Batches ({totalExpiryAlertCount})
@@ -1144,8 +1145,8 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
             </div>
 
             {/* Action Row */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-50 dark:bg-slate-900/40 p-4 rounded-xl border border-slate-205 dark:border-slate-800 gap-3">
-              <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
+            <div className="duka-card flex flex-col sm:flex-row justify-between items-start sm:items-center p-3.5 gap-3">
+              <div className="flex items-center gap-2 flex-wrap w-full">
                 <button
                   type="button"
                   onClick={() => {
@@ -1159,9 +1160,9 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                     resetForm();
                     setShowAddForm(true);
                   }}
-                  className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold uppercase px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-md hover:shadow transition-all shrink-0 cursor-pointer"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors shrink-0 cursor-pointer whitespace-nowrap"
                 >
-                  {isAtProductLimit ? <Lock className="h-4 w-4 text-slate-300" /> : <Plus className="h-4 w-4" />}
+                  {isAtProductLimit ? <Lock className="h-3.5 w-3.5 text-white/80" /> : <Plus className="h-3.5 w-3.5" />}
                   <span>{language === 'SW' ? 'Sajili Bidhaa Mpya' : t.addProduct}</span>
                 </button>
 
@@ -1171,10 +1172,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                     setScannerContext('catalog-quick-scan');
                     setShowCameraScanner(true);
                   }}
-                  className="bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold uppercase px-3.5 py-2.5 rounded-lg flex items-center gap-1.5 shadow-md hover:shadow transition-all shrink-0 cursor-pointer"
+                  className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors shrink-0 cursor-pointer whitespace-nowrap"
                   title={language === 'SW' ? 'Soma msimbo wa bidhaa kwa kamera kuongeza au kutafuta' : 'Scan product barcode/QR via camera to find or add'}
                 >
-                  <Camera className="h-4 w-4" />
+                  <Camera className="h-3.5 w-3.5" />
                   <span>{language === 'SW' ? 'Kamera Scanner' : 'Camera Scan'}</span>
                 </button>
 
@@ -1187,13 +1188,13 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                     }
                     openQRGenerator({ type: 'product' });
                   }}
-                  className="bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 text-xs font-extrabold uppercase px-3.5 py-2.5 rounded-lg flex items-center gap-1.5 shadow-sm transition-all shrink-0 cursor-pointer"
+                  className="bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
                   title={language === 'SW' ? 'Tengeneza QR Code na Lebo za Rafu' : 'Generate QR Codes & Shelf Price Labels'}
                 >
-                  {currentTierConfig.allowQRStudio ? <QrCode className="h-4 w-4" /> : <Lock className="h-4 w-4 text-slate-500" />}
+                  {currentTierConfig.allowQRStudio ? <QrCode className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5 text-slate-500" />}
                   <span>{language === 'SW' ? 'QR & Lebo' : 'QR Studio'}</span>
                   {!currentTierConfig.allowQRStudio && (
-                    <span className="px-1 py-0.2 rounded bg-slate-900 text-white text-[9px] font-black">PRO</span>
+                    <span className="px-1 py-0.2 rounded bg-slate-900 text-white text-[9px] font-bold">PRO</span>
                   )}
                 </button>
 
@@ -1205,12 +1206,12 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 />
 
                 {/* Real-time Filter inputs */}
-                <div className="relative w-full sm:w-64 max-w-xs">
-                  <span className="absolute left-2.5 top-2.5 text-slate-400 text-xs">🔍</span>
+                <div className="relative w-full sm:w-56">
+                  <Search className="h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     placeholder={language === 'SW' ? 'Tafuta bidhaa k.v. jina/SKU...' : 'Type name, SKU or categories...'}
-                    className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg pl-8 pr-7 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    className="w-full bg-slate-50/70 border border-slate-200 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-900 placeholder-slate-400"
                     value={catalogSearch}
                     onChange={(e) => setCatalogSearch(e.target.value)}
                   />
@@ -1218,7 +1219,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                     <button 
                       type="button"
                       onClick={() => setCatalogSearch('')}
-                      className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-650 font-bold text-[10px]"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 font-bold text-xs cursor-pointer"
                     >
                       ✕
                     </button>
@@ -1234,10 +1235,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 <button
                   type="button"
                   onClick={handleJSONImport}
-                  className="text-slate-700 dark:text-slate-300 border border-slate-300 bg-slate-100 hover:bg-slate-200 text-[10px] font-extrabold uppercase tracking-wide px-3.5 py-2.1 rounded-lg flex items-center gap-1.5 cursor-pointer ml-auto sm:ml-0"
+                  className="text-slate-700 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 cursor-pointer ml-auto whitespace-nowrap"
                   title="Loads templates instantly to save manual typing speed."
                 >
-                  <FileCheck className="h-4 w-4 text-slate-700" />
+                  <FileCheck className="h-3.5 w-3.5 text-slate-600" />
                   <span>{language === 'SW' ? 'Pakia Data Mfano' : 'Bootstrap mock products'}</span>
                 </button>
               </div>
@@ -1322,7 +1323,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                       <div className="flex-1 w-full space-y-2.5">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                           {/* File input */}
-                          <label className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer text-[10px] font-bold text-slate-600 dark:text-slate-350 transition-colors">
+                          <label className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer text-[10px] font-bold text-slate-600 dark:text-slate-350 transition-colors">
                             <Upload className="h-4 w-4 text-slate-600" />
                             <span>{language === 'SW' ? 'Chagua faili / Piga Picha' : 'Browse File / Take Photo'}</span>
                             <input 
@@ -1346,7 +1347,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                                 setPImages([]);
                               }
                             }}
-                            className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-lg p-1.5 px-2.5 focus:outline-none focus:ring-1 focus:ring-slate-900 text-[10px] text-slate-800 dark:text-slate-250 w-full"
+                            className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-lg p-1.5 px-2.5 focus:outline-none focus:ring-1 focus:ring-slate-900 text-[10px] text-slate-800 dark:text-slate-200 w-full"
                           />
                         </div>
 
@@ -1405,7 +1406,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                       required
                       value={pName}
                       onChange={(e) => handleNameChange(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-250 dark:border-slate-800 rounded-lg p-2 mt-1 focus:outline-none focus:ring-1 focus:ring-slate-900 text-slate-950 dark:text-white"
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 mt-1 focus:outline-none focus:ring-1 focus:ring-slate-900 text-slate-950 dark:text-white"
                       placeholder="E.g. Pembe Flour 10kg"
                     />
                   </div>
@@ -1471,7 +1472,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                         type="text"
                         value={pBarcode}
                         onChange={(e) => setPBarcode(e.target.value)}
-                        className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-250 dark:border-slate-800 rounded-lg p-2 mt-1 pr-10 text-slate-955 dark:text-white font-mono"
+                        className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-250 dark:border-slate-800 rounded-lg p-2 mt-1 pr-10 text-slate-950 dark:text-white font-mono"
                         placeholder="E.g. 60098000"
                       />
                       <button
@@ -1491,7 +1492,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                       type="text"
                       value={pCategory}
                       onChange={(e) => setPCategory(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-905 border border-slate-250 dark:border-slate-800 rounded-lg p-2 mt-1 text-slate-950 dark:text-white"
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-250 dark:border-slate-800 rounded-lg p-2 mt-1 text-slate-950 dark:text-white"
                       placeholder="Category"
                     />
                   </div>
@@ -1510,7 +1511,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                       type="text"
                       value={pUnit}
                       onChange={(e) => setPUnit(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-250 dark:border-slate-800 rounded-lg p-2 mt-1 text-slate-955 dark:text-white"
+                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 mt-1 text-slate-950 dark:text-white"
                       placeholder="E.g. Pcs, Box, Kg, Liter"
                     />
                   </div>
@@ -1658,20 +1659,20 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto bg-white dark:bg-slate-955 rounded-xl border border-slate-205 dark:border-slate-800 shadow-sm">
+              <div className="duka-card overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-slate-50/50 dark:bg-slate-900/60 font-extrabold text-[10px] text-slate-450 uppercase border-b border-slate-100 dark:border-slate-800/80 tracking-widest text-left">
-                      {invColCtrl.isVisible('product') && <th className="p-3.5 pl-4">{language === 'SW' ? 'Bidhaa' : 'Product Information'}</th>}
-                      {invColCtrl.isVisible('sku') && <th className="p-3.5">SKU / Barcode</th>}
-                      {invColCtrl.isVisible('category') && <th className="p-3.5 text-center">{language === 'SW' ? 'Kundi' : 'Category'}</th>}
-                      {invColCtrl.isVisible('cost') && <th className="p-3.5 text-right">{language === 'SW' ? 'Gharama ya Ununuzi' : 'Cost (TZS)'}</th>}
-                      {invColCtrl.isVisible('selling') && <th className="p-3.5 text-right">{language === 'SW' ? 'Bei ya Kuuzia' : 'Selling Price'}</th>}
-                      {invColCtrl.isVisible('stock') && <th className="p-3.5 text-right pr-4">{language === 'SW' ? 'Kiasi Kilichopo' : 'Active Stock'}</th>}
-                      {invColCtrl.isVisible('actions') && <th className="p-3.5 text-center">{language === 'SW' ? 'Kitendo cha Kufuta/Kuhariri' : 'Control Actions'}</th>}
+                    <tr className="bg-slate-50/80 font-semibold text-[11px] text-slate-500 uppercase border-b border-slate-200/80 tracking-wider text-left whitespace-nowrap">
+                      {invColCtrl.isVisible('product') && <th className="py-2.5 px-2.5 pl-3">{language === 'SW' ? 'Bidhaa' : 'Product'}</th>}
+                      {invColCtrl.isVisible('sku') && <th className="py-2.5 px-2">SKU / Barcode</th>}
+                      {invColCtrl.isVisible('category') && <th className="py-2.5 px-2">{language === 'SW' ? 'Kundi' : 'Category'}</th>}
+                      {invColCtrl.isVisible('cost') && <th className="py-2.5 px-2 text-right">{language === 'SW' ? 'Ununuzi' : 'Cost (TZS)'}</th>}
+                      {invColCtrl.isVisible('selling') && <th className="py-2.5 px-2 text-right">{language === 'SW' ? 'Kuuzia' : 'Selling Price'}</th>}
+                      {invColCtrl.isVisible('stock') && <th className="py-2.5 px-2 text-right">{language === 'SW' ? 'Stoki' : 'Stock'}</th>}
+                      {invColCtrl.isVisible('actions') && <th className="py-2.5 px-2.5 pr-3 text-right">{language === 'SW' ? 'Vitendo' : 'Actions'}</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-850">
+                  <tbody className="divide-y divide-slate-100">
                     {products
                       .filter((p) => {
                         const bQty = p.branchStock[currentBranch] ?? 0;
@@ -1695,28 +1696,25 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                         const isLow = bQty <= p.reorderLevel;
                         const isOut = bQty <= 0;
                         const expiryInfo = getProductExpiryStatus(p.expiryDate);
-
-                        // Visual product category/photo block preview
                         const hasImg = p.images && p.images.length > 0 && p.images[0];
-                        const categoryColor = 'from-slate-700 to-slate-900 text-white';
 
                         return (
                           <tr 
                             key={p.id}
-                            className={`hover:bg-slate-50/40 dark:hover:bg-slate-900/10 transition-all text-xs group ${
+                            className={`hover:bg-slate-50/70 transition-colors text-xs ${
                               isOut 
-                                ? 'bg-slate-100/70 dark:bg-slate-900/40' 
+                                ? 'bg-red-50/30' 
                                 : isLow 
-                                  ? 'bg-slate-50 dark:bg-slate-900/20' 
+                                  ? 'bg-amber-50/30' 
                                   : ''
                             }`}
                           >
                             
                             {/* Product Name & Avatar Info Column */}
-                            <td className="p-3.5 pl-4 flex items-center gap-3">
+                            <td className="py-2.5 px-2.5 pl-3 flex items-center gap-2">
                               <div className="shrink-0">
                                 {hasImg ? (
-                                  <div className="h-10 w-10 border border-slate-205 dark:border-slate-800 rounded-lg p-0.5 bg-white overflow-hidden shadow-xs">
+                                  <div className="h-8 w-8 border border-slate-200 rounded-lg p-0.5 bg-white overflow-hidden">
                                     <img 
                                       src={p.images[0]} 
                                       className="h-full w-full object-contain rounded-md" 
@@ -1725,35 +1723,31 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                                     />
                                   </div>
                                 ) : (
-                                  <div className={`h-10 w-10 rounded-lg bg-gradient-to-tr ${categoryColor} flex flex-col items-center justify-center font-bold font-mono text-[10px] text-white p-0.5 shadow-xs uppercase shrink-0`}>
+                                  <div className="h-8 w-8 rounded-lg bg-slate-800 flex flex-col items-center justify-center font-bold font-mono text-[10px] text-white p-0.5 uppercase shrink-0">
                                     <span>{p.category.slice(0, 2)}</span>
-                                    <span className="text-[7.5px] font-black opacity-80 leading-none">{p.unit || 'pcs'}</span>
+                                    <span className="text-[7px] font-semibold opacity-75 leading-none">{p.unit || 'pcs'}</span>
                                   </div>
                                 )}
                               </div>
                               
-                              <div className="flex flex-col gap-0.5 min-w-0 max-w-[190px] md:max-w-[260px]">
-                                <strong className="font-extrabold text-slate-900 dark:text-slate-100 truncate block text-[12.5px] tracking-tight hover:text-slate-700 transition-colors">
+                              <div className="flex flex-col gap-0.5 min-w-0 max-w-[165px]">
+                                <strong className="font-semibold text-slate-900 truncate block text-xs leading-snug">
                                   {p.name}
                                 </strong>
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  {p.brand && (
-                                    <span className="text-[9.5px] font-semibold text-slate-450 dark:text-slate-400">
-                                      {p.brand}
-                                    </span>
-                                  )}
+                                <div className="flex items-center gap-1 flex-wrap text-[10.5px] text-slate-500">
+                                  {p.brand && <span>{p.brand}</span>}
                                   {p.batchNumber && (
-                                    <span className="text-[9px] text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.2 rounded font-mono font-bold">
-                                      Batch: {p.batchNumber}
+                                    <span className="text-[9.5px] text-slate-600 bg-slate-100 border border-slate-200 px-1 py-0.2 rounded font-mono">
+                                      {p.batchNumber}
                                     </span>
                                   )}
                                   {expiryInfo.status !== 'none' && (
                                     <span
-                                      className={`text-[9px] px-1.5 py-0.2 rounded font-bold border ${
+                                      className={`text-[9.5px] px-1 py-0.2 rounded font-semibold border ${
                                         expiryInfo.status === 'expired'
-                                          ? 'bg-slate-900 text-white border-slate-900'
+                                          ? 'bg-red-50 text-red-700 border-red-200'
                                           : expiryInfo.status === 'expiring-soon'
-                                          ? 'bg-slate-200 text-slate-900 border-slate-400'
+                                          ? 'bg-amber-50 text-amber-800 border-amber-200'
                                           : 'bg-slate-100 text-slate-700 border-slate-200'
                                       }`}
                                     >
@@ -1766,13 +1760,13 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
 
                             {/* SKU Column */}
                             {invColCtrl.isVisible('sku') && (
-                              <td className="p-3.5">
-                                <div className="font-mono text-[11px] text-slate-805 dark:text-slate-305">
-                                  <span className="font-black bg-slate-50 dark:bg-slate-900 border dark:border-slate-800/80 rounded px-1.5 py-0.5 scale-95 select-all">
+                              <td className="py-2.5 px-2">
+                                <div className="font-mono text-[10.5px] text-slate-800">
+                                  <span className="font-semibold bg-slate-50 border border-slate-200/80 rounded px-1.5 py-0.5 select-all whitespace-nowrap">
                                     {p.sku}
                                   </span>
                                   {p.barcode && p.barcode !== p.sku && (
-                                    <span className="text-[9.5px] text-slate-450 block mt-1">
+                                    <span className="text-[9.5px] text-slate-400 block mt-0.5 whitespace-nowrap">
                                       BC: {p.barcode}
                                     </span>
                                   )}
@@ -1780,10 +1774,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                               </td>
                             )}
 
-                            {/* Category Badge Column */}
+                            {/* Category Metadata Column */}
                             {invColCtrl.isVisible('category') && (
-                              <td className="p-3.5 text-center">
-                                <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border dark:border-slate-800 font-extrabold text-[9.5px] rounded-full uppercase tracking-wide">
+                              <td className="py-2.5 px-2">
+                                <span className="text-[11px] font-medium text-slate-600 leading-snug block max-w-[105px] truncate" title={p.category}>
                                   {p.category}
                                 </span>
                               </td>
@@ -1791,84 +1785,84 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
 
                             {/* Cost Price Column */}
                             {invColCtrl.isVisible('cost') && (
-                              <td className="p-3.5 text-right pr-5 font-mono text-slate-500">
+                              <td className="py-2.5 px-2 text-right font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
                                 TZS {p.costPrice.toLocaleString()}
                               </td>
                             )}
 
                             {/* Selling Price Column */}
                             {invColCtrl.isVisible('selling') && (
-                              <td className="p-3.5 text-right pr-5 font-mono font-black text-slate-900 dark:text-white text-[12px]">
+                              <td className="py-2.5 px-2 text-right font-mono font-bold text-slate-900 text-[11px] tabular-nums whitespace-nowrap">
                                 TZS {p.sellingPrice.toLocaleString()}
                               </td>
                             )}
 
                             {/* Quantity Level Indicator Column */}
                             {invColCtrl.isVisible('stock') && (
-                              <td className="p-3.5 text-right pr-6">
+                              <td className="py-2.5 px-2 text-right whitespace-nowrap">
                                 <div className="inline-flex flex-col items-end">
-                                  <strong className={`font-mono text-[13px] font-black ${
+                                  <strong className={`font-mono text-[11px] font-bold tabular-nums ${
                                     isOut 
-                                      ? 'text-slate-950 dark:text-white underline' 
+                                      ? 'text-red-600' 
                                       : isLow 
-                                        ? 'text-slate-800 dark:text-slate-200 animate-pulse' 
-                                        : 'text-slate-900 dark:text-white'
+                                        ? 'text-amber-700' 
+                                        : 'text-slate-900'
                                   }`}>
                                     {bQty} {p.unit || 'pcs'}
                                   </strong>
-                                  <span className="text-[9px] text-slate-450 block scale-95 mt-0.5 leading-none font-mono">
-                                    {language === 'SW' ? 'Kiwango chini' : 'Alert limit'}: {p.reorderLevel}
+                                  <span className="text-[9.5px] text-slate-400 font-mono tabular-nums">
+                                    {language === 'SW' ? 'Kikomo' : 'Min'}: {p.reorderLevel}
                                   </span>
                                 </div>
                               </td>
                             )}
 
                             {/* Standardized Actions (Restock, QR, Edit, Delete) */}
-                            <td className="p-3.5 font-bold">
-                              <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                            {invColCtrl.isVisible('actions') && (
+                              <td className="py-2.5 px-2 pr-3">
+                                <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                                  <button 
+                                    type="button"
+                                    onClick={() => handleOpenRestockModal(p)} 
+                                    className="px-1.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white rounded-md font-semibold text-[10.5px] flex items-center gap-0.5 cursor-pointer transition-colors border border-emerald-200/80"
+                                    title={language === 'SW' ? 'Ongeza idadi ya mzigo mpya uliokuja' : 'Add incoming restock quantity'}
+                                  >
+                                    <Plus className="h-3 w-3 shrink-0" />
+                                    <span>{language === 'SW' ? 'Stoki' : 'Restock'}</span>
+                                  </button>
+                                  
+                                  <button 
+                                    type="button"
+                                    onClick={() => openQRGenerator({ type: 'product', product: p })}
+                                    className="px-1.5 py-1 bg-white text-slate-700 hover:bg-slate-100 rounded-md font-semibold text-[10.5px] flex items-center gap-0.5 cursor-pointer transition-colors border border-slate-200"
+                                    title={language === 'SW' ? 'Tengeneza QR Code na lebo ya rafu kwa bidhaa hii' : 'Generate QR Code & Shelf Label for this product'}
+                                  >
+                                    <QrCode className="h-3 w-3 shrink-0" />
+                                    <span>QR</span>
+                                  </button>
 
-                                <button 
-                                  type="button"
-                                  onClick={() => handleOpenRestockModal(p)} 
-                                  className="px-2 py-1 bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-900 hover:text-white rounded-md font-bold text-[10px] uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95 border border-slate-300 dark:border-slate-700"
-                                  title={language === 'SW' ? 'Ongeza idadi ya mzigo mpya uliokuja' : 'Add incoming restock quantity'}
-                                >
-                                  <Plus className="h-3 w-3 shrink-0" />
-                                  <span>{language === 'SW' ? '+ Stoki' : 'Restock'}</span>
-                                </button>
-                                
-                                <button 
-                                  type="button"
-                                  onClick={() => openQRGenerator({ type: 'product', product: p })}
-                                  className="px-2 py-1 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-900 hover:text-white rounded-md font-bold text-[10px] uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95 border border-slate-200 dark:border-slate-800"
-                                  title={language === 'SW' ? 'Tengeneza QR Code na lebo ya rafu kwa bidhaa hii' : 'Generate QR Code & Shelf Label for this product'}
-                                >
-                                  <QrCode className="h-3 w-3 shrink-0" />
-                                  <span>QR</span>
-                                </button>
+                                  <button 
+                                    type="button"
+                                    onClick={() => handleEditClick(p)} 
+                                    className="px-1.5 py-1 bg-white text-slate-700 hover:bg-slate-100 rounded-md font-semibold text-[10.5px] flex items-center gap-0.5 cursor-pointer transition-colors border border-slate-200"
+                                    title={language === 'SW' ? 'Hariri maelezo na idadi ya bidhaa hii' : 'Edit specifications & stock quantity'}
+                                  >
+                                    <Edit2 className="h-3 w-3 shrink-0" />
+                                    <span>{language === 'SW' ? 'Hariri' : 'Edit'}</span>
+                                  </button>
 
-                                <button 
-                                  type="button"
-                                  onClick={() => handleEditClick(p)} 
-                                  className="px-2 py-1 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-900 hover:text-white rounded-md font-bold text-[10px] uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95 border border-slate-200 dark:border-slate-800"
-                                  title={language === 'SW' ? 'Hariri maelezo na idadi ya bidhaa hii' : 'Edit specifications & stock quantity'}
-                                >
-                                  <Edit2 className="h-3 w-3 shrink-0" />
-                                  <span>{language === 'SW' ? 'Hariri' : 'Edit'}</span>
-                                </button>
-
-                                <button 
-                                  type="button"
-                                  onClick={() => handleDeleteClick(p)} 
-                                  className="px-2 py-1 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-900 hover:text-white rounded-md font-bold text-[10px] uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95 border border-slate-200 dark:border-slate-800"
-                                  title={language === 'SW' ? 'Futa na ondoa bidhaa hii kutoka stoki' : 'Delete and remove product from catalog'}
-                                >
-                                  <Trash2 className="h-3 w-3 shrink-0" />
-                                  <span>{language === 'SW' ? 'Futa' : 'Delete'}</span>
-                                </button>
-
-                              </div>
-                            </td>
+                                  <button 
+                                    type="button"
+                                    onClick={() => handleDeleteClick(p)} 
+                                    className="px-2 py-1 bg-white text-red-600 hover:bg-red-50 rounded-md font-semibold text-[11px] flex items-center gap-1 cursor-pointer transition-colors border border-slate-200 hover:border-red-200"
+                                    title={language === 'SW' ? 'Futa na ondoa bidhaa hii kutoka stoki' : 'Delete and remove product from catalog'}
+                                  >
+                                    <Trash2 className="h-3 w-3 shrink-0" />
+                                    <span>{language === 'SW' ? 'Futa' : 'Delete'}</span>
+                                  </button>
+                                </div>
+                              </td>
+                            )}
 
                           </tr>
                         );
@@ -1884,14 +1878,14 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
 
       {/* Manual Restock / Adjustments / Exact Count form UI */}
       {activeSubTab === 'audit' && (
-        <div className="max-w-2xl bg-white dark:bg-slate-950 rounded-xl border shadow p-6 space-y-4">
+        <div className="max-w-2xl duka-card dark:bg-slate-950 p-6 space-y-4">
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-5 w-5 text-slate-700" />
-            <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase leading-none">
+            <SlidersHorizontal className="h-5 w-5 text-emerald-600" />
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white uppercase leading-none">
               {language === 'SW' ? 'Ongeza Mzigo Mpya, Hariri Idadi au Uharibifu' : 'Restock, Edit Stock Count & Damage Write-Offs'}
             </h3>
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500">
             {language === 'SW'
               ? 'Ongeza idadi ya bidhaa zilizoisha na kuletwa tena, sahihisha idadi halisi iliyopo dukani, au punguza bidhaa zilizoharibika.'
               : 'Add incoming restock quantities for depleted items, set exact physical stock count, or record returns and damaged goods.'}
@@ -1904,7 +1898,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 <select
                   value={selectedProductAdj}
                   onChange={(e) => setSelectedProductAdj(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-900 border rounded-lg p-2.5 mt-1 focus:outline-none"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200/90 rounded-lg p-2.5 mt-1 focus:outline-none"
                   required
                 >
                   <option value="">{language === 'SW' ? 'Chagua bidhaa...' : 'Select SKU...'}</option>
@@ -1927,10 +1921,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                       key={item.id}
                       type="button"
                       onClick={() => setAdjustType(item.id)}
-                      className={`py-2 px-2 rounded-lg border font-bold text-center text-[10.5px] cursor-pointer ${
+                      className={`py-2 px-2 rounded-lg border font-semibold text-center text-[10.5px] cursor-pointer transition-colors ${
                         adjustType === item.id
-                          ? 'bg-slate-900 border-slate-900 text-white'
-                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
                       {item.label}
@@ -1951,7 +1945,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
                 min={adjustType === 'SetExact' ? 0 : 1}
                 value={adjustType === 'SetExact' ? adjustQty : adjustQty || ''}
                 onChange={(e) => setAdjustQty(Math.max(0, Number(e.target.value)))}
-                className="w-full md:w-48 bg-slate-50 dark:bg-slate-900 border rounded-lg p-2 mt-1 focus:outline-none font-mono font-bold"
+                className="w-full md:w-48 bg-slate-50 dark:bg-slate-900 border border-slate-200/90 rounded-lg p-2 mt-1 focus:outline-none font-mono font-bold"
                 placeholder="E.g. 10"
                 required
               />
@@ -1959,7 +1953,7 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
 
             <button
               type="submit"
-              className="bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 px-6 rounded-lg leading-none shadow cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-6 rounded-lg leading-none shadow-xs cursor-pointer"
             >
               {language === 'SW' ? 'Hifadhi Marekebisho ya Stoki' : 'Commit Ledger Adjustment'}
             </button>
@@ -1969,10 +1963,10 @@ export default function Inventory({ language, currentBranch, userEmail }: Invent
 
       {/* Multi-Branch Stock transfers UI */}
       {activeSubTab === 'transfer' && (
-        <div className="max-w-3xl bg-white dark:bg-slate-950 rounded-xl border shadow p-6 space-y-5">
+        <div className="max-w-3xl duka-card dark:bg-slate-950 p-6 space-y-5">
           <div className="flex items-center gap-2">
-            <ArrowRightLeft className="h-5 w-5 text-slate-700" />
-            <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase leading-none">Inter-Branch Stock Distribution Panel</h3>
+            <ArrowRightLeft className="h-5 w-5 text-emerald-600" />
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white uppercase leading-none">Inter-Branch Stock Distribution Panel</h3>
           </div>
           
           <form onSubmit={handleCreateTransfer} className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs items-end">

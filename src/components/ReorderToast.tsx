@@ -64,9 +64,9 @@ export default function ReorderToast({
   const count = lowStockProducts.length;
 
   return (
-    <div className="fixed bottom-5 right-5 z-[9999] max-w-sm w-full px-4 sm:px-0">
+    <div className="fixed bottom-5 right-5 z-[9999] max-w-[340px] w-full px-4 sm:px-0">
       <div
-        className={`bg-white border border-amber-300 rounded-xl shadow-xl p-4 flex flex-col gap-3 transition-all duration-300 transform ${animationClass}`}
+        className={`duka-glass-popover border-amber-300/80 rounded-2xl p-3.5 flex flex-col gap-3 transition-all duration-300 transform ${animationClass}`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex gap-2.5 items-center">

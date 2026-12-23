@@ -864,12 +864,12 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
   const profile = db.getProfile();
 
   return (
-    <div className="space-y-4 text-xs animate-fade-in text-slate-800 dark:text-slate-200">
+    <div className="space-y-4 text-xs text-slate-800 dark:text-slate-200">
       
       {/* Banner bar */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-4 py-3.5 rounded-xl gap-3 shadow-2xs">
+      <div className="duka-page-header flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div className="flex gap-3 items-center">
-          <div className="h-9 w-9 bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-white rounded-lg flex items-center justify-center shrink-0">
+          <div className="h-9 w-9 bg-emerald-50 dark:bg-slate-900 border border-emerald-200/80 dark:border-slate-800 text-emerald-700 dark:text-white rounded-lg flex items-center justify-center shrink-0">
             <FileText className="h-4 w-4" />
           </div>
           <div>
@@ -884,7 +884,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
 
         <button 
           onClick={handleExportToExcel}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200 text-white font-semibold text-xs rounded-lg shadow-2xs transition-colors cursor-pointer shrink-0"
+          className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
         >
           <FileSpreadsheet className="h-4 w-4" />
           <span>{language === 'SW' ? 'Hamisha kama Excel' : 'Export Reports to Excel (CSV)'}</span>
@@ -894,10 +894,10 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         
         {/* Left Control Panel / Filter & Search - Col 4 */}
-        <div className="lg:col-span-4 bg-white dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xs">
+        <div className="lg:col-span-4 duka-card dark:bg-slate-950 p-4 space-y-4">
           <div className="flex items-center gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800">
-            <Filter className="h-4 w-4 text-slate-700 dark:text-slate-300" />
-            <span className="font-extrabold text-[10px] uppercase tracking-widest text-slate-400">
+            <Filter className="h-4 w-4 text-emerald-600 dark:text-slate-300" />
+            <span className="font-bold text-[10.5px] uppercase tracking-wider text-slate-500">
               {language === 'SW' ? 'Chuja Orodha ya PDF' : 'Ledger Categories Filters'}
             </span>
           </div>
@@ -906,68 +906,68 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
           <div className="flex flex-col gap-1.5">
             <button
               onClick={() => setActiveSubTab('invoices')}
-              className={`w-full px-3 py-2.5 rounded-xl text-left font-bold transition-all flex justify-between items-center ${
+              className={`w-full px-3 py-2.5 rounded-xl text-left font-semibold transition-all flex justify-between items-center cursor-pointer ${
                 activeSubTab === 'invoices' 
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-sm' 
-                  : 'bg-slate-50 dark:bg-slate-900/40 hover:bg-slate-100 text-slate-700 dark:text-slate-300 border dark:border-slate-800/80'
+                  ? 'bg-emerald-50/90 text-emerald-950 border border-emerald-200/90 shadow-2xs dark:bg-white dark:text-slate-950' 
+                  : 'bg-slate-50/80 dark:bg-slate-900/40 hover:bg-slate-100/80 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-800/80'
               }`}
             >
               <span className="flex items-center gap-2">
-                <FileText className="h-4 w-4 shrink-0" />
+                <FileText className={`h-4 w-4 shrink-0 ${activeSubTab === 'invoices' ? 'text-emerald-600' : 'text-slate-500'}`} />
                 <span>{language === 'SW' ? 'Ankara Kuu za Biashara' : 'Commercial Invoices'}</span>
               </span>
-              <span className={`text-[10px] px-2 py-0.5 rounded font-mono ${activeSubTab === 'invoices' ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-950' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>
+              <span className={`text-[10px] px-2 py-0.5 rounded-md font-mono tabular-nums ${activeSubTab === 'invoices' ? 'bg-emerald-600 text-white' : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>
                 {cleanSearch ? matchingCommercialInvoicesCount : invoices.filter(i => !i.salesperson.includes('Shift') && i.customerId !== 'walk-in').length}
               </span>
             </button>
 
             <button
               onClick={() => setActiveSubTab('receipts')}
-              className={`w-full px-3 py-2.5 rounded-xl text-left font-bold transition-all flex justify-between items-center ${
+              className={`w-full px-3 py-2.5 rounded-xl text-left font-semibold transition-all flex justify-between items-center cursor-pointer ${
                 activeSubTab === 'receipts' 
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-sm' 
-                  : 'bg-slate-50 dark:bg-slate-900/40 hover:bg-slate-100 text-slate-700 dark:text-slate-300 border dark:border-slate-800/80'
+                  ? 'bg-emerald-50/90 text-emerald-950 border border-emerald-200/90 shadow-2xs dark:bg-white dark:text-slate-950' 
+                  : 'bg-slate-50/80 dark:bg-slate-900/40 hover:bg-slate-100/80 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-800/80'
               }`}
             >
               <span className="flex items-center gap-2">
-                <CreditCard className="h-4 w-4 shrink-0" />
+                <CreditCard className={`h-4 w-4 shrink-0 ${activeSubTab === 'receipts' ? 'text-emerald-600' : 'text-slate-500'}`} />
                 <span>{language === 'SW' ? 'Risiti POS / Mauzo Ya Haraka' : 'Retail POS Receipts'}</span>
               </span>
-              <span className={`text-[10px] px-2 py-0.5 rounded font-mono ${activeSubTab === 'receipts' ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-950' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>
+              <span className={`text-[10px] px-2 py-0.5 rounded-md font-mono tabular-nums ${activeSubTab === 'receipts' ? 'bg-emerald-600 text-white' : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>
                 {cleanSearch ? matchingReceiptsCount : invoices.filter(i => i.salesperson.includes('Shift') || i.customerId === 'walk-in').length}
               </span>
             </button>
 
             <button
               onClick={() => setActiveSubTab('quotations')}
-              className={`w-full px-3 py-2.5 rounded-xl text-left font-bold transition-all flex justify-between items-center ${
+              className={`w-full px-3 py-2.5 rounded-xl text-left font-semibold transition-all flex justify-between items-center cursor-pointer ${
                 activeSubTab === 'quotations' 
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-sm' 
-                  : 'bg-slate-50 dark:bg-slate-900/40 hover:bg-slate-100 text-slate-700 dark:text-slate-300 border dark:border-slate-800/80'
+                  ? 'bg-emerald-50/90 text-emerald-950 border border-emerald-200/90 shadow-2xs dark:bg-white dark:text-slate-950' 
+                  : 'bg-slate-50/80 dark:bg-slate-900/40 hover:bg-slate-100/80 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-800/80'
               }`}
             >
               <span className="flex items-center gap-2">
-                <QrCode className="h-4 w-4 shrink-0" />
+                <QrCode className={`h-4 w-4 shrink-0 ${activeSubTab === 'quotations' ? 'text-emerald-600' : 'text-slate-500'}`} />
                 <span>{language === 'SW' ? 'Makadirio ya Bei (Quotations)' : 'Proforma Quotations'}</span>
               </span>
-              <span className={`text-[10px] px-2 py-0.5 rounded font-mono ${activeSubTab === 'quotations' ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-950' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>
+              <span className={`text-[10px] px-2 py-0.5 rounded-md font-mono tabular-nums ${activeSubTab === 'quotations' ? 'bg-emerald-600 text-white' : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>
                 {cleanSearch ? filteredQuotations.length : quotations.length}
               </span>
             </button>
 
             <button
               onClick={() => setActiveSubTab('sheets')}
-              className={`w-full px-3 py-2.5 rounded-xl text-left font-bold transition-all flex justify-between items-center ${
+              className={`w-full px-3 py-2.5 rounded-xl text-left font-semibold transition-all flex justify-between items-center cursor-pointer ${
                 activeSubTab === 'sheets' 
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-sm' 
-                  : 'bg-slate-50 dark:bg-slate-900/40 hover:bg-slate-100 text-slate-700 dark:text-slate-300 border dark:border-slate-800/80'
+                  ? 'bg-emerald-50/90 text-emerald-950 border border-emerald-200/90 shadow-2xs dark:bg-white dark:text-slate-950' 
+                  : 'bg-slate-50/80 dark:bg-slate-900/40 hover:bg-slate-100/80 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-800/80'
               }`}
             >
               <span className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 shrink-0" />
+                <Calendar className={`h-4 w-4 shrink-0 ${activeSubTab === 'sheets' ? 'text-emerald-600' : 'text-slate-500'}`} />
                 <span>{language === 'SW' ? 'Ledger QR / Ripoti za Usalama' : 'Diagnostic QR Verifications'}</span>
               </span>
-              <span className={`text-[10px] px-2 py-0.5 rounded font-mono ${activeSubTab === 'sheets' ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-950' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>
+              <span className={`text-[10px] px-2 py-0.5 rounded-md font-mono tabular-nums ${activeSubTab === 'sheets' ? 'bg-emerald-600 text-white' : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>
                 {cleanSearch ? filteredQrLogs.length : qrLogs.length}
               </span>
             </button>
@@ -1024,7 +1024,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
         </div>
 
         {/* Right Tabbed Results Table - Col 8 */}
-        <div className="lg:col-span-8 bg-white dark:bg-slate-950 p-3.5 sm:p-5 rounded-2xl border border-slate-205 dark:border-slate-800 shadow-sm min-h-[585px] flex flex-col justify-between min-w-0">
+        <div className="lg:col-span-8 duka-card dark:bg-slate-950 p-3.5 sm:p-5 min-h-[585px] flex flex-col justify-between min-w-0">
           <div className="space-y-3 min-w-0">
             
             {/* Category Results Header */}
@@ -1128,7 +1128,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
 
                 {/* Mode Sub-contents */}
                 {quickActionTab === 'download' && (
-                  <div className="space-y-3 animate-fade-in text-[10.5px]">
+                  <div className="space-y-3 text-[10.5px]">
                     <p className="text-slate-500 dark:text-slate-400 leading-normal">
                       {language === 'SW' 
                         ? 'Pakua kundi zima la nyaraka zilizochaguliwa kama faili binafsi za HTML/PDF katika sekunde moja. Kila faili litatengenezwa kipekee.'
@@ -1150,7 +1150,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                             const status = bulkDownloadStatus[id] || 'pending';
                             return (
                               <div key={id} className="flex items-center gap-1.5 p-1 px-2 rounded-md bg-slate-100 dark:bg-slate-900 border dark:border-slate-800 text-[9.5px]">
-                                <span className={`h-1.5 w-1.5 rounded-full ${status === 'success' ? 'bg-slate-900 dark:bg-white animate-pulse' : 'bg-slate-400'}`} />
+                                <span className={`h-1.5 w-1.5 rounded-full ${status === 'success' ? 'bg-emerald-600 dark:bg-white' : 'bg-slate-400'}`} />
                                 <span className="font-mono font-bold truncate grow">{label}</span>
                                 <span className="text-[8px] text-slate-400 uppercase font-bold">{status}</span>
                               </div>
@@ -1163,7 +1163,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                     <div className="flex gap-2 justify-end">
                       <button
                         onClick={handleBatchDownload}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-extrabold text-[10px] uppercase tracking-wider rounded-lg border dark:border-slate-700 cursor-pointer transition-all active:scale-95 duration-70"
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-[10.5px] uppercase tracking-wider rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer transition-all"
                       >
                         <Download className="h-3 w-3" />
                         <span>{language === 'SW' ? 'Pakua Kundi Pamoja' : 'Consolidated Download'}</span>
@@ -1171,7 +1171,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                       <button
                         onClick={handleIndividualDownloadAll}
                         disabled={isBulkDownloading}
-                        className="flex items-center gap-1.5 px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-extrabold text-[10px] uppercase tracking-wider rounded-lg shadow-sm cursor-pointer transition-all active:scale-95 duration-70"
+                        className="flex items-center gap-1.5 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold text-[10.5px] uppercase tracking-wider rounded-lg shadow-xs cursor-pointer transition-all"
                       >
                         <CheckCircle2 className="h-3 w-3" />
                         <span>{isBulkDownloading ? (language === 'SW' ? 'Inapakua...' : 'Downloading...') : (language === 'SW' ? 'Pakua Kila Moja' : 'Individual Download All')}</span>
@@ -1181,7 +1181,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                 )}
 
                 {quickActionTab === 'print' && (
-                  <div className="space-y-3 animate-fade-in text-[10.5px]">
+                  <div className="space-y-3 text-[10.5px]">
                     <p className="text-slate-500 dark:text-slate-400 leading-normal">
                       {language === 'SW'
                         ? 'Chapisha nyaraka zote zilizochaguliwa kwa mpangilio mmoja ulioboreshwa. Chagua template mapema ili kurekebisha mitindo.'
@@ -1190,17 +1190,17 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                     
                     {/* Template preferences inline selection shortcut */}
                     <div className="flex flex-wrap items-center gap-2 p-2 bg-slate-100 dark:bg-slate-950 border dark:border-slate-800 rounded-xl">
-                      <span className="font-black text-[9.5px] uppercase tracking-wider text-slate-400 pl-1">
+                      <span className="font-bold text-[9.5px] uppercase tracking-wider text-slate-500 pl-1">
                         {language === 'SW' ? 'Mtindo wa Kiolezo:' : 'Selected Layout Template:'}
                       </span>
                       {['Modern', 'Classic', 'Thermal', 'Luxury'].map((t) => (
                         <button
                           key={t}
                           onClick={() => setSelectedTemplate(t as any)}
-                          className={`px-3 py-1 font-bold text-[9px] uppercase rounded-lg border transition-all cursor-pointer ${
+                          className={`px-3 py-1 font-bold text-[9.5px] uppercase rounded-lg border transition-all cursor-pointer ${
                             selectedTemplate === t 
-                              ? 'bg-slate-900 border-slate-900 text-white dark:bg-white dark:border-white dark:text-slate-950 font-extrabold' 
-                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-800'
+                              ? 'bg-emerald-600 border-emerald-600 text-white font-bold' 
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 hover:text-slate-900'
                           }`}
                         >
                           {t}
@@ -1211,7 +1211,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                     <div className="flex justify-end gap-2">
                       <button
                         onClick={handleBatchPrint}
-                        className="flex items-center gap-1.5 px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[10px] uppercase tracking-wider rounded-lg shadow-sm cursor-pointer transition-all active:scale-95 duration-70"
+                        className="flex items-center gap-1.5 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[10.5px] uppercase tracking-wider rounded-lg shadow-xs cursor-pointer transition-all"
                       >
                         <Printer className="h-3 w-3" />
                         <span>{language === 'SW' ? 'Anza Kuchapa Kundi' : 'Launch Batch Print Dialog'}</span>
@@ -1221,7 +1221,7 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                 )}
 
                 {quickActionTab === 'email' && (
-                  <div className="space-y-4 animate-fade-in text-[10.5px]">
+                  <div className="space-y-4 text-[10.5px]">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {/* Left: configuration */}
                       <div className="space-y-1">
@@ -1283,10 +1283,10 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                             <div key={id} className="flex flex-col justify-between p-2 rounded-lg bg-white dark:bg-slate-900 border dark:border-slate-800 transition-all text-[9.5px]">
                               <div className="flex justify-between items-start gap-1">
                                 <span className="font-mono font-bold text-[9.5px] truncate">{label}</span>
-                                <span className={`text-[8px] font-black uppercase tracking-wider px-1 py-0.5 rounded border ${
-                                  status === 'sent' ? 'bg-slate-900 text-white border-slate-900' :
-                                  status === 'sending' ? 'bg-slate-200 text-slate-900 border-slate-300 animate-pulse' :
-                                  status === 'failed' ? 'bg-white text-slate-900 border-slate-900' :
+                                <span className={`text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                                  status === 'sent' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                  status === 'sending' ? 'bg-amber-50 text-amber-800 border-amber-200' :
+                                  status === 'failed' ? 'bg-rose-50 text-rose-700 border-rose-200' :
                                   'bg-slate-50 dark:bg-slate-800 text-slate-500 border-slate-200'
                                 }`}>
                                   {status}
@@ -1453,8 +1453,8 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                       <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t border-slate-200/70 sm:border-t-0 dark:border-slate-800">
                         <div className="text-left sm:text-right">
                           <strong className="font-mono text-slate-900 dark:text-white block whitespace-nowrap tabular-nums">TZS {inv.grandTotal.toLocaleString()}</strong>
-                          <span className={`inline-block mt-0.5 text-[8.5px] font-sans px-1.5 py-0.5 rounded uppercase font-black tracking-wide border ${
-                            inv.status === 'Paid' ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-950' : 'bg-slate-100 text-slate-800 border-slate-300 border-dashed dark:bg-slate-900 dark:text-slate-300'
+                          <span className={`inline-block mt-0.5 text-[9px] font-sans px-1.5 py-0.5 rounded-md uppercase font-bold tracking-wide border ${
+                            inv.status === 'Paid' ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-white dark:text-slate-950' : 'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-slate-900 dark:text-slate-300'
                           }`}>
                             {inv.status}
                           </span>
@@ -1602,9 +1602,9 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                     >
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase font-sans select-none border ${
-                            log.type === 'invoice' ? 'bg-slate-900 border-slate-900 text-white' :
-                            log.type === 'quotation' ? 'bg-slate-200 border-slate-300 text-slate-900' : 'bg-white border-slate-300 text-slate-800'
+                          <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase font-sans select-none border ${
+                            log.type === 'invoice' ? 'bg-emerald-50 border-emerald-200/80 text-emerald-700' :
+                            log.type === 'quotation' ? 'bg-blue-50 border-blue-200/80 text-blue-700' : 'bg-slate-50 border-slate-200 text-slate-700'
                           }`}>
                             {log.type}
                           </span>
@@ -2654,8 +2654,8 @@ export default function DocumentCenter({ language, currentBranch, userEmail }: D
                     className="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 disabled:opacity-50 text-white font-extrabold uppercase rounded-xl flex items-center gap-1.5 text-[10px] tracking-wider cursor-pointer"
                   >
                     {isSendingEmail ? (
-                      <span className="flex items-center gap-1">
-                        <span className="animate-ping h-1.5 w-1.5 rounded-full bg-white"></span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="h-1.5 w-1.5 rounded-full bg-white"></span>
                         <span>{language === 'SW' ? 'Inatuma...' : 'Transmitting...'}</span>
                       </span>
                     ) : (

@@ -380,17 +380,17 @@ export default function OwnerPinModal({
   const recoveryFactors = mode === 'recover' ? getRecoveryFactors() : null;
 
   return (
-    <div className="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in select-none">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden text-slate-900">
+    <div className="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm select-none">
+      <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden text-slate-900">
         {/* Header */}
-        <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="px-5 py-4 bg-slate-50/90 border-b border-slate-200/80 text-slate-900 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-white shrink-0">
+            <div className="h-9 w-9 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shrink-0">
               <Lock className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h3 className="font-bold text-xs uppercase tracking-wider text-white">{resolvedTitle}</h3>
-              <p className="text-[10px] text-slate-400 mt-0.5">
+              <h3 className="font-bold text-xs uppercase tracking-wider text-slate-900">{resolvedTitle}</h3>
+              <p className="text-[10px] text-slate-500 mt-0.5">
                 {sw ? 'Ulinzi wa Akaunti • DUKA OS Security' : 'Staff Access Control • DUKA OS Security'}
               </p>
             </div>
@@ -398,7 +398,7 @@ export default function OwnerPinModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-200/60 transition-colors cursor-pointer"
           >
             <X className="h-4.5 w-4.5" />
           </button>
@@ -406,7 +406,7 @@ export default function OwnerPinModal({
 
         {/* Mode Switcher */}
         {allowChangePin && !expectedPin && mode !== 'recover' && (
-          <div className="grid grid-cols-2 bg-slate-100 p-1 m-4 mb-0 rounded-xl border border-slate-200 text-xs font-bold">
+          <div className="grid grid-cols-2 bg-slate-100/90 p-1 m-4 mb-0 rounded-xl border border-slate-200/80 text-xs font-bold">
             <button
               type="button"
               onClick={() => {
@@ -415,7 +415,7 @@ export default function OwnerPinModal({
                 setChangeSuccess('');
               }}
               className={`py-1.5 rounded-lg cursor-pointer transition-all ${
-                mode === 'verify' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                mode === 'verify' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/80' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {sw ? 'Ingiza PIN' : 'Enter PIN'}
@@ -428,7 +428,7 @@ export default function OwnerPinModal({
                 setChangeSuccess('');
               }}
               className={`py-1.5 rounded-lg cursor-pointer transition-all ${
-                mode === 'change' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                mode === 'change' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/80' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {sw ? 'Badili PIN ya Mmiliki' : 'Change Owner PIN'}
@@ -458,7 +458,7 @@ export default function OwnerPinModal({
                       key={idx}
                       className={`h-11 w-11 rounded-xl border-2 flex items-center justify-center font-mono text-lg font-black transition-all ${
                         filled
-                          ? 'border-slate-900 bg-slate-900 text-white scale-105'
+                          ? 'border-emerald-600 bg-emerald-600 text-white scale-105 shadow-xs'
                           : 'border-slate-300 bg-slate-50 text-slate-300'
                       }`}
                     >
@@ -483,13 +483,13 @@ export default function OwnerPinModal({
                   }
                 }}
                 placeholder={sw ? 'Au andika hapa (0-9)...' : 'Or type 4-digit PIN here...'}
-                className="w-48 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 font-mono text-xs text-center text-slate-900 tracking-widest focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+                className="w-48 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 font-mono text-xs text-center text-slate-900 tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
               />
             </div>
 
             {errorMsg && (
-              <div className="p-2.5 rounded-xl bg-slate-100 border border-slate-400 text-slate-900 text-[11px] font-semibold flex items-center justify-center gap-1.5">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-slate-900" />
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold flex items-center justify-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                 <span>{errorMsg}</span>
               </div>
             )}
@@ -501,7 +501,7 @@ export default function OwnerPinModal({
                   key={digit}
                   type="button"
                   onClick={() => handleDigitPress(digit)}
-                  className="h-12 rounded-xl bg-slate-100 hover:bg-slate-200 active:bg-slate-900 active:text-white border border-slate-200 font-mono text-base font-bold text-slate-900 transition-colors cursor-pointer"
+                  className="h-12 rounded-xl bg-slate-50 hover:bg-emerald-50 active:bg-emerald-600 active:text-white border border-slate-200/90 hover:border-emerald-200 font-mono text-base font-bold text-slate-900 transition-colors cursor-pointer"
                 >
                   {digit}
                 </button>
@@ -519,7 +519,7 @@ export default function OwnerPinModal({
               <button
                 type="button"
                 onClick={() => handleDigitPress('0')}
-                className="h-12 rounded-xl bg-slate-100 hover:bg-slate-200 active:bg-slate-900 active:text-white border border-slate-200 font-mono text-base font-bold text-slate-900 transition-colors cursor-pointer"
+                className="h-12 rounded-xl bg-slate-50 hover:bg-emerald-50 active:bg-emerald-600 active:text-white border border-slate-200/90 hover:border-emerald-200 font-mono text-base font-bold text-slate-900 transition-colors cursor-pointer"
               >
                 0
               </button>
@@ -619,22 +619,22 @@ export default function OwnerPinModal({
             </div>
 
             {errorMsg && (
-              <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-400 text-slate-900 text-[11px] font-semibold flex items-center gap-1.5">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-slate-900" />
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
             {changeSuccess && (
-              <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-[11px] font-semibold flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-slate-900" />
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 <span>{changeSuccess}</span>
               </div>
             )}
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5 shadow-xs"
             >
               <KeyRound className="h-3.5 w-3.5" />
               <span>{sw ? 'Hifadhi PIN Mpya ya Mmiliki' : 'Save New Owner PIN'}</span>
@@ -719,22 +719,22 @@ export default function OwnerPinModal({
             </div>
 
             {errorMsg && (
-              <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-400 text-slate-900 text-[11px] font-semibold flex items-center gap-1.5">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-slate-900" />
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
             {changeSuccess && (
-              <div className="p-2.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-[11px] font-semibold flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-slate-900" />
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 <span>{changeSuccess}</span>
               </div>
             )}
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5 shadow-xs"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               <span>{sw ? 'Thibitisha & Weka PIN Mpya' : 'Verify & Reset Owner PIN'}</span>

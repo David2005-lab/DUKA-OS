@@ -805,12 +805,12 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
   const profile = db.getProfile();
 
   return (
-    <div className="space-y-4 select-none animate-fade-in text-xs text-slate-800 dark:text-slate-200">
+    <div className="space-y-4 select-none text-xs text-slate-800 dark:text-slate-200">
       
       {/* HEADER SECTION */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4 py-3.5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+      <div className="duka-page-header flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 bg-slate-100 dark:bg-white/10 border border-slate-200/80 text-slate-700 dark:text-white rounded-lg flex items-center justify-center shrink-0">
+          <div className="h-9 w-9 bg-emerald-50 dark:bg-white/10 border border-emerald-200/80 text-emerald-700 dark:text-white rounded-lg flex items-center justify-center shrink-0">
             <Database className="h-4 w-4" />
           </div>
           <div>
@@ -826,9 +826,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border flex items-center gap-1.5 ${
+          <span className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border flex items-center gap-1.5 whitespace-nowrap ${
             settings.enabled 
-              ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-950' 
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-white dark:text-slate-950' 
               : 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-900 dark:text-slate-400'
           }`}>
             <span className="h-1.5 w-1.5 rounded-full bg-current"></span>
@@ -840,7 +840,7 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
               setSettings(prev => ({ ...prev, enabled: !prev.enabled }));
               db.logAudit('UPDATE', 'BackupSettings', `Toggled auto-backup to ${!settings.enabled}`, userEmail);
             }}
-            className="p-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-905 dark:hover:bg-slate-900 border border-slate-250 dark:border-slate-800 rounded-xl cursor-pointer"
+            className="p-2 bg-white hover:bg-slate-50 dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl cursor-pointer transition-colors"
             title={isSwahili ? 'Badili hali ya Auto-Backup' : 'Toggle manual system status'}
           >
             <RefreshCw className="h-4 w-4 text-slate-500" />
@@ -851,24 +851,24 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       {/* Global Backup / Restore Feedback Banner */}
       {backupToast && (
         <div
-          className={`p-3.5 rounded-xl border flex items-center justify-between gap-2 text-xs font-bold shadow-xs ${
+          className={`p-3.5 rounded-xl border flex items-center justify-between gap-2 text-xs font-semibold shadow-2xs ${
             backupToast.type === 'success'
-              ? 'bg-slate-100 border-slate-300 text-slate-900'
-              : 'bg-slate-50 border-slate-400 text-slate-900'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border-rose-200 text-rose-900'
           }`}
         >
           <div className="flex items-center gap-2">
             {backupToast.type === 'success' ? (
-              <CheckCircle className="h-4 w-4 text-slate-900 shrink-0" />
+              <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
             ) : (
-              <AlertCircle className="h-4 w-4 text-slate-900 shrink-0" />
+              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
             )}
             <span>{backupToast.text}</span>
           </div>
           <button
             type="button"
             onClick={() => setBackupToast(null)}
-            className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+            className="text-slate-500 hover:text-slate-800 font-bold cursor-pointer"
           >
             ✕
           </button>
@@ -876,20 +876,20 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
       )}
 
       {/* OFFLINE & ONLINE AUTO-BACKUP STATUS + DEVICE DATA RECOVERY CENTER */}
-      <div className="bg-white dark:bg-slate-950 p-5 rounded-2xl border border-slate-300 dark:border-slate-800 space-y-4 shadow-2xs">
+      <div className="duka-card dark:bg-slate-950 p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-xl bg-slate-900/10 text-slate-900 dark:text-white border border-slate-300 shrink-0">
+            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 dark:text-white border border-emerald-200/80 shrink-0">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-black uppercase tracking-tight text-slate-900 dark:text-white">
+                <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
                   {isSwahili
                     ? 'Auto-Backup ya Online + Offline & Urejesho wa Data Zilizopotea'
                     : 'Continuous Online + Offline Auto-Backup & Lost Data Recovery'}
                 </h3>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-semibold">
                   {isSwahili ? 'Ulinzi wa Leseni & Mtandao' : 'License-Safe Protection'}
                 </span>
               </div>
@@ -924,9 +924,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   setOfflineBusy(false);
                 }
               }}
-              className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs whitespace-nowrap"
             >
-              <HardDrive className="h-3.5 w-3.5 text-slate-300" />
+              <HardDrive className="h-3.5 w-3.5" />
               <span>{isSwahili ? 'Hifadhi Offline Sasa' : 'Save Offline Point'}</span>
             </button>
 
@@ -954,9 +954,9 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   setOfflineBusy(false);
                 }
               }}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 font-semibold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
-              <RotateCcw className={`h-3.5 w-3.5 ${offlineBusy ? 'animate-spin' : ''}`} />
+              <RotateCcw className={`h-3.5 w-3.5 text-emerald-600 ${offlineBusy ? 'animate-spin' : ''}`} />
               <span>{isSwahili ? 'Chunguza & Rejesha Data Kwenye Kifaa' : 'Scan & Recover Lost Local Data'}</span>
             </button>
           </div>
@@ -964,12 +964,12 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
 
         {/* Live Dual Auto-Backup Indicators */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
             <div>
-              <span className="text-[10px] font-black uppercase text-slate-900 dark:text-slate-200 block">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-200 block">
                 {isSwahili ? 'AUTO-BACKUP YA OFFLINE (KWENYE KIFAA)' : 'OFFLINE AUTO-BACKUP (DEVICE VAULT)'}
               </span>
-              <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 block mt-0.5">
+              <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 block mt-0.5">
                 {lastOfflineBackupAt
                   ? `${isSwahili ? 'Mwisho:' : 'Last:'} ${new Date(lastOfflineBackupAt).toLocaleString()}`
                   : isSwahili
@@ -977,17 +977,17 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
                   : 'Saving automatically on every edit & every 60s'}
               </span>
             </div>
-            <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 text-slate-900 font-black text-[10px] shrink-0">
+            <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-200/90 text-slate-800 font-bold text-[10px] shrink-0 tabular-nums">
               {offlineSnapshots.length} {isSwahili ? 'Matoleo' : 'Points'}
             </span>
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
             <div>
-              <span className="text-[10px] font-black uppercase text-slate-900 dark:text-slate-200 block">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-200 block">
                 {isSwahili ? 'AUTO-SYNC YA ONLINE (IKIWA MTANDAONI)' : 'ONLINE AUTO-SYNC (AUTOMATIC WHEN ONLINE)'}
               </span>
-              <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 block mt-0.5">
+              <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 block mt-0.5">
                 {cloudUser && cloudEmailVerified
                   ? cloudMeta.lastSyncedAt
                     ? `${isSwahili ? 'Mwisho:' : 'Last:'} ${new Date(cloudMeta.lastSyncedAt).toLocaleString()}${
@@ -1006,12 +1006,12 @@ export default function BackupHub({ language, userEmail }: BackupHubProps) {
               </span>
             </div>
             <span
-              className={`px-2 py-1 rounded-lg border font-black text-[10px] shrink-0 ${
+              className={`px-2.5 py-1 rounded-lg border font-bold text-[10px] shrink-0 ${
                 cloudUser && cloudEmailVerified
                   ? typeof navigator !== 'undefined' && navigator.onLine
-                    ? 'bg-white dark:bg-slate-950 border-slate-300 text-slate-900'
-                    : 'bg-slate-100 border-slate-300 text-slate-700'
-                  : 'bg-slate-100 border-slate-300 text-slate-700'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    : 'bg-amber-50 border-amber-200 text-amber-800'
+                  : 'bg-white border-slate-200 text-slate-600'
               }`}
             >
               {cloudUser && cloudEmailVerified

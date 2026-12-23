@@ -1679,7 +1679,7 @@ export default function App() {
         return <BackupHub language={language} userEmail={currentUser.email} />;
       default:
         return (
-          <div className="space-y-4 animate-fade-in text-xs">
+          <div className="space-y-5 text-xs">
             {!checklistDismissed && (
               <OnboardingChecklistCard
                 language={language}
@@ -1720,41 +1720,41 @@ export default function App() {
             )}
 
             {/* Workspace Page Title & Quick Actions Bar */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white border border-slate-200 px-4 py-3.5 rounded-xl gap-3 shadow-2xs">
+            <div className="duka-page-header flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
               <div className="min-w-0">
-                <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+                <h1 className="text-xl font-bold text-slate-900 tracking-tight">
                   {sw ? 'Muhtasari wa Biashara' : 'Business Overview'}
                 </h1>
-                <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                <p className="text-[13px] text-slate-500 mt-1 leading-relaxed">
                   {sw ? (
                     <>
                       Mwenendo wa mauzo ya moja kwa moja, akaunti za wateja, ankara zinazosubiri, na viwango vya stoki kwa{' '}
-                      <span className="font-semibold text-slate-900">{activeBranchName}</span>.
+                      <span className="font-semibold text-slate-800">{activeBranchName}</span>.
                     </>
                   ) : (
                     <>
                       Real-time summary of sales revenue, customer accounts, pending invoices, and inventory levels for{' '}
-                      <span className="font-semibold text-slate-900">{activeBranchName}</span>.
+                      <span className="font-semibold text-slate-800">{activeBranchName}</span>.
                     </>
                   )}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 w-full lg:w-auto overflow-x-auto sm:flex-wrap pb-0.5 sm:pb-0">
+              <div className="flex items-center gap-2 w-full xl:w-auto overflow-x-auto sm:flex-wrap pb-0.5 sm:pb-0">
                 <button
                   type="button"
                   onClick={() => setActiveTab('pos')}
-                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-all cursor-pointer whitespace-nowrap shadow-xs"
                 >
                   {sw ? 'Fungua Mauzo (POS)' : 'Open Point of Sale'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowDashboardZReport(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                   title={sw ? 'Funga siku, hesabu fedha mkononi na toa Z-Report' : 'Close shift, reconcile drawer cash & print Z-Report'}
                 >
-                  <Receipt className="h-3.5 w-3.5 text-slate-700" />
+                  <Receipt className="h-3.5 w-3.5 text-slate-600" />
                   <span>{sw ? 'Funga Siku / Z-Report' : 'Close Day / Z-Report'}</span>
                 </button>
                 <button
@@ -2176,7 +2176,7 @@ export default function App() {
                             onDragEnd: handleDragEnd
                           };
 
-                          const cardStyle = `kpi-card p-4 h-full flex items-stretch justify-between cursor-grab active:cursor-grabbing select-none relative group ${
+                          const cardStyle = `kpi-card p-4 sm:p-4.5 h-full flex flex-col justify-between gap-3 cursor-grab active:cursor-grabbing select-none relative group ${
                             isDragging ? 'kpi-dragging' : ''
                           } ${isOver ? 'kpi-drag-over' : ''}`;
 
@@ -2201,7 +2201,7 @@ export default function App() {
 
                                   {/* Hover Breakdown Tooltip */}
                                   <div
-                                    className={`hidden sm:block absolute bottom-full ${tooltipAlignClass} mb-2 w-64 max-w-[calc(100vw-2rem)] p-3.5 bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none`}
+                                    className={`hidden sm:block absolute bottom-full ${tooltipAlignClass} mb-2 w-64 max-w-[calc(100vw-2rem)] p-3.5 bg-slate-900/95 backdrop-blur-md text-white rounded-xl shadow-xl border border-slate-700/80 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none`}
                                   >
                                     <div className="flex items-center justify-between border-b border-white/15 pb-1.5 mb-2">
                                       <span className="font-bold text-white flex items-center gap-1.5">
@@ -2234,21 +2234,26 @@ export default function App() {
                                     </div>
                                   </div>
 
-                                  <div className="space-y-2 min-w-0 pr-2">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="font-semibold text-xs text-slate-600 block">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="font-semibold text-xs text-slate-500 truncate">
                                         {sw ? 'Jumla ya Mapato' : 'Total Revenue'}
                                       </span>
-                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-70 group-hover:opacity-100 transition-opacity shrink-0" />
+                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-65 group-hover:opacity-100 transition-opacity shrink-0" />
                                     </div>
-                                    <strong className="metric-number text-xl sm:text-2xl text-slate-900 block truncate">
-                                      TZS {totalRevenueSum.toLocaleString()}
-                                    </strong>
-                                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs">
+                                    {renderCardGrip(cardId, isDragging)}
+                                  </div>
+
+                                  <strong className="metric-number text-xl xl:text-[22px] text-slate-950 block leading-tight tracking-tight break-words">
+                                    TZS {totalRevenueSum.toLocaleString()}
+                                  </strong>
+
+                                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                                    <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
                                       <span className="font-semibold text-emerald-600">
                                         {sw ? `Mauzo ${totalSalesCount}` : `${totalSalesCount} sales`}
                                       </span>
-                                      <span className="text-slate-300">•</span>
+                                      <span className="text-slate-300">·</span>
                                       <button
                                         type="button"
                                         onClick={e => {
@@ -2261,11 +2266,8 @@ export default function App() {
                                         <ArrowUpRight className="h-3.5 w-3.5" />
                                       </button>
                                     </div>
-                                  </div>
-                                  <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                                    {renderCardGrip(cardId, isDragging)}
-                                    <div className="h-10 w-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center border border-emerald-200">
-                                      <TrendingUp className="h-5 w-5" />
+                                    <div className="h-8 w-8 bg-emerald-50 text-emerald-600 rounded-lg flex items-center justify-center border border-emerald-200/80 shrink-0">
+                                      <TrendingUp className="h-4 w-4" />
                                     </div>
                                   </div>
                                 </div>
@@ -2276,7 +2278,7 @@ export default function App() {
                                   {renderActiveFeedback(isDragging, isOver)}
 
                                   <div
-                                    className={`hidden sm:block absolute bottom-full ${tooltipAlignClass} mb-2 w-64 max-w-[calc(100vw-2rem)] p-3.5 bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none`}
+                                    className={`hidden sm:block absolute bottom-full ${tooltipAlignClass} mb-2 w-64 max-w-[calc(100vw-2rem)] p-3.5 bg-slate-900/95 backdrop-blur-md text-white rounded-xl shadow-xl border border-slate-700/80 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none`}
                                   >
                                     <div className="flex items-center justify-between border-b border-white/15 pb-1.5 mb-2">
                                       <span className="font-bold text-white flex items-center gap-1.5">
@@ -2303,17 +2305,22 @@ export default function App() {
                                     </div>
                                   </div>
 
-                                  <div className="space-y-2 min-w-0 pr-2">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="font-semibold text-xs text-slate-600 block">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="font-semibold text-xs text-slate-500 truncate">
                                         {sw ? 'Ankara Zinazosubiri' : 'Pending Invoices'}
                                       </span>
-                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-70 group-hover:opacity-100 transition-opacity shrink-0" />
+                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-65 group-hover:opacity-100 transition-opacity shrink-0" />
                                     </div>
-                                    <strong className="metric-number text-xl sm:text-2xl text-slate-900 block truncate">
-                                      {totalPendingBills} {sw ? 'Ankara' : totalPendingBills === 1 ? 'Invoice' : 'Invoices'}
-                                    </strong>
-                                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs">
+                                    {renderCardGrip(cardId, isDragging)}
+                                  </div>
+
+                                  <strong className="metric-number text-xl xl:text-[22px] text-slate-950 block leading-tight tracking-tight">
+                                    {totalPendingBills} {sw ? 'Ankara' : totalPendingBills === 1 ? 'Invoice' : 'Invoices'}
+                                  </strong>
+
+                                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                                    <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
                                       <span
                                         className={`font-mono font-semibold ${
                                           totalPendingBills > 0 ? 'text-amber-600' : 'text-emerald-600'
@@ -2321,7 +2328,7 @@ export default function App() {
                                       >
                                         TZS {pendingInvoicesTotal.toLocaleString()}
                                       </span>
-                                      <span className="text-slate-300">•</span>
+                                      <span className="text-slate-300">·</span>
                                       <button
                                         type="button"
                                         onClick={e => {
@@ -2334,17 +2341,14 @@ export default function App() {
                                         <ArrowUpRight className="h-3.5 w-3.5" />
                                       </button>
                                     </div>
-                                  </div>
-                                  <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                                    {renderCardGrip(cardId, isDragging)}
                                     <div
-                                      className={`h-10 w-10 rounded-xl flex items-center justify-center border ${
+                                      className={`h-8 w-8 rounded-lg flex items-center justify-center border shrink-0 ${
                                         totalPendingBills > 0
-                                          ? 'bg-amber-50 text-amber-600 border-amber-200'
-                                          : 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                                          ? 'bg-amber-50 text-amber-600 border-amber-200/80'
+                                          : 'bg-emerald-50 text-emerald-600 border-emerald-200/80'
                                       }`}
                                     >
-                                      <FileSpreadsheet className="h-5 w-5" />
+                                      <FileSpreadsheet className="h-4 w-4" />
                                     </div>
                                   </div>
                                 </div>
@@ -2355,7 +2359,7 @@ export default function App() {
                                   {renderActiveFeedback(isDragging, isOver)}
 
                                   <div
-                                    className={`hidden sm:block absolute bottom-full ${tooltipAlignClass} mb-2 w-64 max-w-[calc(100vw-2rem)] p-3.5 bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none`}
+                                    className={`hidden sm:block absolute bottom-full ${tooltipAlignClass} mb-2 w-64 max-w-[calc(100vw-2rem)] p-3.5 bg-slate-900/95 backdrop-blur-md text-white rounded-xl shadow-xl border border-slate-700/80 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none`}
                                   >
                                     <div className="flex items-center justify-between border-b border-white/15 pb-1.5 mb-2">
                                       <span className="font-bold text-white flex items-center gap-1.5">
@@ -2386,21 +2390,26 @@ export default function App() {
                                     </div>
                                   </div>
 
-                                  <div className="space-y-2 min-w-0 pr-2">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="font-semibold text-xs text-slate-600 block">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="font-semibold text-[11px] xl:text-xs text-slate-500 leading-snug">
                                         {sw ? 'Wateja Waliosajiliwa' : 'Registered Customers'}
                                       </span>
-                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-70 group-hover:opacity-100 transition-opacity shrink-0" />
+                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-65 group-hover:opacity-100 transition-opacity shrink-0" />
                                     </div>
-                                    <strong className="metric-number text-xl sm:text-2xl text-slate-900 block truncate">
-                                      {totalRegisteredClients.toLocaleString()}
-                                    </strong>
-                                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs">
+                                    {renderCardGrip(cardId, isDragging)}
+                                  </div>
+
+                                  <strong className="metric-number text-xl xl:text-[22px] text-slate-950 block leading-tight tracking-tight">
+                                    {totalRegisteredClients.toLocaleString()}
+                                  </strong>
+
+                                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                                    <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
                                       <span className="font-medium text-slate-500">
                                         {sw ? 'Akaunti za wateja' : 'Customer accounts'}
                                       </span>
-                                      <span className="text-slate-300">•</span>
+                                      <span className="text-slate-300">·</span>
                                       <button
                                         type="button"
                                         onClick={e => {
@@ -2413,11 +2422,8 @@ export default function App() {
                                         <ArrowUpRight className="h-3.5 w-3.5" />
                                       </button>
                                     </div>
-                                  </div>
-                                  <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                                    {renderCardGrip(cardId, isDragging)}
-                                    <div className="h-10 w-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center border border-blue-200">
-                                      <Users className="h-5 w-5" />
+                                    <div className="h-8 w-8 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center border border-blue-200/80 shrink-0">
+                                      <Users className="h-4 w-4" />
                                     </div>
                                   </div>
                                 </div>
@@ -2428,7 +2434,7 @@ export default function App() {
                                   {renderActiveFeedback(isDragging, isOver)}
 
                                   <div
-                                    className={`hidden sm:block absolute bottom-full ${tooltipAlignClass} mb-2 w-64 max-w-[calc(100vw-2rem)] p-3.5 bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none`}
+                                    className={`hidden sm:block absolute bottom-full ${tooltipAlignClass} mb-2 w-64 max-w-[calc(100vw-2rem)] p-3.5 bg-slate-900/95 backdrop-blur-md text-white rounded-xl shadow-xl border border-slate-700/80 text-xs opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30 pointer-events-none`}
                                   >
                                     <div className="flex items-center justify-between border-b border-white/15 pb-1.5 mb-2">
                                       <span className="font-bold text-white flex items-center gap-1.5">
@@ -2465,17 +2471,22 @@ export default function App() {
                                     </div>
                                   </div>
 
-                                  <div className="space-y-2 min-w-0 pr-2">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="font-semibold text-xs text-slate-600 block">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="font-semibold text-xs text-slate-500 truncate">
                                         {sw ? 'Tahadhari za Stoki' : 'Inventory Alerts'}
                                       </span>
-                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-70 group-hover:opacity-100 transition-opacity shrink-0" />
+                                      <Info className="h-3.5 w-3.5 text-slate-400 opacity-65 group-hover:opacity-100 transition-opacity shrink-0" />
                                     </div>
-                                    <strong className="metric-number text-xl sm:text-2xl text-slate-900 block truncate">
-                                      {lowStockCount} {sw ? 'Bidhaa' : lowStockCount === 1 ? 'Item' : 'Items'}
-                                    </strong>
-                                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs">
+                                    {renderCardGrip(cardId, isDragging)}
+                                  </div>
+
+                                  <strong className="metric-number text-xl xl:text-[22px] text-slate-950 block leading-tight tracking-tight">
+                                    {lowStockCount} {sw ? 'Bidhaa' : lowStockCount === 1 ? 'Item' : 'Items'}
+                                  </strong>
+
+                                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                                    <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
                                       <span
                                         className={`font-semibold ${
                                           lowStockCount > 0 ? 'text-red-600' : 'text-emerald-600'
@@ -2489,7 +2500,7 @@ export default function App() {
                                           ? 'Stoki iko sawa'
                                           : 'Stock levels healthy'}
                                       </span>
-                                      <span className="text-slate-300">•</span>
+                                      <span className="text-slate-300">·</span>
                                       <button
                                         type="button"
                                         onClick={e => {
@@ -2502,17 +2513,14 @@ export default function App() {
                                         <ArrowUpRight className="h-3.5 w-3.5" />
                                       </button>
                                     </div>
-                                  </div>
-                                  <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                                    {renderCardGrip(cardId, isDragging)}
                                     <div
-                                      className={`h-10 w-10 rounded-xl flex items-center justify-center border ${
+                                      className={`h-8 w-8 rounded-lg flex items-center justify-center border shrink-0 ${
                                         lowStockCount > 0
-                                          ? 'bg-red-50 text-red-600 border-red-200'
-                                          : 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                                          ? 'bg-red-50 text-red-600 border-red-200/80'
+                                          : 'bg-emerald-50 text-emerald-600 border-emerald-200/80'
                                       }`}
                                     >
-                                      <AlertTriangle className="h-5 w-5" />
+                                      <AlertTriangle className="h-4 w-4" />
                                     </div>
                                   </div>
                                 </div>
@@ -2776,24 +2784,24 @@ export default function App() {
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1 custom-scrollbar">
+                  <div className="divide-y divide-slate-100 max-h-[360px] overflow-y-auto pr-1 custom-scrollbar">
                     {transactions.slice(0, 10).map(tx => (
                       <div
                         key={tx.id}
-                        className="p-3.5 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 flex items-center justify-between transition-colors text-xs gap-3"
+                        className="py-3 px-2.5 -mx-1 rounded-lg hover:bg-slate-50/90 flex items-center justify-between transition-colors text-xs gap-3"
                       >
                         <div className="min-w-0">
-                          <strong className="text-slate-900 font-semibold block truncate text-xs sm:text-[13px]">
+                          <strong className="text-slate-900 font-semibold block truncate text-[13px]">
                             {tx.description || tx.categoryId}
                           </strong>
-                          <span className="text-xs text-slate-500 font-mono">
-                            {tx.date} • {tx.paymentMethod || (sw ? 'Taslimu' : 'Cash')} • {sw ? 'Tawi:' : 'Branch:'}{' '}
+                          <span className="text-[11px] text-slate-500 font-mono block mt-0.5">
+                            {tx.date} · {tx.paymentMethod || (sw ? 'Taslimu' : 'Cash')} · {sw ? 'Tawi:' : 'Branch:'}{' '}
                             {tx.branchId === 'branch-main' ? (sw ? 'Tawi Kuu' : 'HQ / Main') : tx.branchId}
                           </span>
                         </div>
 
                         <strong
-                          className={`font-mono font-bold whitespace-nowrap text-xs sm:text-[13px] ${
+                          className={`font-mono font-bold whitespace-nowrap text-[13px] shrink-0 ${
                             tx.type === 'Sale' ? 'text-emerald-600' : 'text-rose-600'
                           }`}
                         >
@@ -2847,29 +2855,29 @@ export default function App() {
                       </button>
                     </div>
                   ) : (
-                    <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1 custom-scrollbar">
+                    <div className="divide-y divide-slate-100 max-h-[360px] overflow-y-auto pr-1 custom-scrollbar">
                       {products.map(p => {
                         const bQty = p.branchStock[currentBranch] ?? p.quantity ?? 0;
                         const isWarning = bQty <= p.reorderLevel;
                         return (
                           <div
                             key={p.id}
-                            className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center gap-2"
+                            className="py-2.5 px-2 -mx-1 rounded-lg hover:bg-slate-50/90 flex justify-between items-center gap-2.5 transition-colors"
                           >
                             <div className="flex-1 min-w-0">
-                              <span className="font-semibold text-slate-900 block truncate text-xs sm:text-[13px]">{p.name}</span>
-                              <span className="text-xs font-mono text-slate-500 block mt-0.5">
-                                SKU: {p.sku} • {sw ? 'Kikomo' : 'Reorder at'} {p.reorderLevel} {p.unit || 'pcs'}
+                              <span className="font-semibold text-slate-900 block truncate text-[13px]">{p.name}</span>
+                              <span className="text-[11px] font-mono text-slate-500 block mt-0.5">
+                                SKU: {p.sku} · {sw ? 'Kikomo' : 'Reorder at'} {p.reorderLevel} {p.unit || 'pcs'}
                               </span>
                             </div>
 
                             <span
-                              className={`font-mono font-bold text-xs px-2.5 py-1 rounded-md whitespace-nowrap border ${
+                              className={`font-mono font-bold text-xs px-2.5 py-1 rounded-lg whitespace-nowrap border shrink-0 ${
                                 bQty <= 0
-                                  ? 'bg-red-50 text-red-700 border-red-200'
+                                  ? 'bg-red-50 text-red-700 border-red-200/80'
                                   : isWarning
-                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    ? 'bg-amber-50 text-amber-700 border-amber-200/80'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
                               }`}
                             >
                               {bQty} {p.unit || 'pcs'}
@@ -3309,7 +3317,7 @@ export default function App() {
       />
     </div>
   ) : (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row overflow-x-hidden">
+    <div className="min-h-screen bg-[#f4f6f9] text-slate-900 flex flex-col md:flex-row overflow-x-hidden">
       <Sidebar
         activeTab={activeTab}
         setActiveTab={handleSelectTab}
@@ -3336,20 +3344,20 @@ export default function App() {
       />
 
       {/* Main Workspace Container */}
-      <main className="flex-1 min-w-0 overflow-x-hidden transition-all duration-200 pt-16 md:pt-4 px-2.5 sm:px-5 lg:px-6 pb-8 animate-fade-in">
-        <div className="w-full max-w-[1440px] mx-auto space-y-3">
-          {/* Top Workspace Header Matching Screenshot Layout */}
-          <header className="bg-white border border-slate-200 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 space-y-2 shadow-2xs">
-            {/* Row 1: Breadcrumbs */}
-            <div className="flex items-center justify-between gap-2 min-w-0 text-xs">
+      <main className="flex-1 min-w-0 overflow-x-hidden transition-all duration-200 pt-16 md:pt-4 px-3 sm:px-5 lg:px-7 pb-8">
+        <div className="w-full max-w-[1440px] mx-auto space-y-4">
+          {/* Top Workspace Glass Header */}
+          <header className="duka-glass-bar rounded-2xl px-3.5 sm:px-4.5 py-2.5 space-y-2.5">
+            {/* Row 1: Breadcrumbs + Primary Workspace Utilities */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0 text-xs">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                 <button
                   type="button"
                   onClick={() => setActiveTab('dashboard')}
-                  className="flex items-center gap-1.5 hover:text-blue-600 transition-colors cursor-pointer text-slate-800 font-bold shrink-0"
+                  className="flex items-center gap-1.5 hover:text-emerald-700 transition-colors cursor-pointer text-slate-800 font-bold shrink-0"
                   title={sw ? 'Rudi Dashibodi' : 'Return to Dashboard'}
                 >
-                  <Home className="h-3.5 w-3.5 text-slate-600" />
+                  <Home className="h-3.5 w-3.5 text-slate-500" />
                   <span className="truncate max-w-[140px] sm:max-w-[220px]">{profile?.name || 'Duka OS'}</span>
                 </button>
                 <ChevronRight className="h-3.5 w-3.5 text-slate-300 hidden sm:inline shrink-0" />
@@ -3357,229 +3365,243 @@ export default function App() {
                   {currentBreadcrumb.category}
                 </span>
                 <ChevronRight className="h-3.5 w-3.5 text-slate-300 shrink-0" />
-                <span className="font-semibold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-lg border border-slate-200 text-xs truncate max-w-[160px] sm:max-w-none">
+                <span className="font-semibold text-slate-900 bg-slate-100/80 px-2.5 py-0.5 rounded-lg border border-slate-200/80 text-xs truncate max-w-[160px] sm:max-w-none">
                   {currentBreadcrumb.label}
                 </span>
               </div>
+
+              {activeTab === 'dashboard' && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {/* Quick Command Search */}
+                  <button
+                    type="button"
+                    onClick={() => setCommandPaletteOpen(true)}
+                    className="h-8 px-2.5 rounded-xl bg-white/90 hover:bg-white border border-slate-200/90 text-slate-700 font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                    title={sw ? 'Fungua Utafutaji wa Haraka (Ctrl+K)' : 'Open Command Search (Ctrl+K)'}
+                  >
+                    <Search className="h-3.5 w-3.5 text-slate-400" />
+                    <span className="hidden sm:inline">{sw ? 'Tafuta' : 'Search'}</span>
+                    <kbd className="text-[10.5px] font-mono bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80 text-slate-500">
+                      ⌘K
+                    </kbd>
+                  </button>
+
+                  {/* Hakiki QR Primary Emerald Button */}
+                  <button
+                    type="button"
+                    onClick={() => setUniversalVerifierOpen(true)}
+                    className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>{sw ? 'Hakiki QR' : 'Verify QR'}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* Row 2: Action & Context Controls Bar (Dashboard only) */}
+            {/* Row 2: Context & Utility Strip (Dashboard only) */}
             {activeTab === 'dashboard' && (
-            <div className="flex items-center gap-1.5 sm:gap-2 text-xs overflow-x-auto sm:flex-wrap pb-0.5 sm:pb-0">
-              {/* Language Switcher */}
-              <div
-                className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 font-bold shrink-0"
-                role="group"
-                aria-label={sw ? 'Chagua Lugha' : 'Select Language'}
-              >
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+              {/* Left: Language, Plan, Branch & Role Context */}
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0">
+                {/* Language Switcher */}
+                <div
+                  className="flex items-center rounded-lg border border-slate-200/90 bg-slate-100/70 p-0.5 font-bold shrink-0"
+                  role="group"
+                  aria-label={sw ? 'Chagua Lugha' : 'Select Language'}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleLanguageChange('SW')}
+                    className={`px-2 py-0.5 rounded-md transition-colors cursor-pointer text-[11px] ${
+                      sw ? 'bg-white text-slate-950 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    SW
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLanguageChange('EN')}
+                    className={`px-2 py-0.5 rounded-md transition-colors cursor-pointer text-[11px] ${
+                      !sw ? 'bg-white text-slate-950 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    EN
+                  </button>
+                </div>
+
+                {/* Active License / Package */}
                 <button
                   type="button"
-                  onClick={() => handleLanguageChange('SW')}
-                  className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
-                    sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  onClick={() => {
+                    setLockedFeaturePrompt(null);
+                    setSubscriptionModalOpen(true);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-blue-50/90 hover:bg-blue-100/90 border border-blue-200/80 text-blue-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  SW
+                  <KeyRound className="h-3.5 w-3.5 text-blue-600" />
+                  <span>
+                    {activeLicense.isTrial
+                      ? sw
+                        ? 'Majaribio Bure'
+                        : 'Free Trial'
+                      : sw
+                      ? `Kifurushi cha ${activeLicense.tier}`
+                      : `${activeLicense.tier} Plan`}
+                  </span>
+                  {activeLicense.expiresAt !== 'LIFETIME' && (
+                    <LiveLicenseCountdown license={activeLicense} language={language} variant="badge" />
+                  )}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleLanguageChange('EN')}
-                  className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
-                    !sw ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  EN
-                </button>
+
+                <span className="hidden md:inline-block w-px h-4 bg-slate-200" aria-hidden="true" />
+
+                {/* Active Branch */}
+                <div className="text-slate-600 font-medium flex items-center gap-1.5 whitespace-nowrap">
+                  <Building2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  <span className="truncate max-w-[160px] text-slate-700">{activeBranchName}</span>
+                </div>
+
+                <span className="hidden md:inline-block w-px h-4 bg-slate-200" aria-hidden="true" />
+
+                {/* Active Role */}
+                <div className="text-slate-600 font-medium flex items-center gap-1.5 whitespace-nowrap">
+                  <ShieldCheck className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  <span className="text-slate-700">{currentUser.role}</span>
+                </div>
               </div>
 
-              {/* Active License / Package Pill */}
-              <button
-                type="button"
-                onClick={() => {
-                  setLockedFeaturePrompt(null);
-                  setSubscriptionModalOpen(true);
-                }}
-                className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <KeyRound className="h-3.5 w-3.5 text-blue-600" />
-                <span>
-                  {activeLicense.isTrial
-                    ? sw
-                      ? 'Majaribio Bure'
-                      : 'Free Trial'
-                    : sw
-                    ? `Kifurushi cha ${activeLicense.tier}`
-                    : `${activeLicense.tier} Plan`}
-                </span>
-                {activeLicense.expiresAt !== 'LIFETIME' && (
-                  <LiveLicenseCountdown license={activeLicense} language={language} variant="badge" />
-                )}
-              </button>
+              {/* Right: Connection, Cloud & Compact Utilities */}
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {/* Combined Online Status + Manual Sync */}
+                <div className="flex items-center rounded-lg border border-slate-200/90 bg-white overflow-hidden shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowCloudModal(true)}
+                    className="h-8 px-2.5 hover:bg-slate-50 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title={sw ? 'Hali ya Mtandao & Cloud' : 'Connection & Cloud Status'}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                    <span className={isOnline ? 'text-emerald-700' : 'text-amber-700'}>
+                      {isOnline ? (sw ? 'Mtandaoni' : 'Online') : 'Offline'}
+                    </span>
+                    {cloudSyncMeta.hasPending && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold">
+                        {sw ? 'Inasubiri' : 'Pending'}
+                      </span>
+                    )}
+                  </button>
+                  <span className="w-px h-4 bg-slate-200" />
+                  <button
+                    type="button"
+                    onClick={() => void handleManualSync()}
+                    disabled={!isOnline || isSyncing}
+                    className="h-8 px-2.5 hover:bg-slate-50 text-slate-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 text-slate-500 ${isSyncing ? 'animate-spin' : ''}`} />
+                    <span>{isSyncing ? (sw ? 'Inatuma...' : 'Syncing...') : sw ? 'Sawazisha' : 'Sync'}</span>
+                  </button>
+                </div>
 
-              {/* Active Branch Pill */}
-              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-medium flex items-center gap-1.5 whitespace-nowrap">
-                <Building2 className="h-3.5 w-3.5 text-slate-500" />
-                <span className="truncate max-w-[160px]">{activeBranchName}</span>
-              </div>
-
-              {/* Active Role Pill */}
-              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-medium flex items-center gap-1.5 whitespace-nowrap">
-                <ShieldCheck className="h-3.5 w-3.5 text-slate-500" />
-                <span>{currentUser.role}</span>
-              </div>
-
-              {/* Combined Online Status + Manual Sync Pill */}
-              <div className="flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden shrink-0">
+                {/* Cloud Email Connection */}
                 <button
                   type="button"
                   onClick={() => setShowCloudModal(true)}
-                  className="px-2.5 py-1.5 hover:bg-slate-50 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                  title={sw ? 'Hali ya Mtandao & Cloud' : 'Connection & Cloud Status'}
+                  className={`h-8 px-2.5 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors cursor-pointer max-w-[190px] shrink-0 ${
+                    cloudUser && cloudEmailVerified
+                      ? 'bg-blue-50/90 hover:bg-blue-100 border-blue-200/80 text-blue-700'
+                      : 'bg-slate-50 hover:bg-slate-100 border-slate-200/90 text-slate-700'
+                  }`}
+                  title={
+                    cloudUser && cloudEmailVerified
+                      ? `Cloud Backup: ${cloudUser.email}`
+                      : sw
+                      ? 'Unganisha Cloud Backup'
+                      : 'Connect Cloud Backup'
+                  }
                 >
-                  <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                  <span className={isOnline ? 'text-emerald-700' : 'text-amber-700'}>
-                    {isOnline ? (sw ? 'Mtandaoni' : 'Online') : 'Offline'}
-                  </span>
-                  {cloudSyncMeta.hasPending && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold">
-                      {sw ? 'Inasubiri' : 'Pending'}
+                  {cloudUser && cloudEmailVerified ? (
+                    <>
+                      <Cloud className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                      <span className="truncate">{cloudUser.email}</span>
+                    </>
+                  ) : (
+                    <>
+                      <CloudOff className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                      <span className="truncate">{sw ? 'Unganisha Cloud' : 'Connect Cloud'}</span>
+                    </>
+                  )}
+                </button>
+
+                {/* QR Studio */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!TIER_CONFIGS[activeLicense.tier].allowQRStudio) {
+                      openSubscriptionUpgrade(
+                        sw ? 'Studio ya QR Code na Lebo za Bidhaa' : 'QR Code & Shelf Label Studio',
+                        'Professional'
+                      );
+                      return;
+                    }
+                    openQRGenerator();
+                  }}
+                  className="h-8 px-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  title={sw ? 'Studio ya QR Code' : 'QR Code & Label Studio'}
+                >
+                  <QrCode className="h-3.5 w-3.5 text-slate-600" />
+                  {!TIER_CONFIGS[activeLicense.tier].allowQRStudio && (
+                    <span className="px-1 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold leading-none">
+                      PRO
                     </span>
                   )}
                 </button>
-                <span className="w-px h-4 bg-slate-200" />
+
+                {/* App Install Button */}
+                <PWAInstallHeaderButton language={language} />
+
+                {/* Tour, Check Updates & Exit App */}
                 <button
                   type="button"
-                  onClick={() => void handleManualSync()}
-                  disabled={!isOnline || isSyncing}
-                  className="px-2.5 py-1.5 hover:bg-slate-50 text-slate-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  onClick={() => setShowTour(true)}
+                  className="h-8 px-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  title={sw ? 'Mwongozo wa Mfumo' : 'Guided Tour'}
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 text-slate-600 ${isSyncing ? 'animate-spin' : ''}`} />
-                  <span>{isSyncing ? (sw ? 'Inatuma...' : 'Syncing...') : sw ? 'Sawazisha' : 'Sync'}</span>
+                  <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
+                  <span className="hidden xl:inline">{sw ? 'Mwongozo' : 'Tour'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleManualCheckUpdate()}
+                  disabled={checkingUpdate}
+                  className={`h-8 px-2.5 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    availableUpdateInfo?.hasUpdate
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-white hover:bg-slate-50 border-slate-200/90 text-slate-700'
+                  }`}
+                  title={sw ? 'Angalia Toleo Jipya' : 'Check for Updates'}
+                >
+                  <Sparkles
+                    className={`h-3.5 w-3.5 ${availableUpdateInfo?.hasUpdate ? 'text-emerald-600' : 'text-amber-500'} ${
+                      checkingUpdate ? 'animate-spin' : ''
+                    }`}
+                  />
+                  {availableUpdateInfo?.hasUpdate && (
+                    <span className="hidden xl:inline">{sw ? 'Update Mpya!' : 'Update Ready'}</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowCloseBackupModal(true)}
+                  className="h-8 px-2.5 rounded-lg bg-white hover:bg-red-50 border border-slate-200/90 hover:border-red-200 text-slate-600 hover:text-red-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  title={sw ? 'Funga App na Ukague Backup' : 'Close App & Backup Check'}
+                >
+                  <Power className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">{sw ? 'Funga App' : 'Exit App'}</span>
                 </button>
               </div>
-
-              {/* Cloud Email Connection Pill */}
-              <button
-                type="button"
-                onClick={() => setShowCloudModal(true)}
-                className={`px-2.5 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors cursor-pointer max-w-[200px] shrink-0 ${
-                  cloudUser && cloudEmailVerified
-                    ? 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700'
-                    : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
-                }`}
-                title={
-                  cloudUser && cloudEmailVerified
-                    ? `${sw ? 'Cloud Backup:' : 'Cloud Backup:'} ${cloudUser.email}`
-                    : sw
-                    ? 'Unganisha Cloud Backup'
-                    : 'Connect Cloud Backup'
-                }
-              >
-                {cloudUser && cloudEmailVerified ? (
-                  <>
-                    <Cloud className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                    <span className="truncate">{cloudUser.email}</span>
-                  </>
-                ) : (
-                  <>
-                    <CloudOff className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
-                    <span className="truncate">{sw ? 'Unganisha Cloud' : 'Connect Cloud'}</span>
-                  </>
-                )}
-              </button>
-
-              {/* Quick Command Search */}
-              <button
-                type="button"
-                onClick={() => setCommandPaletteOpen(true)}
-                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                title={sw ? 'Fungua Utafutaji wa Haraka (Ctrl+K)' : 'Open Command Search (Ctrl+K)'}
-              >
-                <Search className="h-3.5 w-3.5 text-slate-500" />
-                <span>{sw ? 'Tafuta' : 'Search'}</span>
-                <kbd className="text-[11px] font-mono bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 text-slate-500">
-                  ⌘K
-                </kbd>
-              </button>
-
-              {/* Hakiki QR Primary Emerald Button */}
-              <button
-                type="button"
-                onClick={() => setUniversalVerifierOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>{sw ? 'Hakiki QR' : 'Verify QR'}</span>
-              </button>
-
-              {/* QR Studio Icon/Pill Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (!TIER_CONFIGS[activeLicense.tier].allowQRStudio) {
-                    openSubscriptionUpgrade(
-                      sw ? 'Studio ya QR Code na Lebo za Bidhaa' : 'QR Code & Shelf Label Studio',
-                      'Professional'
-                    );
-                    return;
-                  }
-                  openQRGenerator();
-                }}
-                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                title={sw ? 'Studio ya QR Code' : 'QR Code & Label Studio'}
-              >
-                <QrCode className="h-3.5 w-3.5 text-slate-600" />
-                {!TIER_CONFIGS[activeLicense.tier].allowQRStudio && (
-                  <span className="px-1 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold leading-none">
-                    PRO
-                  </span>
-                )}
-              </button>
-
-              {/* App Install Button */}
-              <PWAInstallHeaderButton language={language} />
-
-              {/* Tour, Check Updates & Exit App */}
-              <button
-                type="button"
-                onClick={() => setShowTour(true)}
-                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                title={sw ? 'Mwongozo wa Mfumo' : 'Guided Tour'}
-              >
-                <HelpCircle className="h-3.5 w-3.5 text-slate-600" />
-                <span className="hidden xl:inline">{sw ? 'Mwongozo' : 'Tour'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleManualCheckUpdate()}
-                disabled={checkingUpdate}
-                className={`px-2.5 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                  availableUpdateInfo?.hasUpdate
-                    ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
-                }`}
-                title={sw ? 'Angalia Toleo Jipya' : 'Check for Updates'}
-              >
-                <Sparkles
-                  className={`h-3.5 w-3.5 ${availableUpdateInfo?.hasUpdate ? 'text-indigo-600' : 'text-amber-500'} ${
-                    checkingUpdate ? 'animate-spin' : ''
-                  }`}
-                />
-                {availableUpdateInfo?.hasUpdate && (
-                  <span className="hidden xl:inline">{sw ? 'Update Mpya!' : 'Update Ready'}</span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowCloseBackupModal(true)}
-                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 text-slate-700 hover:text-red-700 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                title={sw ? 'Funga App na Ukague Backup' : 'Close App & Backup Check'}
-              >
-                <Power className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">{sw ? 'Funga App' : 'Exit App'}</span>
-              </button>
             </div>
             )}
           </header>

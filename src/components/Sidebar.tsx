@@ -325,7 +325,7 @@ export default function Sidebar({
           : isCollapsed
             ? 'fixed bottom-3 left-[80px] w-72'
             : 'fixed bottom-3 left-[296px] w-72'
-      } rounded-xl shadow-2xl border border-slate-200 bg-white z-[9990] p-3 space-y-2.5 text-xs`}
+      } rounded-2xl duka-glass-popover z-[9990] p-3.5 space-y-2.5 text-xs`}
     >
       <div className="flex items-center justify-between border-b border-slate-100 pb-2">
         <span className="font-semibold text-xs text-slate-900">
@@ -823,11 +823,11 @@ export default function Sidebar({
       {/* =========================================================================
           1. DEDICATED MOBILE TOP BAR (Fixed at top on screens < md)
           ========================================================================= */}
-      <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white border-b border-slate-200 z-40 px-2.5 flex items-center justify-between gap-1.5">
+      <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white/85 backdrop-blur-md border-b border-slate-200/80 z-40 px-3 flex items-center justify-between gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => setMobileMenuOpen(true)}
-            className="h-9 w-9 flex items-center justify-center rounded-lg bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer border border-slate-200 shrink-0"
+            className="h-9 w-9 flex items-center justify-center rounded-xl bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer border border-slate-200/90 shrink-0 shadow-2xs"
             id="mobile-nav-toggle"
             aria-label={sw ? 'Fungua Menyu' : 'Open Navigation Menu'}
             title={sw ? 'Fungua Menyu' : 'Open Navigation Menu'}
@@ -835,16 +835,16 @@ export default function Sidebar({
             <Menu className="h-4.5 w-4.5 text-slate-700" />
           </button>
 
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             {profile?.logoUrl ? (
               <img
                 src={profile.logoUrl}
-                className="h-7 w-7 object-contain rounded-md border border-slate-200 shrink-0"
+                className="h-7 w-7 object-contain rounded-lg border border-slate-200/90 shrink-0 bg-white"
                 alt="Business Logo"
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="h-7 w-7 bg-emerald-600 rounded-md flex items-center justify-center text-white shrink-0">
+              <div className="h-7 w-7 bg-emerald-600 rounded-lg flex items-center justify-center text-white shrink-0 shadow-2xs">
                 <Store className="h-4 w-4" />
               </div>
             )}
@@ -854,10 +854,10 @@ export default function Sidebar({
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border ${
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
               isOnline
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-amber-50 text-amber-800 border-amber-200'
+                ? 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80'
+                : 'bg-amber-50/90 text-amber-800 border-amber-200/80'
             }`}
           >
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
@@ -866,7 +866,7 @@ export default function Sidebar({
 
           <button
             onClick={() => setShowShiftModal(true)}
-            className="h-8 px-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 flex items-center gap-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            className="h-9 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
             title={sw ? 'Cashier na Zamu ya Sasa' : 'Active Cashier & Shift'}
           >
             <UserCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
@@ -876,7 +876,7 @@ export default function Sidebar({
           <button
             type="button"
             onClick={() => openQRGenerator()}
-            className="h-8 w-8 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="h-9 w-9 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0 shadow-2xs"
             title={sw ? 'Studio ya QR Code & Lebo' : 'QR Code & Label Studio'}
           >
             <QrCode className="h-4 w-4" />
@@ -890,38 +890,38 @@ export default function Sidebar({
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs transition-opacity animate-fade-in"
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs transition-opacity animate-fade-in"
             onClick={() => setMobileMenuOpen(false)}
           />
 
           <div
-            className="relative w-80 max-w-[88vw] h-full bg-white flex flex-col shadow-xl border-r border-slate-200 z-50 select-none justify-between"
+            className="relative w-80 max-w-[88vw] h-full bg-[#f4f6f9]/95 backdrop-blur-xl flex flex-col shadow-2xl border-r border-slate-200/90 z-50 select-none justify-between"
             onClick={e => e.stopPropagation()}
           >
             {/* Top Section: Brand & Global Search (Matches Desktop Sidebar) */}
-            <div className="px-3.5 py-3.5 border-b border-slate-100 shrink-0 space-y-3 bg-white">
+            <div className="px-3.5 py-3.5 border-b border-slate-200/70 shrink-0 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 overflow-hidden">
                   {profile?.logoUrl ? (
                     <img
                       src={profile.logoUrl}
-                      className="h-9 w-9 object-contain rounded-xl border border-slate-200 shrink-0 shadow-2xs bg-white"
+                      className="h-9 w-9 object-contain rounded-xl border border-slate-200/90 shrink-0 shadow-2xs bg-white"
                       alt="Business Logo"
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <div className="h-9 w-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white shrink-0 shadow-2xs">
+                    <div className="h-9 w-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white shrink-0 shadow-[0_2px_6px_rgba(5,150,105,0.28)]">
                       <Store className="h-5 w-5" />
                     </div>
                   )}
                   <div className="leading-tight overflow-hidden">
                     <h2 className="font-sans font-bold text-sm tracking-tight text-slate-900 flex items-center gap-1.5">
                       <span>Duka OS</span>
-                      <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
-                        Enterprise
+                      <span className="text-[11px] font-semibold text-emerald-700">
+                        · Enterprise
                       </span>
                     </h2>
-                    <span className="text-[11px] font-medium text-slate-500 block truncate mt-0.5 uppercase">
+                    <span className="text-[11px] font-medium text-slate-500 block truncate mt-0.5">
                       {profile?.name || (sw ? 'Eneo la Biashara' : 'Business Suite')}
                     </span>
                   </div>
@@ -929,7 +929,7 @@ export default function Sidebar({
 
                 <button
                   onClick={() => setMobileMenuOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                  className="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 flex items-center justify-center cursor-pointer transition-colors shrink-0"
                   title={sw ? 'Funga Menyu' : 'Close Menu'}
                 >
                   <X className="h-4 w-4" />
@@ -942,7 +942,7 @@ export default function Sidebar({
                 <input
                   type="text"
                   placeholder={sw ? 'Tafuta bidhaa, ankara, wateja...' : 'Search products, invoices, clients...'}
-                  className="w-full pl-8.5 pr-7 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium placeholder-slate-400 focus:outline-none text-slate-800 transition-all"
+                  className="w-full pl-8.5 pr-7 py-2 bg-white border border-slate-200/90 rounded-xl text-xs font-medium placeholder-slate-400 focus:outline-none text-slate-800 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                 />
@@ -956,7 +956,7 @@ export default function Sidebar({
                 )}
 
                 {searchQuery.trim() && (
-                  <div className="absolute top-full left-0 right-0 mt-1.5 max-h-[260px] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-2 z-50">
+                  <div className="absolute top-full left-0 right-0 mt-1.5 max-h-[260px] overflow-y-auto rounded-xl duka-glass-popover p-2 space-y-2 z-50">
                     {!hasSearchResults ? (
                       <p className="text-center py-3 text-slate-500 text-xs">
                         {sw ? 'Hakuna taarifa iliyolingana' : 'No matching records found'}
@@ -1040,7 +1040,7 @@ export default function Sidebar({
                     </button>
 
                     {!isGroupCollapsed && (
-                      <div className="space-y-1 animate-fade-in">
+                      <div className="space-y-0.5">
                         {group.items.map(item => {
                           const hasAuth = item.roles.includes(currentUser.role);
                           const allowedByTier = isTabAllowedForTier(item.id, activeLicense.tier);
@@ -1053,33 +1053,33 @@ export default function Sidebar({
                               key={item.id}
                               disabled={!hasAuth}
                               onClick={() => handleSelectTab(item.id, hasAuth, item.label)}
-                              className={`w-full group/item relative rounded-xl flex items-center px-2.5 py-2 gap-2.5 transition-all duration-150 ${
+                              className={`w-full group/item relative rounded-xl flex items-center px-2.5 py-2 gap-2.5 transition-all duration-150 cursor-pointer ${
                                 !hasAuth
                                   ? 'opacity-40 cursor-not-allowed text-slate-400'
                                   : active
-                                    ? 'bg-slate-900 text-white shadow-sm'
-                                    : 'hover:bg-slate-50 text-slate-700 hover:text-slate-900'
+                                    ? 'bg-white text-slate-950 border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.06)]'
+                                    : 'border border-transparent hover:bg-white/75 hover:border-slate-200/60 text-slate-700 hover:text-slate-950'
                               }`}
                             >
                               <div
                                 className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                                   active
-                                    ? 'bg-white/10 text-white'
+                                    ? 'bg-emerald-600 text-white shadow-[0_1px_2px_rgba(5,150,105,0.28)]'
                                     : !allowedByTier
-                                      ? 'bg-amber-50 text-amber-600'
-                                      : 'bg-slate-100 text-slate-500 group-hover/item:bg-white group-hover/item:text-slate-800 group-hover/item:border group-hover/item:border-slate-200'
+                                      ? 'bg-amber-50 text-amber-600 border border-amber-200/70'
+                                      : 'bg-white/80 border border-slate-200/70 text-slate-500 group-hover/item:bg-white group-hover/item:text-emerald-700 group-hover/item:border-slate-200'
                                 }`}
                               >
                                 <Icon className="h-4 w-4 shrink-0" />
                               </div>
 
                               <div className="leading-tight text-left overflow-hidden flex-1 min-w-0">
-                                <span className={`text-[13px] block truncate ${active ? 'font-bold text-white' : 'font-semibold text-slate-800'}`}>
+                                <span className={`text-[13px] block truncate ${active ? 'font-bold text-slate-950' : 'font-semibold text-slate-800'}`}>
                                   {item.label}
                                 </span>
                                 <span
                                   className={`text-[11px] block truncate mt-0.5 ${
-                                    active ? 'text-slate-300 font-normal' : 'text-slate-500 font-normal'
+                                    active ? 'text-slate-500 font-medium' : 'text-slate-500 font-normal'
                                   }`}
                                 >
                                   {item.desc}
@@ -1089,12 +1089,12 @@ export default function Sidebar({
                               {!hasAuth ? (
                                 <Lock className="h-3.5 w-3.5 text-slate-400 shrink-0 ml-auto" />
                               ) : !allowedByTier ? (
-                                <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-600 border border-amber-200 text-[10px] font-bold uppercase shrink-0 ml-auto">
+                                <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold uppercase shrink-0 ml-auto">
                                   {reqTier === 'Professional' ? 'PRO' : 'ENT'}
                                 </span>
                               ) : item.id === 'inventory' && unlistedPendingCount > 0 ? (
                                 <span
-                                  className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shrink-0 ml-auto"
+                                  className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shrink-0 ml-auto"
                                   title={sw ? `${unlistedPendingCount} bidhaa zilizouzwa POS zinahitaji usajili wa Stoki` : `${unlistedPendingCount} unlisted POS item(s) waiting for Stock registration`}
                                 >
                                   {unlistedPendingCount}
@@ -1111,7 +1111,7 @@ export default function Sidebar({
             </div>
 
             {/* Streamlined Single-Row Footer (Matches Desktop) */}
-            <div className="p-2.5 border-t border-slate-200 bg-slate-50/80 shrink-0 space-y-1.5 relative">
+            <div className="p-2.5 border-t border-slate-200/80 bg-white/70 backdrop-blur-sm shrink-0 space-y-1.5 relative">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -1186,7 +1186,7 @@ export default function Sidebar({
                   </button>
 
                   {showNotifications && (
-                    <div className="absolute right-0 bottom-full mb-2 w-72 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto rounded-xl shadow-xl border bg-white border-slate-200 z-[9990] p-3">
+                    <div className="absolute right-0 bottom-full mb-2 w-72 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto rounded-2xl duka-glass-popover z-[9990] p-3">
                       <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2 gap-2">
                         <span className="font-semibold text-xs text-slate-900">
                           {sw ? 'Taarifa & Arifa' : 'Notifications'}
@@ -1271,29 +1271,29 @@ export default function Sidebar({
           3. DESKTOP VERTICAL PERSISTENT SIDEBAR
           ========================================================================= */}
       <aside
-        className={`hidden md:flex flex-col fixed top-0 left-0 bottom-0 h-screen min-h-screen border-r border-slate-200 bg-white shadow-2xs transition-all duration-200 ease-in-out z-40 ${
+        className={`hidden md:flex flex-col fixed top-0 left-0 bottom-0 h-screen min-h-screen border-r duka-glass-rail transition-all duration-200 ease-in-out z-40 ${
           isCollapsed ? 'w-18' : 'w-72'
         } overflow-visible justify-between select-none`}
       >
         {/* Top Section: Brand & Search */}
-        <div className="px-3.5 py-3.5 border-b border-slate-100 shrink-0 space-y-3 bg-white">
+        <div className="px-3.5 py-3.5 border-b border-slate-200/70 shrink-0 space-y-3">
           {isCollapsed ? (
             <div className="flex flex-col items-center gap-2.5 py-0.5">
               {profile?.logoUrl ? (
                 <img
                   src={profile.logoUrl}
-                  className="h-9 w-9 object-contain rounded-xl border border-slate-200 shadow-2xs"
+                  className="h-9 w-9 object-contain rounded-xl border border-slate-200/90 shadow-2xs bg-white"
                   alt="Business Logo"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="h-9 w-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white shadow-2xs">
+                <div className="h-9 w-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white shadow-[0_2px_6px_rgba(5,150,105,0.28)]">
                   <Store className="h-5 w-5" />
                 </div>
               )}
               <button
                 onClick={() => setIsCollapsed(false)}
-                className="p-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer border border-slate-200"
+                className="p-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer border border-slate-200/90 shadow-2xs"
                 title="Expand sidebar"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -1306,23 +1306,23 @@ export default function Sidebar({
                   {profile?.logoUrl ? (
                     <img
                       src={profile.logoUrl}
-                      className="h-9 w-9 object-contain rounded-xl border border-slate-200 shrink-0 shadow-2xs bg-white"
+                      className="h-9 w-9 object-contain rounded-xl border border-slate-200/90 shrink-0 shadow-2xs bg-white"
                       alt="Business Logo"
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <div className="h-9 w-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white shrink-0 shadow-2xs">
+                    <div className="h-9 w-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white shrink-0 shadow-[0_2px_6px_rgba(5,150,105,0.28)]">
                       <Store className="h-5 w-5" />
                     </div>
                   )}
                   <div className="leading-tight overflow-hidden">
                     <h1 className="font-sans font-bold text-sm tracking-tight text-slate-900 flex items-center gap-1.5">
                       <span>Duka OS</span>
-                      <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
-                        Enterprise
+                      <span className="text-[11px] font-semibold text-emerald-700">
+                        · Enterprise
                       </span>
                     </h1>
-                    <span className="text-[11px] font-medium text-slate-500 block truncate mt-0.5 uppercase">
+                    <span className="text-[11px] font-medium text-slate-500 block truncate mt-0.5">
                       {profile?.name || 'Business Suite'}
                     </span>
                   </div>
@@ -1330,7 +1330,7 @@ export default function Sidebar({
 
                 <button
                   onClick={() => setIsCollapsed(true)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                  className="h-7 w-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                   title="Collapse sidebar"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -1343,7 +1343,7 @@ export default function Sidebar({
                 <input
                   type="text"
                   placeholder={sw ? 'Tafuta bidhaa, ankara, wateja...' : 'Search products, invoices, clients...'}
-                  className="w-full pl-8.5 pr-7 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium placeholder-slate-400 focus:outline-none text-slate-800 transition-all"
+                  className="w-full pl-8.5 pr-7 py-2 bg-white border border-slate-200/90 rounded-xl text-xs font-medium placeholder-slate-400 focus:outline-none text-slate-800 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                   value={searchQuery}
                   onChange={e => {
                     setSearchQuery(e.target.value);
@@ -1354,14 +1354,14 @@ export default function Sidebar({
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700"
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 )}
 
                 {searchFocused && searchQuery.trim() && (
-                  <div className="absolute top-full left-0 right-0 mt-1.5 max-h-[300px] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-2 z-50">
+                  <div className="absolute top-full left-0 right-0 mt-1.5 max-h-[300px] overflow-y-auto rounded-xl duka-glass-popover p-2 space-y-2 z-50">
                     {!hasSearchResults ? (
                       <p className="text-center py-3 text-slate-500 text-xs">
                         {sw ? 'Hakuna taarifa iliyolingana' : 'No matching records found'}
@@ -1425,11 +1425,11 @@ export default function Sidebar({
                     onClick={() => toggleGroup(group.key)}
                     className="w-full flex items-center justify-between px-2.5 py-1 group/header cursor-pointer select-none"
                   >
-                    <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase group-hover/header:text-slate-600 transition-colors">
+                    <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase group-hover/header:text-slate-600 transition-colors">
                       {group.title}
                     </span>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-semibold text-slate-400">{group.items.length}</span>
+                      <span className="text-[11px] font-semibold text-slate-400 tabular-nums">{group.items.length}</span>
                       <ChevronRight
                         className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
                           isGroupCollapsed ? '' : 'rotate-90'
@@ -1442,7 +1442,7 @@ export default function Sidebar({
                 ) : null}
 
                 {(!isCollapsed && !isGroupCollapsed) || isCollapsed ? (
-                  <div className="space-y-1 animate-fade-in">
+                  <div className="space-y-0.5">
                     {group.items.map(item => {
                       const hasAuth = item.roles.includes(currentUser.role);
                       const allowedByTier = isTabAllowedForTier(item.id, activeLicense.tier);
@@ -1455,14 +1455,14 @@ export default function Sidebar({
                           key={item.id}
                           disabled={!hasAuth}
                           onClick={() => handleSelectTab(item.id, hasAuth, item.label)}
-                          className={`w-full group/item relative rounded-xl flex items-center transition-all duration-150 ${
+                          className={`w-full group/item relative rounded-xl flex items-center transition-all duration-150 cursor-pointer ${
                             !isCollapsed ? 'px-2.5 py-2 gap-2.5' : 'justify-center p-2.5'
                           } ${
                             !hasAuth
                               ? 'opacity-40 cursor-not-allowed text-slate-400'
                               : active
-                                ? 'bg-slate-900 text-white shadow-sm'
-                                : 'hover:bg-slate-50 text-slate-700 hover:text-slate-900'
+                                ? 'bg-white text-slate-950 border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.06)]'
+                                : 'border border-transparent hover:bg-white/75 hover:border-slate-200/60 text-slate-700 hover:text-slate-950'
                           }`}
                           title={
                             isCollapsed
@@ -1473,10 +1473,10 @@ export default function Sidebar({
                           <div
                             className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                               active
-                                ? 'bg-white/10 text-white'
+                                ? 'bg-emerald-600 text-white shadow-[0_1px_2px_rgba(5,150,105,0.28)]'
                                 : !allowedByTier
-                                  ? 'bg-amber-50 text-amber-600'
-                                  : 'bg-slate-100 text-slate-500 group-hover/item:bg-white group-hover/item:text-slate-800 group-hover/item:border group-hover/item:border-slate-200'
+                                  ? 'bg-amber-50 text-amber-600 border border-amber-200/70'
+                                  : 'bg-white/80 border border-slate-200/70 text-slate-500 group-hover/item:bg-white group-hover/item:text-emerald-700 group-hover/item:border-slate-200'
                             }`}
                           >
                             <Icon className="h-4 w-4 shrink-0" />
@@ -1484,12 +1484,12 @@ export default function Sidebar({
 
                           {!isCollapsed && (
                             <div className="leading-tight text-left overflow-hidden flex-1 min-w-0">
-                              <span className={`text-[13px] block truncate ${active ? 'font-bold text-white' : 'font-semibold text-slate-800'}`}>
+                              <span className={`text-[13px] block truncate ${active ? 'font-bold text-slate-950' : 'font-semibold text-slate-800'}`}>
                                 {item.label}
                               </span>
                               <span
                                 className={`text-[11px] block truncate mt-0.5 ${
-                                  active ? 'text-slate-300 font-normal' : 'text-slate-500 font-normal'
+                                  active ? 'text-slate-500 font-medium' : 'text-slate-500 font-normal'
                                 }`}
                               >
                                 {item.desc}
@@ -1505,7 +1505,7 @@ export default function Sidebar({
                             />
                           ) : !allowedByTier ? (
                             !isCollapsed ? (
-                              <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-600 border border-amber-200 text-[10px] font-bold uppercase shrink-0 ml-auto">
+                              <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold uppercase shrink-0 ml-auto">
                                 {reqTier === 'Professional' ? 'PRO' : 'ENT'}
                               </span>
                             ) : (
@@ -1514,7 +1514,7 @@ export default function Sidebar({
                           ) : item.id === 'inventory' && unlistedPendingCount > 0 ? (
                             !isCollapsed ? (
                               <span
-                                className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shrink-0 ml-auto"
+                                className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shrink-0 ml-auto"
                                 title={sw ? `${unlistedPendingCount} bidhaa zilizouzwa POS zinahitaji usajili wa Stoki` : `${unlistedPendingCount} unlisted POS item(s) waiting for Stock registration`}
                               >
                                 {unlistedPendingCount}
@@ -1534,7 +1534,7 @@ export default function Sidebar({
         </div>
 
         {/* Streamlined Single-Row Footer */}
-        <div className="p-2.5 border-t border-slate-200 bg-slate-50/80 shrink-0 space-y-1.5">
+        <div className="p-2.5 border-t border-slate-200/80 bg-white/70 backdrop-blur-sm shrink-0 space-y-1.5">
           {!isCollapsed ? (
             <>
               <div className="flex items-center gap-1.5">
@@ -1608,7 +1608,7 @@ export default function Sidebar({
                   </button>
 
                   {showNotifications && (
-                    <div className="fixed bottom-3 left-[296px] w-80 max-h-80 overflow-y-auto rounded-xl shadow-2xl border bg-white border-slate-200 z-[9990] p-3">
+                    <div className="fixed bottom-3 left-[296px] w-80 max-h-80 overflow-y-auto rounded-2xl duka-glass-popover z-[9990] p-3.5">
                       <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2 gap-2">
                         <span className="font-semibold text-xs text-slate-900">
                           {sw ? 'Taarifa & Arifa' : 'Notifications'}
@@ -1717,7 +1717,7 @@ export default function Sidebar({
                   )}
                 </button>
                 {showNotifications && (
-                  <div className="fixed bottom-3 left-[80px] w-80 max-h-80 overflow-y-auto rounded-xl shadow-2xl border bg-white border-slate-200 z-[9990] p-3">
+                  <div className="fixed bottom-3 left-[80px] w-80 max-h-80 overflow-y-auto rounded-2xl duka-glass-popover z-[9990] p-3.5">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2 gap-2">
                       <span className="font-semibold text-xs text-slate-900">
                         {sw ? 'Taarifa & Arifa' : 'Notifications'}

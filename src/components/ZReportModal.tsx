@@ -357,33 +357,33 @@ export default function ZReportModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[135] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden text-slate-900">
+    <div className="fixed inset-0 z-[135] flex items-center justify-center p-3 sm:p-4 bg-slate-950/45 backdrop-blur-sm">
+      <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden text-slate-900">
         {/* Header */}
-        <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="px-5 py-4 bg-slate-50/90 border-b border-slate-200/80 text-slate-900 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-white shrink-0">
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shrink-0">
               <Receipt className="h-5 w-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-sm text-white">
+                <h3 className="font-bold text-sm text-slate-900">
                   {sw ? 'Funga Siku & Hesabu ya Shift (Z-Report)' : 'End-of-Day Z-Report & Shift Reconciliation'}
                 </h3>
-                <span className="font-mono text-[10px] font-bold text-slate-300">
+                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200/70 text-slate-700">
                   {zReportRef}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[11px] text-slate-500 mt-0.5">
                 {branchName} • {sw ? 'Cashier:' : 'Cashier:'}{' '}
-                <strong className="text-white">{activeCashier || 'POS Cashier'}</strong> ({activeShift})
+                <strong className="text-slate-900">{activeCashier || 'POS Cashier'}</strong> ({activeShift})
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-200/60 transition-colors cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -392,8 +392,8 @@ export default function ZReportModal({
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
           {shiftClosedBanner && (
-            <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 font-bold flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-slate-900 shrink-0" />
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
               <span>
                 {sw
                   ? 'Hesabu ya kufunga siku imehifadhiwa kwenye kumbukumbu za kudumu! Sasa unaweza kuchapisha au kutuma WhatsApp.'
@@ -403,8 +403,8 @@ export default function ZReportModal({
           )}
 
           {btStatusMsg && (
-            <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 font-semibold flex items-center gap-2">
-              <Bluetooth className="h-4 w-4 text-slate-900 shrink-0" />
+            <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 font-semibold flex items-center gap-2">
+              <Bluetooth className="h-4 w-4 text-blue-600 shrink-0" />
               <span>{btStatusMsg}</span>
             </div>
           )}
@@ -740,11 +740,11 @@ export default function ZReportModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-5 py-3.5 bg-slate-50/90 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={handleConfirmCloseShift}
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
           >
             <ShieldCheck className="h-4 w-4 text-white" />
             <span>{sw ? 'Hifadhi & Funga Shift' : 'Log & Reconcile Shift'}</span>
@@ -754,7 +754,7 @@ export default function ZReportModal({
             <button
               type="button"
               onClick={handleSendWhatsAppToOwner}
-              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+              className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Send className="h-3.5 w-3.5" />
               <span>{sw ? 'Tuma WhatsApp Kwa Mmiliki' : 'Send Z-Report to Owner WhatsApp'}</span>
@@ -765,7 +765,7 @@ export default function ZReportModal({
                 type="button"
                 disabled={btPrinting}
                 onClick={() => void handleBluetoothThermalZReport()}
-                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs disabled:opacity-50"
+                className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
               >
                 <Bluetooth className="h-3.5 w-3.5" />
                 <span>{btPrinting ? (sw ? 'Inachapisha...' : 'Printing BT...') : `BT (${getPrinterPaperWidth()})`}</span>
@@ -784,7 +784,7 @@ export default function ZReportModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
             >
               {sw ? 'Funga' : 'Close'}
             </button>

@@ -1339,7 +1339,7 @@ export default function SubscriptionModal({
 
   return (
     <div
-      className={`fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-[9999] flex animate-fade-in overflow-hidden ${
+      className={`fixed inset-0 bg-slate-950/45 backdrop-blur-sm z-[9999] flex overflow-hidden ${
         isFullScreenGenerator
           ? 'p-0 items-stretch justify-stretch'
           : 'items-stretch sm:items-center justify-center p-0 sm:p-6'
@@ -1349,25 +1349,25 @@ export default function SubscriptionModal({
         className={`bg-white flex flex-col overflow-hidden w-full ${
           isFullScreenGenerator
             ? 'h-[100dvh] max-w-none max-h-none rounded-none border-0 m-0 shadow-none'
-            : 'h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-w-5xl rounded-none sm:rounded-2xl border-0 sm:border sm:border-slate-200 shadow-none sm:shadow-2xl sm:my-auto'
+            : 'h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-w-5xl rounded-none sm:rounded-2xl border-0 sm:border sm:border-slate-200/90 shadow-none sm:shadow-2xl sm:my-auto'
         }`}
       >
         {/* Top Modal Header — Compact & pinned close button on mobile */}
-        <div className="px-4 py-3 sm:p-5 bg-slate-900 text-white flex items-start sm:items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-3 sm:p-5 bg-slate-50/90 border-b border-slate-200/80 text-slate-900 flex items-start sm:items-center justify-between gap-3 shrink-0">
           <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-            <div className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg sm:rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-white shadow-sm shrink-0">
+            <div className="h-9 w-9 sm:h-11 sm:w-11 rounded-lg sm:rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shadow-2xs shrink-0">
               <KeyRound className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm sm:text-base font-bold tracking-tight text-white leading-snug">
+                <h2 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 leading-snug">
                   {isSw ? 'Vifurushi & Kifunguo cha Leseni' : 'Subscription Packages & License'}
                 </h2>
-                <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">
+                <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80">
                   Powered by DEV TEK INNOVATION
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 truncate sm:whitespace-normal">
+              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 truncate sm:whitespace-normal">
                 {isSw
                   ? 'Powered by DEV TEK INNOVATION • Online & Offline PWA'
                   : 'Powered by DEV TEK INNOVATION • Online & Offline PWA'}
@@ -1379,7 +1379,7 @@ export default function SubscriptionModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white transition-colors cursor-pointer shrink-0"
+              className="p-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
               title={isSw ? 'Funga Dirisha' : 'Close Window'}
               aria-label={isSw ? 'Funga Dirisha' : 'Close Window'}
             >

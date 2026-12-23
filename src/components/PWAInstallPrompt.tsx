@@ -51,10 +51,10 @@ export const PWAInstallHeaderButton: React.FC<PWAInstallPromptProps> = ({ langua
     <button
       type="button"
       onClick={() => void handleClick()}
-      className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+      className={`h-8 px-2.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
         isInAppBrowser || isIOSNonSafari
-          ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
-          : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
+          ? 'bg-amber-50 hover:bg-amber-100 border-amber-300/80 text-amber-800'
+          : 'bg-indigo-50/85 hover:bg-indigo-100/80 border-indigo-200/80 text-indigo-700'
       }`}
       title={
         isSw
@@ -113,10 +113,10 @@ export const PWAInstallBanner: React.FC<PWAInstallPromptProps> = ({ language }) 
 
   return (
     <div
-      className={`rounded-xl border px-3.5 py-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-fade-in ${
+      className={`rounded-xl border px-3.5 py-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
         isInAppBrowser || isIOSNonSafari
-          ? 'bg-amber-50 border-amber-200 text-amber-900'
-          : 'bg-blue-50 border-blue-200 text-blue-900'
+          ? 'bg-amber-50/90 border-amber-200/90 text-amber-900'
+          : 'bg-blue-50/90 border-blue-200/90 text-blue-900'
       }`}
     >
       <div className="flex items-center gap-2 min-w-0">
@@ -301,8 +301,8 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ language }) 
 
       {/* Installation Guide Modal */}
       {showHelpModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white text-slate-800 max-w-md w-full rounded-2xl p-6 shadow-2xl border border-slate-200 space-y-4 relative max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white text-slate-800 max-w-md w-full rounded-2xl p-6 shadow-2xl border border-slate-200/90 space-y-4 relative max-h-[90vh] overflow-y-auto">
             <button
               type="button"
               onClick={() => setShowHelpModal(false)}

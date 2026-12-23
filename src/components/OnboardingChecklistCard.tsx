@@ -129,7 +129,7 @@ export const OnboardingChecklistCard: React.FC<OnboardingChecklistCardProps> = (
   const firstIncompleteStep = steps.find(s => !s.done);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 shadow-2xs">
+    <div className="duka-card p-4 sm:p-5 space-y-4">
       {/* Header matching screenshot */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -200,7 +200,7 @@ export const OnboardingChecklistCard: React.FC<OnboardingChecklistCardProps> = (
       {showQuickForm && (
         <form
           onSubmit={handleQuickSubmit}
-          className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3 animate-fade-in"
+          className="p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/90 space-y-3"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-900">
@@ -281,15 +281,15 @@ export const OnboardingChecklistCard: React.FC<OnboardingChecklistCardProps> = (
               key={step.id}
               className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 transition-colors ${
                 step.done
-                  ? 'bg-emerald-50/40 border-emerald-200'
-                  : 'bg-slate-50 border-slate-200'
+                  ? 'bg-emerald-50/40 border-emerald-200/80'
+                  : 'bg-slate-50/70 border-slate-200/85 hover:bg-white'
               }`}
             >
               <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2 min-w-0">
                     <Icon className={`h-4 w-4 shrink-0 mt-0.5 ${step.done ? 'text-emerald-600' : 'text-slate-700'}`} />
-                    <span className="text-xs font-bold text-slate-900 leading-snug">{step.title}</span>
+                    <span className="text-xs font-semibold text-slate-900 leading-snug">{step.title}</span>
                   </div>
                   {step.done ? (
                     <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
@@ -297,7 +297,7 @@ export const OnboardingChecklistCard: React.FC<OnboardingChecklistCardProps> = (
                     <Circle className="h-4 w-4 text-slate-300 shrink-0" />
                   )}
                 </div>
-                <p className="text-[11px] text-slate-600 leading-relaxed">{step.desc}</p>
+                <p className="text-xs text-slate-600 leading-relaxed">{step.desc}</p>
               </div>
 
               {!step.done ? (
@@ -306,8 +306,8 @@ export const OnboardingChecklistCard: React.FC<OnboardingChecklistCardProps> = (
                   onClick={step.onClick}
                   className={`w-full py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                     isNextPriority
-                      ? 'bg-slate-900 hover:bg-slate-800 text-white'
-                      : 'bg-white hover:bg-slate-100 border border-slate-200 text-slate-800'
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs'
+                      : 'bg-white hover:bg-slate-50 border border-slate-200 text-slate-800'
                   }`}
                 >
                   <span>{step.cta}</span>

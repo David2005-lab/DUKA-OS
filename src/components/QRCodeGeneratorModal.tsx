@@ -514,18 +514,18 @@ export default function QRCodeGeneratorModal({
   return (
     <div
       id="qr-generator-modal-backdrop"
-      className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in overflow-y-auto"
+      className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-slate-950/45 backdrop-blur-sm overflow-y-auto"
       onClick={handleClose}
     >
       <div
         id="qr-generator-modal-content"
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-scale-up"
+        className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-950/50 shrink-0">
+        <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-slate-50/90 dark:bg-slate-950/50 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-md shrink-0">
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center shadow-2xs shrink-0">
               <QrCode className="h-5 w-5" />
             </div>
             <div>
@@ -533,7 +533,7 @@ export default function QRCodeGeneratorModal({
                 <h3 className="font-sans font-black text-sm sm:text-base text-slate-900 dark:text-white tracking-tight">
                   {language === 'SW' ? 'Kizalisha QR Code & Lebo za Bidhaa' : 'QR Code & Label Studio'}
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-200">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200/80">
                   DUKA OS PRO
                 </span>
               </div>
@@ -548,7 +548,7 @@ export default function QRCodeGeneratorModal({
           <button
             type="button"
             onClick={handleClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             title={language === 'SW' ? 'Funga' : 'Close'}
           >
             <X className="h-5 w-5" />
@@ -562,7 +562,7 @@ export default function QRCodeGeneratorModal({
             onClick={() => handleTabChange('product')}
             className={`pb-2.5 px-3 border-b-2 font-bold text-xs flex items-center gap-2 cursor-pointer transition-all ${
               activeTab === 'product'
-                ? 'border-slate-900 text-slate-900 dark:border-slate-100 dark:text-slate-100'
+                ? 'border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-300'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400'
             }`}
           >
@@ -578,7 +578,7 @@ export default function QRCodeGeneratorModal({
             onClick={() => handleTabChange('invoice')}
             className={`pb-2.5 px-3 border-b-2 font-bold text-xs flex items-center gap-2 cursor-pointer transition-all ${
               activeTab === 'invoice'
-                ? 'border-slate-900 text-slate-900 dark:border-slate-100 dark:text-slate-100'
+                ? 'border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-300'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400'
             }`}
           >
@@ -594,7 +594,7 @@ export default function QRCodeGeneratorModal({
             onClick={() => handleTabChange('custom')}
             className={`pb-2.5 px-3 border-b-2 font-bold text-xs flex items-center gap-2 cursor-pointer transition-all ${
               activeTab === 'custom'
-                ? 'border-slate-900 text-slate-900 dark:border-slate-100 dark:text-slate-100'
+                ? 'border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-300'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400'
             }`}
           >
@@ -1211,9 +1211,9 @@ export default function QRCodeGeneratorModal({
 
             {/* Notification Toast */}
             {toastMessage && (
-              <div className={`p-2.5 rounded-xl text-xs font-bold flex items-center justify-between shadow-sm animate-fade-in ${
+              <div className={`p-2.5 rounded-xl text-xs font-bold flex items-center justify-between shadow-sm ${
                 toastMessage.type === 'success'
-                  ? 'bg-slate-900 border border-slate-700 text-white dark:bg-slate-100 dark:border-slate-300 dark:text-slate-900'
+                  ? 'bg-emerald-600 border border-emerald-500 text-white'
                   : 'bg-slate-100 border border-slate-300 text-slate-900 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100'
               }`}>
                 <div className="flex items-center gap-2">
@@ -1237,7 +1237,7 @@ export default function QRCodeGeneratorModal({
                 <button
                   type="button"
                   onClick={handlePrint}
-                  className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 active:scale-98 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-all"
+                  className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all"
                 >
                   <Printer className="h-4 w-4" />
                   <span>{language === 'SW' ? 'Chapa Lebo' : 'Print Label(s)'}</span>
@@ -1246,7 +1246,7 @@ export default function QRCodeGeneratorModal({
                 <button
                   type="button"
                   onClick={handleShare}
-                  className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-all"
+                  className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all"
                 >
                   <Share2 className="h-4 w-4" />
                   <span>{language === 'SW' ? 'Shiriki (Share)' : 'Share QR Code'}</span>
@@ -1291,9 +1291,9 @@ export default function QRCodeGeneratorModal({
               <button
                 type="button"
                 onClick={handleWhatsAppShare}
-                className="w-full py-2 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="w-full py-2 px-3 rounded-lg bg-emerald-50 dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-slate-700 border border-emerald-200 dark:border-slate-700 text-emerald-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
-                <MessageCircle className="h-4 w-4 text-slate-800 dark:text-slate-200" />
+                <MessageCircle className="h-4 w-4 text-emerald-600 dark:text-slate-200" />
                 <span>{language === 'SW' ? 'Tuma kwa WhatsApp' : 'Send via WhatsApp'}</span>
               </button>
             </div>

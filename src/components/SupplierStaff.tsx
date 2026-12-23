@@ -362,9 +362,9 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
     <div className="space-y-4">
 
       {/* Enterprise Module Header & Subtabs */}
-      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div className="duka-page-header flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+          <div className="h-9 w-9 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shrink-0">
             <Building2 className="h-4 w-4" />
           </div>
           <div>
@@ -379,28 +379,28 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-lg border border-slate-200/80 gap-1">
+        <div className="flex flex-wrap items-center bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 gap-1">
           <button
             onClick={() => setProcurementSubTab('procure')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-md leading-none flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3.5 py-2 text-xs font-semibold rounded-lg leading-none flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
               procurementSubTab === 'procure'
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/70'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Building2 className="h-3.5 w-3.5" />
+            <Building2 className={`h-3.5 w-3.5 ${procurementSubTab === 'procure' ? 'text-emerald-600' : ''}`} />
             <span>{isSw ? 'Manunuzi & Oda (PO)' : 'Procurement & Purchase Orders'}</span>
           </button>
 
           <button
             onClick={() => setProcurementSubTab('employees')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-md leading-none flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3.5 py-2 text-xs font-semibold rounded-lg leading-none flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
               procurementSubTab === 'employees'
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/70'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <UsersRound className="h-3.5 w-3.5" />
+            <UsersRound className={`h-3.5 w-3.5 ${procurementSubTab === 'employees' ? 'text-emerald-600' : ''}`} />
             <span>
               {isSw ? 'Wafanyakazi, Cashiers & Vyeo' : 'Staff, Cashiers & Roles'}
               {(employees.length + legacyRosterCount) > 0 ? ` (${employees.length + legacyRosterCount})` : ''}
@@ -410,7 +410,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
       </div>
 
       {statusNotice && (
-        <div className="bg-slate-100 border border-slate-300 text-slate-900 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between">
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between">
           <span>{statusNotice}</span>
           <button type="button" onClick={() => setStatusNotice(null)} className="font-bold cursor-pointer">
             ✕
@@ -422,10 +422,10 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
         <div className="space-y-4">
           
           {/* Buttons console */}
-          <div className="flex flex-wrap gap-2.5 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+          <div className="duka-card flex flex-wrap gap-2.5 p-4">
             <button
               onClick={() => setShowAddSupplier(!showAddSupplier)}
-              className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-xs transition-colors cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="h-4 w-4" />
               <span>{isSw ? 'Sajili Msambazaji Mpya' : 'Register Supply Partner'}</span>
@@ -433,16 +433,16 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
             <button
               onClick={() => setShowReplenishForm(!showReplenishForm)}
-              className="bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-2xs transition-colors cursor-pointer"
+              className="bg-white hover:bg-slate-50 text-slate-800 border border-slate-200/90 text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
             >
-              <NotebookPen className="h-4 w-4 text-slate-700" />
+              <NotebookPen className="h-4 w-4 text-emerald-600" />
               <span>{isSw ? 'Toa Oda ya Kuongeza Stoki (PO)' : 'Issue Restock Purchase Order (PO)'}</span>
             </button>
           </div>
 
           {/* New Supplier Overlay */}
           {showAddSupplier && (
-            <form onSubmit={handleSaveSupplier} className="bg-white dark:bg-slate-950 border p-6 rounded-xl shadow text-xs grid grid-cols-1 md:grid-cols-3 gap-4 animate-fade-in">
+            <form onSubmit={handleSaveSupplier} className="duka-card dark:bg-slate-950 p-6 text-xs grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="md:col-span-3 border-b pb-1">
                 <span className="font-extrabold text-slate-800 uppercase text-xs">
                   {isSw ? 'Sajili Mshirika wa Ugavi (Msambazaji)' : 'Register Supply Partner'}
@@ -473,7 +473,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                 <input type="text" value={supAddr} onChange={(e) => setSupAddr(e.target.value)} className="w-full bg-slate-50 border p-2 mt-1 rounded-lg" />
               </div>
               <div className="md:col-span-3 flex justify-end">
-                <button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white p-2 px-6 font-bold rounded-lg cursor-pointer">
+                <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white p-2 px-6 font-bold rounded-lg cursor-pointer">
                   {isSw ? 'Hifadhi Msambazaji' : 'Initialize Supplier agreement'}
                 </button>
               </div>
@@ -482,7 +482,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
           {/* New Purchase Order Issue replenisher */}
           {showReplenishForm && (
-            <form onSubmit={handleReplenishSubmit} className="bg-white dark:bg-slate-950 p-6 rounded-xl border shadow-lg text-xs space-y-4 animate-fade-in">
+            <form onSubmit={handleReplenishSubmit} className="duka-card dark:bg-slate-950 p-6 text-xs space-y-4">
               <div className="border-b pb-1 flex justify-between">
                 <span className="font-extrabold text-xs text-slate-800 uppercase">
                   {isSw ? 'Rasimu ya Oda ya Ununuzi (PO)' : 'Draft Purchase Order'}
@@ -607,7 +607,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
               <button
                 type="submit"
-                className="bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 px-6 rounded-lg shadow cursor-pointer"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-6 rounded-lg shadow-xs cursor-pointer"
               >
                 {isSw ? 'Saini na Tuma Oda ya Ununuzi' : 'Sign & Dispatch Purchase Order'}
               </button>
@@ -616,7 +616,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
 
           {/* Suppliers registry */}
           {suppliers.length === 0 ? (
-            <div className="flex flex-col items-center justify-center p-10 text-center text-slate-400 bg-white dark:bg-slate-950 rounded-xl border">
+            <div className="duka-card flex flex-col items-center justify-center p-10 text-center text-slate-400 dark:bg-slate-950">
               <Star className="h-10 w-10 text-slate-300 mb-2" />
               <span className="font-extrabold text-sm uppercase text-slate-500">{t.noData}</span>
               <p className="text-xs text-slate-400 mt-1">
@@ -626,7 +626,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs bg-white dark:bg-slate-950 p-4 border rounded-xl">
+            <div className="duka-card grid grid-cols-1 md:grid-cols-2 gap-6 text-xs dark:bg-slate-950 p-4">
               <div className="space-y-3">
                 <span className="font-extrabold text-[10px] text-slate-400 uppercase tracking-widest block border-b pb-1">
                   {isSw ? 'Washirika wa Ugavi (Wasambazaji)' : 'Supply Partners'}
@@ -728,12 +728,12 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
       {procurementSubTab === 'employees' && (
         <div className="space-y-4">
           
-          <div className="flex flex-wrap justify-between items-center gap-2 bg-slate-50 dark:bg-slate-900/40 p-3 rounded-lg border">
+          <div className="duka-card flex flex-wrap justify-between items-center gap-2 p-4">
             <div>
-              <span className="font-extrabold text-xs text-slate-800 dark:text-slate-200 uppercase block">
+              <span className="font-bold text-xs text-slate-800 dark:text-slate-200 uppercase block">
                 {isSw ? 'Orodha ya Wafanyakazi, Cashiers & Vyeo' : 'Registered Staff, Cashiers & Roles'}
               </span>
-              <span className="text-[10.5px] text-slate-500">
+              <span className="text-[11px] text-slate-500">
                 {isSw
                   ? 'Wafanyakazi wote hapa huonekana moja kwa moja kwenye POS, Shift Modal na Kubadili Cheo.'
                   : 'Synced automatically with POS operator picker, Shift Modal, and Role Switcher.'}
@@ -744,7 +744,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                 setEmpFormError(null);
                 setShowAddEmployee(!showAddEmployee);
               }}
-              className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-black px-4 py-2 rounded-lg flex items-center gap-1 leading-none shadow cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5 leading-none shadow-xs cursor-pointer whitespace-nowrap"
             >
               <Plus className="h-4 w-4" />
               <span>{isSw ? 'Sajili Mfanyakazi / Cashier' : 'Add Staff / Cashier'}</span>
@@ -801,11 +801,11 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                     key={r}
                     type="button"
                     onClick={() => setEmpRoleFilter(r)}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                       active
-                        ? 'bg-slate-900 text-white border-slate-900'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
                         : count > 0
-                          ? 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                          ? 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
                           : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
@@ -817,7 +817,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
           )}
 
           {showAddEmployee && (
-            <form onSubmit={handleSaveEmployee} className="bg-white dark:bg-slate-950 border p-6 rounded-xl shadow text-xs grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-fade-in">
+            <form onSubmit={handleSaveEmployee} className="duka-card dark:bg-slate-950 p-6 text-xs grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="lg:col-span-3 border-b pb-1">
                 <span className="font-extrabold text-slate-800 uppercase text-xs">
                   {isSw ? 'Fomu ya Mfanyakazi / Cashier Mpya' : 'New Employee / Cashier Profile'}
@@ -869,7 +869,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                 </span>
               </div>
               <div className="lg:col-span-3 flex justify-end">
-                <button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white p-2.5 px-6 font-bold rounded-lg shadow cursor-pointer">
+                <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white p-2.5 px-6 font-semibold rounded-lg shadow-xs cursor-pointer">
                   {isSw ? 'Sajili Mfanyakazi & Funga Ruhusa' : 'Onboard Employee & Lock Permissions'}
                 </button>
               </div>
@@ -877,7 +877,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
           )}
 
           {employees.length === 0 ? (
-            <div className="flex flex-col items-center justify-center p-12 text-center text-slate-400 bg-white dark:bg-slate-950 rounded-xl border">
+            <div className="duka-card flex flex-col items-center justify-center p-12 text-center text-slate-400 dark:bg-slate-950">
               <UsersRound className="h-10 w-10 text-slate-300 mb-2" />
               <span className="font-extrabold text-sm uppercase text-slate-500">{t.noData}</span>
               <p className="text-xs text-slate-400 mt-1">
@@ -887,7 +887,7 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs bg-white dark:bg-slate-950 p-4 border rounded-xl">
+            <div className="duka-card grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs dark:bg-slate-950 p-4">
               
               {/* Daily attendance board - Col 8 */}
               <div className="lg:col-span-8 space-y-3">
@@ -1025,10 +1025,10 @@ export default function SupplierStaff({ language, currentBranch, userEmail }: Su
                                     type="button"
                                     title={isSw ? st.titleSw : st.titleEn}
                                     onClick={() => handleMarkAttend(em.id, st.id)}
-                                    className={`text-[9.5px] p-1 px-2 border rounded font-bold transition-all cursor-pointer ${
+                                    className={`text-[9.5px] p-1 px-2 border rounded-md font-bold transition-all cursor-pointer ${
                                       checked === st.id
-                                        ? 'bg-slate-900 text-white border-slate-900'
-                                        : 'bg-white text-slate-600 hover:bg-slate-100'
+                                        ? 'bg-emerald-600 text-white border-emerald-600'
+                                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                                     }`}
                                   >
                                     {isSw ? st.sw : st.en}

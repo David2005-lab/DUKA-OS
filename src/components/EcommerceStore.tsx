@@ -591,13 +591,13 @@ export default function EcommerceStore({
     <div
       className={
         isTabletKiosk
-          ? 'fixed inset-0 z-[9990] bg-slate-50 overflow-y-auto p-4 sm:p-6 text-xs text-slate-900'
-          : 'space-y-4 text-xs relative animate-fade-in text-slate-800'
+          ? 'fixed inset-0 z-[9990] bg-[#f4f6f9] overflow-y-auto p-4 sm:p-6 text-xs text-slate-900'
+          : 'space-y-4 text-xs relative text-slate-800'
       }
     >
       <div className={isTabletKiosk ? 'max-w-7xl mx-auto space-y-4' : 'space-y-4'}>
         {/* Shop Identity, Contact Info & Storefront Mode Controls */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 shadow-2xs">
+        <div className="duka-page-header p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
             {profile.logoUrl ? (
               <img
@@ -607,7 +607,7 @@ export default function EcommerceStore({
                 className="h-14 w-14 rounded-xl object-cover border border-slate-200 shrink-0"
               />
             ) : (
-              <div className="h-14 w-14 bg-slate-900 text-white rounded-xl flex items-center justify-center shrink-0">
+              <div className="h-14 w-14 bg-emerald-50 border border-emerald-200/80 text-emerald-700 rounded-xl flex items-center justify-center shrink-0">
                 <ShoppingBag className="h-6 w-6" />
               </div>
             )}
@@ -670,18 +670,18 @@ export default function EcommerceStore({
                       void loadIncomingOrders(currentBranch);
                     }
                   }}
-                  className={`px-3.5 py-2.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  className={`px-3.5 py-2.5 rounded-xl border font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                     storeView === 'orders'
-                      ? 'bg-slate-900 border-slate-900 text-white'
-                      : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      : 'bg-white hover:bg-slate-50 border-slate-200/90 text-slate-800'
                   }`}
                 >
-                  <ClipboardList className={`h-4 w-4 ${storeView === 'orders' ? 'text-slate-300' : 'text-slate-900'}`} />
+                  <ClipboardList className={`h-4 w-4 ${storeView === 'orders' ? 'text-emerald-100' : 'text-emerald-600'}`} />
                   <span>{sw ? 'Oda za Wateja' : 'Customer Orders'}</span>
                   {pendingOrdersCount > 0 && (
                     <span
                       className={`px-1.5 py-0.5 rounded-full font-mono text-[10px] leading-none font-bold ${
-                        storeView === 'orders' ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'
+                        storeView === 'orders' ? 'bg-white text-emerald-700' : 'bg-emerald-600 text-white'
                       }`}
                     >
                       {pendingOrdersCount}
@@ -696,9 +696,9 @@ export default function EcommerceStore({
                     setQrPublishMsg(null);
                     setShowQrModal(true);
                   }}
-                  className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <QrCode className="h-4 w-4 text-slate-900" />
+                  <QrCode className="h-4 w-4 text-emerald-600" />
                   <span>{sw ? 'QR Code ya Duka' : 'Shop QR Catalog'}</span>
                 </button>
 
@@ -708,9 +708,9 @@ export default function EcommerceStore({
                     setStoreView('catalog');
                     setIsTabletKiosk(true);
                   }}
-                  className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <MonitorSmartphone className="h-4 w-4 text-slate-300" />
+                  <MonitorSmartphone className="h-4 w-4 text-slate-600" />
                   <span>{sw ? 'Weka Kwenye Tablet' : 'Open Tablet Kiosk'}</span>
                 </button>
               </>
@@ -722,7 +722,7 @@ export default function EcommerceStore({
                 setCheckedOutSuccess(false);
                 setShowCartDrawer(true);
               }}
-              className="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 px-4 rounded-xl flex items-center gap-2 text-xs transition-colors cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-4 rounded-xl flex items-center gap-2 text-xs transition-colors cursor-pointer whitespace-nowrap shadow-xs"
               id="digital-shop-cart-header"
             >
               <ShoppingCart className="h-4 w-4" />

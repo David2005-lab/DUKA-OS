@@ -1266,13 +1266,13 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
     <div className="flex flex-col sm:h-[calc(100vh-140px)] lg:h-[calc(100vh-140px)] w-full gap-3 p-0.5 sm:p-1 sm:overflow-hidden pb-24 sm:pb-0">
       
       {/* Top Controller Desk */}
-      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between bg-white p-3 sm:p-4 rounded-xl border border-slate-200 shadow-xs shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="bg-slate-900 text-white p-2.5 rounded-lg shrink-0">
+      <div className="duka-card flex flex-col lg:flex-row gap-3 items-start lg:items-center justify-between p-3 sm:p-4 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-10 w-10 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center shrink-0">
             <ShoppingCart className="h-5 w-5" />
           </div>
-          <div>
-            <h2 className="font-bold text-sm text-slate-900 tracking-tight leading-snug">
+          <div className="min-w-0">
+            <h2 className="font-bold text-sm sm:text-base text-slate-900 tracking-tight leading-snug">
               Point of Sale (POS) Terminal
             </h2>
             <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-500">
@@ -1290,7 +1290,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     localStorage.setItem('SmartERP_ActiveOperator', val);
                     window.dispatchEvent(new Event('storage'));
                   }}
-                  className="bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md font-semibold text-slate-800 text-xs max-w-[200px] cursor-pointer focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  className="bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg font-semibold text-slate-800 text-xs max-w-[200px] cursor-pointer focus:outline-none"
                 >
                   {!activeCashier && (
                     <option value="">
@@ -1320,13 +1320,13 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     localStorage.setItem('SmartERP_ActiveOperator', val);
                     window.dispatchEvent(new Event('storage'));
                   }}
-                  className="bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md font-semibold text-slate-800 text-xs w-32"
+                  className="bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg font-semibold text-slate-800 text-xs w-32"
                 />
               )}
               <button
                 type="button"
                 onClick={() => openStaffRolesDirectory()}
-                className="text-[10.5px] font-bold text-teal-700 hover:text-teal-900 hover:underline cursor-pointer"
+                className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer whitespace-nowrap"
                 title={language === 'SW' ? 'Sajili au simamia Cashiers na Vyeo' : 'Register or manage Cashiers & Roles'}
               >
                 {language === 'SW' ? '+ Staff & Vyeo' : '+ Staff & Roles'}
@@ -1339,7 +1339,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                   localStorage.setItem('SmartERP_ActiveShift', val);
                   window.dispatchEvent(new Event('storage'));
                 }}
-                className="bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md font-medium text-slate-700 text-xs focus:outline-none"
+                className="bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg font-medium text-slate-700 text-xs focus:outline-none cursor-pointer"
               >
                 <option value="Morning Shift">Morning Shift</option>
                 <option value="Afternoon Shift">Afternoon Shift</option>
@@ -1350,202 +1350,202 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
           </div>
         </div>
 
-        {/* Dynamic Section Switcher, Pricing Mode, and QR Verifier */}
-        <div className="flex flex-wrap sm:flex-wrap items-center bg-slate-100 p-1 rounded-lg gap-1 border border-slate-200/80 shrink-0 w-full sm:w-auto overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setPosSection('terminal')}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-              posSection === 'terminal'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <span>{language === 'SW' ? 'Kaunta ya Mauzo' : 'Sales Counter'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPosSection('orders');
-              void loadPosCustomerOrders(currentBranch);
-            }}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-              posSection === 'orders'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <ClipboardList className="h-3.5 w-3.5" />
-            <span>{language === 'SW' ? 'Oda za Wateja' : 'Track Orders'}</span>
-            {activeCustomerOrdersCount > 0 && (
-              <span className={`ml-0.5 px-1.5 py-0.2 rounded font-mono text-[10px] font-extrabold ${
-                posSection === 'orders' ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'
-              }`}>
-                {activeCustomerOrdersCount}
-              </span>
+        {/* Dynamic Section Switcher + Terminal Action Controls */}
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto lg:justify-end">
+          <div className="flex flex-wrap sm:flex-nowrap items-center bg-slate-100/90 p-1 rounded-xl gap-1 border border-slate-200/80 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setPosSection('terminal')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                posSection === 'terminal'
+                  ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>{language === 'SW' ? 'Kaunta ya Mauzo' : 'Sales Counter'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPosSection('orders');
+                void loadPosCustomerOrders(currentBranch);
+              }}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                posSection === 'orders'
+                  ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              <span>{language === 'SW' ? 'Oda za Wateja' : 'Track Orders'}</span>
+              {activeCustomerOrdersCount > 0 && (
+                <span className="ml-0.5 px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-emerald-600 text-white tabular-nums">
+                  {activeCustomerOrdersCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPosSection('history')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                posSection === 'history'
+                  ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>{language === 'SW' ? 'Historia ya Mauzo' : 'Sales History'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsZReportOpen(true)}
+              className="h-8 px-3 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white shadow-2xs cursor-pointer whitespace-nowrap"
+              title={
+                language === 'SW'
+                  ? 'Fungua Ripoti ya Kufunga Siku & Hesabu ya Droo'
+                  : 'Open End-of-Day Z-Report & Cashier Shift Reconciliation'
+              }
+            >
+              <Calculator className="h-3.5 w-3.5 text-white shrink-0" />
+              <span>{language === 'SW' ? 'Funga Siku / Z-Report' : 'Close Shift / Z-Report'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setScannerMode('invoice');
+                setIsScannerOpen(true);
+              }}
+              className="h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+              title={
+                language === 'SW'
+                  ? 'Hakiki uhalali wa ankara au risiti kwa kamera QR'
+                  : 'Verify invoice or receipt QR authenticity with camera'
+              }
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+              <span>{language === 'SW' ? 'Hakiki Risiti QR' : 'Verify Invoice QR'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openQRGenerator()}
+              className="h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+              title="Generate QR Code for products or invoices"
+            >
+              <QrCode className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+              <span>QR Studio</span>
+            </button>
+
+            {isBluetoothSupported() && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={btBusy}
+                  onClick={async () => {
+                    setBtBusy(true);
+                    try {
+                      const name = await connectBluetoothPrinter();
+                      setBtPrinterName(name);
+                      setScanToast({
+                        message: `Bluetooth Thermal Printer paired: ${name} (${paperWidth})`,
+                        type: 'success'
+                      });
+                      setTimeout(() => setScanToast(null), 4000);
+                    } catch (err) {
+                      setScanToast({
+                        message: err instanceof Error ? err.message : 'Bluetooth printer pairing cancelled.',
+                        type: 'info'
+                      });
+                      setTimeout(() => setScanToast(null), 4000);
+                    } finally {
+                      setBtBusy(false);
+                    }
+                  }}
+                  className={`h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 border cursor-pointer whitespace-nowrap ${
+                    btPrinterName
+                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                  title="Pair 58mm or 80mm Bluetooth Thermal Printer"
+                >
+                  <Bluetooth className={`h-3.5 w-3.5 ${btPrinterName ? 'text-white' : 'text-slate-600'}`} />
+                  <span>{btPrinterName ? btPrinterName : 'BT Printer'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrinterPaperWidth(paperWidth === '58mm' ? '80mm' : '58mm')}
+                  className="h-8 px-2 rounded-lg text-[11px] font-mono font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  title="Toggle thermal receipt roll width (58mm / 80mm)"
+                >
+                  {paperWidth}
+                </button>
+              </div>
             )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPosSection('history')}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-              posSection === 'history'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <span>{language === 'SW' ? 'Historia ya Mauzo' : 'Sales History'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsZReportOpen(true)}
-            className="px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white shadow-2xs cursor-pointer ml-auto"
-            title={
-              language === 'SW'
-                ? 'Fungua Ripoti ya Kufunga Siku & Hesabu ya Droo'
-                : 'Open End-of-Day Z-Report & Cashier Shift Reconciliation'
-            }
-          >
-            <Calculator className="h-3.5 w-3.5 text-white" />
-            <span>{language === 'SW' ? 'Funga Siku / Z-Report' : 'Close Shift / Z-Report'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setScannerMode('invoice');
-              setIsScannerOpen(true);
-            }}
-            className="px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-400 shadow-2xs cursor-pointer"
-            title={
-              language === 'SW'
-                ? 'Hakiki uhalali wa ankara au risiti kwa kamera QR'
-                : 'Verify invoice or receipt QR authenticity with camera'
-            }
-          >
-            <ShieldCheck className="h-3.5 w-3.5 text-slate-700" />
-            <span>{language === 'SW' ? 'Hakiki Risiti QR' : 'Verify Invoice QR'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openQRGenerator()}
-            className="px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-400 shadow-2xs cursor-pointer"
-            title="Generate QR Code for products or invoices"
-          >
-            <QrCode className="h-3.5 w-3.5 text-slate-700" />
-            <span>QR Studio</span>
-          </button>
-
-          {isBluetoothSupported() && (
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                disabled={btBusy}
-                onClick={async () => {
-                  setBtBusy(true);
-                  try {
-                    const name = await connectBluetoothPrinter();
-                    setBtPrinterName(name);
-                    setScanToast({
-                      message: `Bluetooth Thermal Printer paired: ${name} (${paperWidth})`,
-                      type: 'success'
-                    });
-                    setTimeout(() => setScanToast(null), 4000);
-                  } catch (err) {
-                    setScanToast({
-                      message: err instanceof Error ? err.message : 'Bluetooth printer pairing cancelled.',
-                      type: 'info'
-                    });
-                    setTimeout(() => setScanToast(null), 4000);
-                  } finally {
-                    setBtBusy(false);
-                  }
-                }}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 border shadow-2xs cursor-pointer ${
-                  btPrinterName
-                    ? 'bg-slate-900 border-slate-900 text-white'
-                    : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400'
-                }`}
-                title="Pair 58mm or 80mm Bluetooth Thermal Printer"
-              >
-                <Bluetooth className={`h-3.5 w-3.5 ${btPrinterName ? 'text-white' : 'text-slate-700'}`} />
-                <span>{btPrinterName ? btPrinterName : 'BT Printer'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPrinterPaperWidth(paperWidth === '58mm' ? '80mm' : '58mm')}
-                className="px-2 py-1.5 rounded-md text-[10px] font-mono font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
-                title="Toggle thermal receipt roll width (58mm / 80mm)"
-              >
-                {paperWidth}
-              </button>
-            </div>
-          )}
+          </div>
         </div>
       </div>
 
       {posSection === 'terminal' ? (
         <div className="flex flex-col flex-1 min-h-0 gap-3">
           {/* Mobile Tab Switcher (Catalog vs Cart) */}
-          <div className="sm:hidden sticky top-14 z-20 flex bg-slate-100/95 backdrop-blur-sm dark:bg-slate-900 p-1 rounded-xl gap-1 border border-slate-200 dark:border-slate-800 shadow-xs shrink-0">
+          <div className="sm:hidden sticky top-14 z-20 flex bg-white/90 backdrop-blur-md p-1 rounded-xl gap-1 border border-slate-200/90 shadow-xs shrink-0">
             <button
               type="button"
               onClick={() => setMobilePosTab('catalog')}
-              className={`flex-1 py-2.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 mobilePosTab === 'catalog'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  ? 'bg-emerald-600 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>🛍️</span>
               <span>{language === 'SW' ? `Bidhaa (${filteredProducts.length})` : `Products (${filteredProducts.length})`}</span>
             </button>
             <button
               type="button"
               onClick={() => setMobilePosTab('cart')}
-              className={`flex-1 py-2.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 mobilePosTab === 'cart'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  ? 'bg-emerald-600 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>🛒</span>
               <span className="truncate">
                 {language === 'SW' ? `Kikapu (${cart.length})` : `Cart (${cart.length})`}
               </span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 lg:gap-6 flex-1 min-h-0 sm:overflow-hidden">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 lg:gap-5 flex-1 min-h-0 sm:overflow-hidden">
           
             {/* Products Catalog Display - Col 6 on md, 7 on lg */}
-            <div className={`${mobilePosTab === 'catalog' ? 'flex' : 'hidden sm:flex'} sm:col-span-6 lg:col-span-7 flex-col sm:h-full bg-slate-50 dark:bg-slate-900 rounded-xl p-3 sm:p-4 sm:overflow-hidden border border-slate-200 dark:border-slate-800`}>
+            <div className={`${mobilePosTab === 'catalog' ? 'flex' : 'hidden sm:flex'} sm:col-span-6 lg:col-span-7 duka-card flex-col sm:h-full p-3 sm:p-4 sm:overflow-hidden`}>
             
             {/* Retail vs Wholesale Pricing Select Tool */}
-            <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200/50 dark:border-slate-800/50 gap-1 mb-3 shrink-0">
+            <div className="flex bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 gap-1 mb-3 shrink-0">
               <button
                 type="button"
                 onClick={() => setPricingMode('Retail')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg font-black text-[10px] uppercase transition-all ${
+                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg font-semibold text-xs transition-all cursor-pointer whitespace-nowrap ${
                   pricingMode === 'Retail'
-                    ? 'bg-slate-900 text-white shadow-md'
-                    : 'text-slate-500 hover:text-slate-805 dark:hover:text-slate-200'
+                    ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <span>🛒 Retail Pricing</span>
+                <span>Retail Pricing</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPricingMode('Wholesale')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg font-black text-[10px] uppercase transition-all ${
+                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg font-semibold text-xs transition-all cursor-pointer whitespace-nowrap ${
                   pricingMode === 'Wholesale'
-                    ? 'bg-slate-900 text-white shadow-md'
-                    : 'text-slate-500 hover:text-slate-805 dark:hover:text-slate-200'
+                    ? 'bg-white text-slate-900 border border-slate-200/90 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <span>📦 Wholesale Pricing</span>
+                <span>Wholesale Pricing</span>
               </button>
             </div>
 
@@ -1558,7 +1558,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     placeholder={t.barcodeSearch}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full min-h-[44px] sm:min-h-[38px] pl-9 pr-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm sm:text-xs font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600 text-slate-900 dark:text-white"
+                    className="w-full min-h-[42px] sm:min-h-[38px] pl-9 pr-3 py-2 bg-slate-50/70 border border-slate-200/90 rounded-xl text-sm sm:text-xs font-medium text-slate-900 placeholder:text-slate-400"
                   />
                   <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
                     <Search className="h-4 w-4" />
@@ -1566,9 +1566,9 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 </div>
                 <button
                   type="submit"
-                  className="min-h-[44px] sm:min-h-[38px] bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-all touch-manipulation"
+                  className="min-h-[42px] sm:min-h-[38px] bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-2xs transition-colors whitespace-nowrap"
                 >
-                  <Search className="h-4 w-4" />
+                  <Search className="h-3.5 w-3.5" />
                   <span>{language === 'SW' ? 'Tafuta' : 'Search'}</span>
                 </button>
                 <button
@@ -1577,23 +1577,23 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     setScannerMode('all');
                     setIsScannerOpen(true);
                   }}
-                  className="flex-1 sm:flex-none min-h-[44px] sm:min-h-[38px] bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-all touch-manipulation"
+                  className="flex-1 sm:flex-none min-h-[42px] sm:min-h-[38px] bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-2xs transition-colors whitespace-nowrap"
                   title={language === 'SW' ? 'Changanua Msimbo wa Bidhaa au Risiti kwa Kamera' : 'Scan Product Barcode or Invoice QR via Camera'}
                 >
-                  <Camera className="h-4 w-4" />
+                  <Camera className="h-3.5 w-3.5" />
                   <span>{language === 'SW' ? 'Kamera Scan' : 'Camera Scan'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => openUnlistedModal(searchQuery)}
-                  className="flex-1 sm:flex-none min-h-[44px] sm:min-h-[38px] bg-white hover:bg-slate-100 active:scale-[0.98] text-slate-900 border border-slate-300 font-bold text-xs px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-sm transition-all touch-manipulation"
+                  className="flex-1 sm:flex-none min-h-[42px] sm:min-h-[38px] bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap"
                   title={
                     language === 'SW'
                       ? 'Uza bidhaa ambayo ipo dukani lakini bado haijawekwa kwenye orodha ya POS'
                       : 'Sell an item available in shop that has not yet been added to POS catalog'
                   }
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-3.5 w-3.5" />
                   <span>{language === 'SW' ? 'Uza Nje ya Orodha' : 'Sell Unlisted'}</span>
                 </button>
               </form>
@@ -1605,7 +1605,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     <button
                       key={h.id}
                       onClick={() => handleResumeCart(h)}
-                      className="bg-slate-200 hover:bg-slate-300 text-slate-900 text-[11px] font-bold px-3 py-2 rounded-lg flex items-center gap-1 leading-none cursor-pointer"
+                      className="bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold px-3 py-2 rounded-xl flex items-center gap-1 leading-none cursor-pointer"
                     >
                       <History className="h-3.5 w-3.5" />
                       <span>C-{i+1}</span>
@@ -1617,26 +1617,26 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
             {/* Scan Toast Feedback Notification */}
             {scanToast && (
-              <div className={`mb-3 p-2.5 px-3.5 rounded-xl text-xs font-bold flex items-center justify-between animate-fade-in ${
+              <div className={`mb-3 p-2.5 px-3.5 rounded-xl text-xs font-semibold flex items-center justify-between ${
                 scanToast.type === 'success'
-                  ? 'bg-slate-900 dark:bg-slate-800 text-white border border-slate-900 dark:border-slate-700'
-                  : 'bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-100 text-slate-900 border border-slate-200'
               }`}>
                 <span>{scanToast.message}</span>
-                <button type="button" onClick={() => setScanToast(null)} className="text-xs opacity-70 hover:opacity-100 cursor-pointer ml-2">✕</button>
+                <button type="button" onClick={() => setScanToast(null)} className="text-xs opacity-75 hover:opacity-100 cursor-pointer ml-2">✕</button>
               </div>
             )}
 
-            {/* Categories Pills Row */}
-            <div className="flex gap-1.5 overflow-x-auto pb-3 scrollbar-none mb-3 shrink-0">
+            {/* Categories Filter Row */}
+            <div className="flex flex-wrap sm:flex-nowrap gap-1.5 sm:overflow-x-auto pb-2.5 scrollbar-none mb-2 shrink-0">
               {categories.map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`text-xs px-3 py-1.5 rounded-full font-bold transition-all whitespace-nowrap ${
+                  className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     selectedCategory === cat
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border border-slate-100 dark:border-slate-800'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-slate-50 text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200/80'
                   }`}
                 >
                   {cat}
@@ -1698,18 +1698,18 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                       type="button"
                       disabled={isOut}
                       onClick={() => addToCart(p)}
-                      className={`min-h-[184px] sm:min-h-[172px] bg-white dark:bg-slate-950 border rounded-2xl sm:rounded-xl overflow-hidden p-2.5 sm:p-2 text-left transition-all relative flex flex-col justify-between touch-manipulation active:scale-[0.97] ${
+                      className={`group min-h-[172px] bg-white border rounded-xl overflow-hidden p-2.5 text-left transition-all relative flex flex-col justify-between touch-manipulation active:scale-[0.98] ${
                         isOut 
                           ? 'border-slate-200 opacity-50 cursor-not-allowed' 
                           : inCartQty > 0
-                            ? 'border-teal-600 ring-2 ring-teal-500/20 shadow-sm'
+                            ? 'border-emerald-600 ring-2 ring-emerald-500/15 shadow-xs'
                             : isLow 
-                              ? 'border-amber-300 hover:border-amber-400 hover:shadow-md cursor-pointer' 
-                              : 'border-slate-200 dark:border-slate-850 hover:border-teal-400 hover:shadow-md cursor-pointer'
+                              ? 'border-amber-300/90 hover:border-amber-400 hover:shadow-sm cursor-pointer' 
+                              : 'border-slate-200/90 hover:border-emerald-400 hover:shadow-sm cursor-pointer'
                       }`}
                     >
                       {/* Thumbnail / Product Photo */}
-                      <div className="h-24 sm:h-28 w-full mb-2 bg-slate-50 dark:bg-slate-900 rounded-xl sm:rounded-lg border border-slate-200/70 dark:border-slate-800 flex items-center justify-center text-slate-400 relative overflow-hidden">
+                      <div className="h-24 sm:h-26 w-full mb-2 bg-slate-50/90 rounded-lg border border-slate-200/60 flex items-center justify-center text-slate-400 relative overflow-hidden">
                         {(() => {
                           const thumbUrl = getProductThumbUrl(p);
                           const thumbKey = `${p.id}::${thumbUrl.slice(0, 64)}`;
@@ -1726,8 +1726,8 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                           }
                           return (
                             <div className="flex flex-col items-center justify-center gap-0.5 text-slate-300">
-                              <Package className="h-8 w-8" />
-                              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                              <Package className="h-7 w-7" />
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                                 {p.category.slice(0, 10)}
                               </span>
                             </div>
@@ -1736,7 +1736,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
 
                         {inCartQty > 0 && (
                           <div className="absolute top-1.5 left-1.5">
-                            <span className="inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-full bg-teal-700 text-white text-[11px] font-black shadow-md tabular-nums">
+                            <span className="inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-md bg-emerald-600 text-white text-[11px] font-bold shadow-xs tabular-nums">
                               ×{inCartQty}
                             </span>
                           </div>
@@ -1747,7 +1747,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                           if (expStatus === 'ok') return null;
                           return (
                             <div className={`absolute ${inCartQty > 0 ? 'top-8 left-1.5' : 'top-1.5 left-1.5'}`}>
-                              <span className={`text-[8.5px] px-1.5 py-0.5 rounded font-black uppercase shadow-sm border border-white/60 ${
+                              <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold uppercase shadow-2xs ${
                                 expStatus === 'expired' ? 'bg-red-600 text-white' : 'bg-amber-500 text-white'
                               }`}>
                                 {expStatus === 'expired'
@@ -1759,36 +1759,36 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                         })()}
 
                         <div className="absolute top-1.5 right-1.5">
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shadow-sm border border-white/60 tabular-nums ${
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold border tabular-nums ${
                             isOut
-                              ? 'bg-red-100 text-red-800'
+                              ? 'bg-red-50 text-red-700 border-red-200'
                               : isLow
-                                ? 'bg-amber-500 text-white'
-                                : 'bg-slate-900 text-white'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-white/95 backdrop-blur-xs text-slate-700 border-slate-200/90'
                           }`}>
                             {qty} {p.unit || 'pcs'}
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex-1">
-                        <span className="text-[10px] font-mono font-semibold text-slate-400 block uppercase tracking-tight truncate">
+                      <div className="flex-1 min-w-0 w-full">
+                        <span className="text-[10px] font-medium text-slate-400 block truncate">
                           {p.category}
                         </span>
-                        <h3 className="font-sans font-bold text-[13px] sm:text-xs text-slate-900 dark:text-white line-clamp-2 sm:line-clamp-1 mt-0.5 leading-snug">
+                        <h3 className="font-sans font-semibold text-xs text-slate-900 line-clamp-2 sm:line-clamp-1 mt-0.5 leading-snug">
                           {p.name}
                         </h3>
                       </div>
 
-                      <div className="flex items-center justify-between gap-1 mt-2 pt-2 border-t border-slate-100 dark:border-slate-900 w-full">
-                        <span className="text-[13px] sm:text-xs font-extrabold font-mono text-teal-800 dark:text-teal-300 tabular-nums">
+                      <div className="flex items-center justify-between gap-1 mt-2 pt-2 border-t border-slate-100 w-full">
+                        <span className="text-xs font-bold font-mono text-emerald-700 tabular-nums">
                           TZS {(pricingMode === 'Wholesale' ? (p.wholesalePrice || p.sellingPrice) : p.sellingPrice).toLocaleString()}
-                          {pricingMode === 'Wholesale' && <span className="text-[8px] bg-teal-50 text-teal-800 px-1 py-0.5 rounded font-black ml-1 uppercase">Jumla</span>}
+                          {pricingMode === 'Wholesale' && <span className="text-[9px] bg-emerald-50 text-emerald-700 px-1 py-0.5 rounded font-bold ml-1 uppercase">Jumla</span>}
                         </span>
-                        <span className={`h-7 w-7 sm:h-6 sm:w-6 rounded-lg flex items-center justify-center shrink-0 ${
-                          isOut ? 'bg-slate-100 text-slate-400' : 'bg-slate-900 text-white'
+                        <span className={`h-7 w-7 sm:h-6 sm:w-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                          isOut ? 'bg-slate-100 text-slate-400' : 'bg-emerald-50 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white'
                         }`}>
-                          <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                          <Plus className="h-3.5 w-3.5" />
                         </span>
                       </div>
                     </button>
@@ -1799,16 +1799,16 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
           </div>
 
           {/* POS Cart Summary - Col 6 on md, 5 on lg */}
-          <div className={`${mobilePosTab === 'cart' ? 'flex' : 'hidden sm:flex'} sm:col-span-6 lg:col-span-5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex-col sm:h-full sm:overflow-hidden shadow-2xs`}>
+          <div className={`${mobilePosTab === 'cart' ? 'flex' : 'hidden sm:flex'} sm:col-span-6 lg:col-span-5 duka-card flex-col sm:h-full sm:overflow-hidden`}>
             
             {/* Compact Cart Header */}
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 flex justify-between items-center gap-2 shrink-0">
+            <div className="px-4 py-3 border-b border-slate-200/80 bg-slate-50/70 flex justify-between items-center gap-2 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-9 w-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+                <div className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
                   <ShoppingCart className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-sans font-bold text-sm tracking-tight text-slate-900 dark:text-white truncate">
+                  <h3 className="font-sans font-bold text-sm tracking-tight text-slate-900 truncate">
                     {language === 'SW' ? 'Kikapu cha Mauzo' : 'Active Cart'}
                   </h3>
                   <p className="text-[11px] text-slate-500 font-medium tabular-nums">
@@ -1820,7 +1820,7 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                 <button 
                   type="button"
                   onClick={() => setCart([])} 
-                  className="px-3 py-1.5 hover:bg-red-50 hover:text-red-700 hover:border-red-200 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="px-3 py-1.5 hover:bg-red-50 hover:text-red-700 hover:border-red-200 border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
                   title={language === 'SW' ? 'Futa kikapu chote' : 'Clear all items in cart'}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -2528,10 +2528,10 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                           setPaymentMethod(m);
                           setSplitPayment(false);
                         }}
-                        className={`text-[11px] px-2.5 py-1.5 rounded-lg font-bold border whitespace-nowrap ${
+                        className={`text-[11px] px-2.5 py-1.5 rounded-lg font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
                           paymentMethod === m && !splitPayment
-                            ? 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                            : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border-slate-200/90 hover:bg-slate-50 dark:border-slate-800'
                         }`}
                       >
                         {m}
@@ -2540,10 +2540,10 @@ export default function POS({ language, currentBranch, userEmail }: POSProps) {
                     <button
                       type="button"
                       onClick={() => setSplitPayment(!splitPayment)}
-                      className={`text-[11px] px-2.5 py-1.5 rounded-lg font-bold border whitespace-nowrap ${
+                      className={`text-[11px] px-2.5 py-1.5 rounded-lg font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
                         splitPayment
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                          : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border-slate-200/90 hover:bg-slate-50 dark:border-slate-800'
                       }`}
                     >
                       Split Payments

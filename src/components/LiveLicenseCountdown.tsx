@@ -114,19 +114,19 @@ const LiveLicenseCountdown: React.FC<LiveLicenseCountdownProps> = ({
     const isWarning = !remaining.isLifetime && (remaining.expired || remaining.days <= 3);
 
     return (
-      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs">
+      <div className="duka-card px-4 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Left: Real-Time Current Date & Clock */}
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-10 w-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
-            <Clock className="h-4.5 w-4.5 text-white" />
+          <div className="h-10 w-10 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center shrink-0">
+            <Clock className="h-4.5 w-4.5" />
           </div>
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 {sw ? 'MUDA NA TAREHE HALISI' : 'REAL-TIME CLOCK & DATE'}
               </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span aria-hidden="true" className="text-slate-300">·</span>
+              <span className="text-[11px] font-semibold text-emerald-600">
                 {sw ? 'Mubashara' : 'Live'}
               </span>
             </div>
@@ -143,7 +143,7 @@ const LiveLicenseCountdown: React.FC<LiveLicenseCountdownProps> = ({
         </div>
 
         {/* Right: License Package & Status */}
-        <div className="flex flex-wrap items-center justify-between md:justify-end gap-3 border-t md:border-t-0 md:border-l border-slate-100 pt-2.5 md:pt-0 md:pl-5">
+        <div className="flex flex-wrap items-center justify-between md:justify-end gap-3 border-t md:border-t-0 md:border-l border-slate-200/80 pt-2.5 md:pt-0 md:pl-5">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-800">
               <KeyRound className={`h-3.5 w-3.5 shrink-0 ${isWarning ? 'text-red-500' : 'text-slate-400'}`} />

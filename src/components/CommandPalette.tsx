@@ -282,15 +282,15 @@ export default function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-950/60 z-[10000] flex items-start justify-center pt-20 px-4 backdrop-blur-xs select-none"
+      className="fixed inset-0 bg-slate-950/45 z-[10000] flex items-start justify-center pt-20 px-4 backdrop-blur-sm select-none"
       onClick={close}
       id="command-palette-modal"
     >
       <div
-        className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden flex flex-col animate-fade-in"
+        className="duka-glass-popover rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden flex flex-col"
         onClick={e => e.stopPropagation()}
       >
-        <div className="relative border-b border-slate-200 p-4">
+        <div className="relative border-b border-slate-200/80 p-4">
           <Search className="absolute left-4 top-5 h-4 w-4 text-slate-400" />
           <input
             ref={inputRef}
@@ -308,7 +308,7 @@ export default function CommandPalette({
           </kbd>
         </div>
 
-        <div className="px-4 py-2 bg-slate-50 text-[10px] text-slate-500 font-semibold border-b border-slate-100 flex justify-between items-center">
+        <div className="px-4 py-2 bg-slate-50/80 text-[10px] text-slate-500 font-semibold border-b border-slate-100 flex justify-between items-center">
           <span>{isSw ? 'Ufikiaji wa Haraka & Vitendo' : 'Quick Navigation & Actions'}</span>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
@@ -343,14 +343,14 @@ export default function CommandPalette({
                     close();
                   }}
                   className={`w-full text-left p-2.5 rounded-xl flex items-center justify-between transition-colors outline-none select-none cursor-pointer ${
-                    isSelected ? 'bg-slate-900 text-white' : 'hover:bg-slate-50 text-slate-700'
+                    isSelected ? 'bg-emerald-600 text-white shadow-xs' : 'hover:bg-slate-50 text-slate-700'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
                       className={`p-1.5 rounded-lg shrink-0 ${
                         isSelected
-                          ? 'bg-white/15 text-white'
+                          ? 'bg-white/20 text-white'
                           : isItemActive
                             ? 'bg-emerald-50 text-emerald-600'
                             : 'bg-slate-100 text-slate-700'
@@ -370,7 +370,7 @@ export default function CommandPalette({
                         {isItemActive && (
                           <span
                             className={`text-[10px] font-semibold px-1.5 py-0.2 rounded ${
-                              isSelected ? 'bg-emerald-500 text-white' : 'bg-emerald-50 text-emerald-700'
+                              isSelected ? 'bg-white/25 text-white' : 'bg-emerald-50 text-emerald-700'
                             }`}
                           >
                             {isSw ? 'Hapa' : 'Current'}
@@ -379,7 +379,7 @@ export default function CommandPalette({
                       </div>
                       <span
                         className={`text-[11px] block mt-0.5 leading-tight truncate ${
-                          isSelected ? 'text-slate-300' : 'text-slate-500'
+                          isSelected ? 'text-emerald-50' : 'text-slate-500'
                         }`}
                       >
                         {item.desc}
@@ -391,7 +391,7 @@ export default function CommandPalette({
                     <span
                       className={`text-[10px] font-mono font-semibold border rounded px-1.5 py-0.5 ${
                         isSelected
-                          ? 'bg-white/15 text-white border-white/20'
+                          ? 'bg-white/15 text-white border-white/25'
                           : 'bg-slate-50 text-slate-500 border-slate-200'
                       }`}
                     >

@@ -596,13 +596,13 @@ export default function PrintPreviewModal({ language }: PrintPreviewModalProps) 
           setIsOpen(false);
         }
       }}
-      className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-xs"
+      className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 bg-slate-950/45 backdrop-blur-sm"
     >
-      <div className="w-full max-w-5xl bg-white dark:bg-slate-900 sm:border border-slate-200 dark:border-slate-800 rounded-none sm:rounded-2xl shadow-2xl flex flex-col h-[100dvh] sm:h-[92vh] max-h-[100dvh] sm:max-h-[92vh] text-xs font-sans overflow-hidden">
+      <div className="w-full max-w-5xl bg-white dark:bg-slate-900 sm:border border-slate-200/90 dark:border-slate-800 rounded-none sm:rounded-2xl shadow-2xl flex flex-col h-[100dvh] sm:h-[92vh] max-h-[100dvh] sm:max-h-[92vh] text-xs font-sans overflow-hidden">
         {/* Sticky Top Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50 dark:bg-slate-950 shrink-0">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50/90 dark:bg-slate-950 shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className="h-8 w-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+            <div className="h-8 w-8 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center shrink-0">
               <Printer className="h-4 w-4" />
             </div>
             <div className="min-w-0">

@@ -387,9 +387,9 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
   return (
     <div className="space-y-4">
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white px-4 py-3.5 rounded-xl border border-slate-200 shadow-2xs">
+      <div className="duka-page-header flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+          <div className="h-9 w-9 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shrink-0">
             <Layers className="h-4.5 w-4.5" />
           </div>
           <div className="min-w-0">
@@ -400,7 +400,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
         <button
           onClick={() => { setShowCreate(!showCreate); setSelectedInvoice(null); }}
-          className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-xs transition-colors cursor-pointer shrink-0"
+          className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-lg flex items-center gap-1.5 leading-none shadow-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
         >
           <Plus className="h-4 w-4" />
           <span>New Invoice Builder</span>
@@ -409,7 +409,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
       {/* Invoice Creator Drawer Panel */}
       {showCreate && (
-        <div className="bg-white dark:bg-slate-950 p-4 sm:p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4 animate-fade-in text-xs">
+        <div className="duka-card dark:bg-slate-950 p-4 sm:p-5 space-y-4 text-xs">
           <div className="flex justify-between items-center border-b border-slate-100 pb-2.5">
             <span className="font-bold text-sm text-slate-900 dark:text-white">New Invoice</span>
             <button type="button" onClick={() => setShowCreate(false)} className="text-slate-500 font-semibold hover:text-slate-900 cursor-pointer">Close</button>
@@ -591,7 +591,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         
         {/* Left column Invoice Lists - Col 4 */}
-        <div className="lg:col-span-4 bg-white dark:bg-slate-950 p-4 border rounded-xl overflow-y-auto max-h-[80vh] space-y-3">
+        <div className="lg:col-span-4 duka-card dark:bg-slate-950 p-4 overflow-y-auto max-h-[80vh] space-y-3">
           {(() => {
             const unpaidList = invoices.filter(isUnpaidInvoice);
             const unpaidTotal = unpaidList.reduce(
@@ -643,11 +643,11 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                 </div>
 
                 {unpaidList.length > 0 && (
-                  <div className="px-2.5 py-2 rounded-lg bg-slate-100 border border-slate-300 flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-slate-900">
+                  <div className="px-3 py-2 rounded-lg bg-amber-50/80 border border-amber-200/80 flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-amber-900">
                       {language === 'SW' ? 'Jumla ya Madeni:' : 'Total Unpaid:'}
                     </span>
-                    <span className="font-mono font-bold text-slate-950 tabular-nums">
+                    <span className="font-mono font-bold text-amber-950 tabular-nums">
                       TZS {unpaidTotal.toLocaleString()}
                     </span>
                   </div>
@@ -677,20 +677,20 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                             setSelectedInvoice(inv);
                           }
                         }}
-                        className={`w-full text-left p-3 rounded-lg border flex flex-col justify-between transition-all hover:bg-slate-50/50 cursor-pointer ${
+                        className={`w-full text-left p-3 rounded-xl border flex flex-col justify-between transition-all hover:bg-slate-50/75 cursor-pointer ${
                           selectedInvoice?.id === inv.id
-                            ? 'border-slate-900 bg-slate-100/70'
-                            : 'border-slate-100 dark:border-slate-850'
+                            ? 'border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-500/20'
+                            : 'border-slate-200/80 dark:border-slate-850'
                         }`}
                       >
-                        <div className="flex justify-between w-full">
+                        <div className="flex justify-between w-full items-center gap-2">
                           <span className="font-bold text-xs text-slate-900 dark:text-white">{inv.invoiceNumber}</span>
-                          <span className={`text-[9px] px-2 py-0.5 rounded font-black ${
+                          <span className={`text-[9.5px] px-2 py-0.5 rounded-md font-bold border ${
                             inv.status === 'Paid'
-                              ? 'bg-slate-900 text-white'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
                               : inv.status === 'Pending'
-                              ? 'bg-slate-200 text-slate-900'
-                              : 'bg-slate-100 border border-slate-400 text-slate-900'
+                              ? 'bg-amber-50 text-amber-800 border-amber-200/80'
+                              : 'bg-slate-100 border-slate-300 text-slate-800'
                           }`}>
                             {inv.status}
                           </span>
@@ -755,15 +755,15 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
             <div className="space-y-4">
               
               {/* Layout controls header */}
-              <div className="bg-slate-50 dark:bg-slate-900 border rounded-xl p-3 flex flex-wrap gap-3 items-center justify-between text-xs">
+              <div className="duka-card dark:bg-slate-900 p-3 flex flex-wrap gap-3 items-center justify-between text-xs">
                 
                 {/* Template Preset Selector */}
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-500">Preset Theme Layout:</span>
+                  <span className="font-semibold text-slate-500">Preset Theme Layout:</span>
                   <select
                     value={selectedTemplate}
                     onChange={(e) => setSelectedTemplate(e.target.value as PDFTemplateType)}
-                    className="bg-white dark:bg-slate-950 border rounded px-2 py-1 font-semibold"
+                    className="bg-slate-50 dark:bg-slate-950 border border-slate-200/90 rounded-lg px-2.5 py-1.5 font-semibold text-slate-800"
                   >
                     {['Modern', 'Corporate', 'Executive', 'Premium', 'Retail', 'Minimal', 'Luxury'].map((tType) => (
                       <option key={tType} value={tType}>{tType} Preset Layout</option>
@@ -773,11 +773,11 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
                 {/* Status Toggle control */}
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-500">Change Status:</span>
+                  <span className="font-semibold text-slate-500">Change Status:</span>
                   <select
                     value={selectedInvoice.status}
                     onChange={(e) => updateInvoiceStatusLocal(selectedInvoice.id, e.target.value as InvoiceStatus)}
-                    className="bg-white dark:bg-slate-950 border border-slate-200 rounded px-2 py-1 font-bold text-slate-900 dark:text-slate-100"
+                    className="bg-slate-50 dark:bg-slate-950 border border-slate-200/90 rounded-lg px-2.5 py-1.5 font-semibold text-slate-900 dark:text-slate-100"
                   >
                     {['Draft', 'Pending', 'Sent', 'Approved', 'Partially Paid', 'Paid', 'Overdue', 'Cancelled', 'Refunded'].map((stType) => (
                       <option key={stType} value={stType}>Mark as {stType}</option>
@@ -789,7 +789,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     onClick={() => printElement('printable-area-canvas', `Invoice_${selectedInvoice.invoiceNumber || selectedInvoice.id}`)}
-                    className="bg-slate-900 hover:bg-slate-800 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs animate-fade-in"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs shadow-2xs whitespace-nowrap"
                     title={language === 'SW' ? 'Chapa hati hii ya PDF ya kiwango cha thabiti' : 'Print this high-fidelity PDF invoice using standard driver'}
                   >
                     <Printer className="h-3.5 w-3.5" />
@@ -798,10 +798,10 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
                   <button
                     onClick={() => setShowPrinterDebugger(!showPrinterDebugger)}
-                    className={`font-black py-1.5 px-3 rounded-lg flex items-center gap-1 cursor-pointer text-xs transition-colors ${
+                    className={`font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs border transition-colors whitespace-nowrap ${
                       showPrinterDebugger 
-                        ? 'bg-slate-900 hover:bg-slate-800 text-white' 
-                        : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-300'
+                        ? 'bg-slate-900 border-slate-900 text-white' 
+                        : 'bg-white dark:bg-slate-800 hover:bg-slate-50 border-slate-200/90 text-slate-700 dark:text-slate-300'
                     }`}
                     title={language === 'SW' ? 'Fungua daktari wa utatuzi wa matatizo ya chapa' : 'Launch custom printer console & debug suite'}
                   >
@@ -811,7 +811,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
 
                   <button
                     onClick={() => setIsWhatsAppModalOpen(true)}
-                    className="bg-slate-800 hover:bg-slate-700 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
+                    className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs whitespace-nowrap"
                     title={language === 'SW' ? 'Tuma kwa mteja kupitia WhatsApp' : 'Dispatch invoice via WhatsApp'}
                   >
                     <Send className="h-3.5 w-3.5" />
@@ -823,7 +823,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                       href={buildDebtReminderUrl(selectedInvoice)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
+                      className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/90 font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs whitespace-nowrap"
                       title={language === 'SW' ? 'Tuma ukumbusho wa malipo ya deni kwa WhatsApp moja kwa moja' : 'Send 1-click payment reminder via WhatsApp'}
                     >
                       <Send className="h-3.5 w-3.5" />
@@ -834,10 +834,10 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                   <button
                     type="button"
                     onClick={() => openQRGenerator({ type: 'invoice', invoice: selectedInvoice })}
-                    className="bg-slate-900 hover:bg-slate-800 text-white font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
+                    className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs whitespace-nowrap"
                     title={language === 'SW' ? 'Tengeneza msimbo wa QR, stika au hati ya ukaguzi ya ankara hii' : 'Generate QR code, label sticker or audit slip for this invoice'}
                   >
-                    <QrCode className="h-3.5 w-3.5" />
+                    <QrCode className="h-3.5 w-3.5 text-slate-600" />
                     <span>QR Studio</span>
                   </button>
 
@@ -852,7 +852,7 @@ export default function Invoicing({ language, currentBranch, userEmail }: Invoic
                         loadData();
                       }
                     }}
-                    className="bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 font-black py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs"
+                    className="bg-white hover:bg-rose-50 text-rose-700 border border-rose-200/90 font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer text-xs whitespace-nowrap"
                     title={language === 'SW' ? 'Futa Ankara hii' : 'Delete this Invoice'}
                   >
                     <Trash2 className="h-3.5 w-3.5" />

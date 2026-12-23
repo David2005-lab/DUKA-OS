@@ -1391,8 +1391,8 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
   const privateStudioUrl = `${baseOrigin}/?posters=1`;
 
   return (
-    <div className="min-h-screen bg-slate-100 p-4 sm:p-6 lg:p-8 font-sans">
-      <div className="max-w-7xl mx-auto space-y-6 animate-fade-in">
+    <div className="min-h-screen bg-[#f4f6f9] p-4 sm:p-6 lg:p-8 font-sans">
+      <div className="max-w-7xl mx-auto space-y-6">
         {/* Hidden high-res QR Canvas used to stamp crisp scannable Live Demo QR onto exported PNG posters */}
         <div ref={hiddenQrWrapRef} className="hidden" aria-hidden="true">
           <QRCodeCanvas
@@ -1405,7 +1405,7 @@ export default function PromoPosterStudio({ language, onExit }: PromoPosterStudi
         </div>
 
         {/* Top Private Studio Navigation Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-xs">
+        <div className="duka-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             {onExit && (
               <button
